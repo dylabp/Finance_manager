@@ -2788,9 +2788,16 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if not name:
                         self._send_error("List name is required")
                         return
+                    dup = conn.execute(
+                        "SELECT id FROM reminder_lists WHERE lower(trim(name)) = lower(trim(?))", (name[:60],)
+                    ).fetchone()
+                    if dup:
+                        self._send_error(f"A list named '{name[:60]}' already exists.", 409)
+                        return
+                    next_sort = int(conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM reminder_lists").fetchone()[0])
                     cur = conn.execute(
                         "INSERT INTO reminder_lists (name, icon, color_hex, sort_order) VALUES (?, ?, ?, ?)",
-                        (name[:60], (body.get("icon") or "📋")[:8], (body.get("color_hex") or "#3b82f6")[:16], _to_int(body.get("sort_order"), 99) or 99),
+                        (name[:60], (body.get("icon") or "📋")[:16], (body.get("color_hex") or "#3b82f6")[:16], _to_int(body.get("sort_order"), next_sort) or next_sort),
                     )
                     conn.commit()
                     self._send_json({"id": cur.lastrowid, "ok": True}, 201)
@@ -9024,7 +9031,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                         "UPDATE reminder_lists SET name=?, icon=?, color_hex=? WHERE id=?",
                         (
                             (body.get("name") or row["name"]).strip()[:60],
-                            (body.get("icon") or row["icon"])[:8],
+                            (body.get("icon") or row["icon"])[:16],
                             (body.get("color_hex") or row["color_hex"])[:16],
                             lid,
                         ),
@@ -9051,6 +9058,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if new_done and (r.get("repeat_rule") or "").strip():
                         from .analytics import _next_repeat_date
                         nxt_due = _next_repeat_date(r.get("due_date") or dt.date.today().isoformat(), r["repeat_rule"])
+                        _guard = 0
+                        while nxt_due and nxt_due < dt.date.today().isoformat() and _guard < 400:
+                            nxt_due = _next_repeat_date(nxt_due, r["repeat_rule"])  # skip occurrences already in the past
+                            _guard += 1
                         if nxt_due:
                             try:
                                 subs = json.loads(r.get("subtasks_json") or "[]")

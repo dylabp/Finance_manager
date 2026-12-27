@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.3.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.4.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -17590,35 +17590,58 @@ Script.complete();`;
     }
   }
 
-  function openRemListModal() {
+  function openRemListModal(existing = null) {
+    const isEdit = Boolean(existing && existing.id);
+    const l = existing || { name: "", icon: "📋", color_hex: "#3b82f6" };
     const html = `
       <form id="rem-list-form" class="form-grid">
         <div class="form-field">
           <label>List Name *</label>
-          <input name="name" placeholder="e.g. Fitness, Errands, Packing" required maxlength="50" />
+          <input name="name" value="${V.esc(l.name)}" placeholder="e.g. Fitness, Errands, Packing" required maxlength="50" />
         </div>
         <div class="form-field">
           <label>Icon (emoji)</label>
-          <input name="icon" value="📋" maxlength="4" />
+          <input name="icon" value="${V.esc(l.icon || "📋")}" maxlength="16" />
         </div>
         <div class="form-field full">
           <label>Color</label>
-          <input type="color" name="color_hex" value="#3b82f6" style="height:38px;width:90px;padding:2px" />
+          <input type="color" name="color_hex" value="${V.esc(l.color_hex || "#3b82f6")}" style="height:38px;width:90px;padding:2px" />
         </div>
-        <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
-          <button type="button" class="btn btn-ghost btn-sm" id="rl-cancel">Cancel</button>
-          <button type="submit" class="btn btn-primary btn-sm">Create List</button>
+        ${isEdit ? `<div class="form-field full muted" style="font-size:11.5px">Deleting a list keeps its reminders. They move to Inbox.</div>` : ""}
+        <div class="form-field full" style="display:flex;justify-content:space-between;gap:8px">
+          <span>${isEdit ? `<button type="button" class="btn btn-danger btn-sm" id="rl-delete">Delete List</button>` : ""}</span>
+          <span style="display:flex;gap:8px">
+            <button type="button" class="btn btn-ghost btn-sm" id="rl-cancel">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm">${isEdit ? "Save List" : "Create List"}</button>
+          </span>
         </div>
       </form>
     `;
-    openModal("New Reminder List", html, false);
+    openModal(isEdit ? "Edit Reminder List" : "New Reminder List", html, false);
     document.getElementById("rl-cancel").onclick = closeModal;
+    const delBtn = document.getElementById("rl-delete");
+    if (delBtn) {
+      delBtn.onclick = async () => {
+        if (!window.confirm(`Delete the list "${l.name}"? Its reminders will move to Inbox.`)) return;
+        await api(`/api/reminder-lists/${l.id}`, { method: "DELETE" });
+        if (state.remSmart === `list:${l.id}`) state.remSmart = "today";
+        closeModal();
+        toast("List deleted. Its reminders are now in Inbox.");
+        renderCurrentView();
+      };
+    }
     document.getElementById("rem-list-form").onsubmit = async (e) => {
       e.preventDefault();
       const f = formToObj(e.target);
-      await api("/api/reminder-lists", { method: "POST", body: JSON.stringify(f) });
+      try {
+        if (isEdit) await api(`/api/reminder-lists/${l.id}`, { method: "PUT", body: JSON.stringify(f) });
+        else await api("/api/reminder-lists", { method: "POST", body: JSON.stringify(f) });
+      } catch (err) {
+        toast(String((err && err.message) || err || "Could not save list."));
+        return;
+      }
       closeModal();
-      toast("Reminder list created!");
+      toast(isEdit ? "List saved." : "Reminder list created!");
       renderCurrentView();
     };
   }
@@ -17748,6 +17771,7 @@ Script.complete();`;
       renderCurrentView();
     };
   }
+
 
   function openStrideImportModal() {
     let rawText = "";
@@ -18191,6 +18215,7 @@ Script.complete();`;
     "[data-rem-flag]",
     "[data-rem-snooze]",
     "[data-rem-edit]",
+    "[data-rem-list-edit]",
     "[data-rem-del]",
     "[data-rem-tag]",
     "[data-vault-tab]",
@@ -19584,8 +19609,17 @@ Script.complete();`;
       if (it) openReminderModal(it);
       return;
     }
+    const remListEdit = e.target.closest("[data-rem-list-edit]");
+    if (remListEdit) {
+      const lid = Number(remListEdit.dataset.remListEdit);
+      const lst = ((state.lastData.reminders && state.lastData.reminders.lists) || []).find((x) => Number(x.id) === lid);
+      if (lst) openRemListModal(lst);
+      return;
+    }
     const remDel = e.target.closest("[data-rem-del]");
     if (remDel) {
+      const delIt = ((state.lastData.reminders && state.lastData.reminders.items) || []).find((x) => Number(x.id) === Number(remDel.dataset.remDel));
+      if (!window.confirm(`Delete "${(delIt && delIt.title) || "this reminder"}"? This can't be undone.`)) return;
       await api(`/api/reminders/${remDel.dataset.remDel}`, { method: "DELETE" });
       toast("Reminder deleted.");
       renderCurrentView();
@@ -21947,6 +21981,26 @@ Script.complete();`;
     const ms = raw ? Date.parse(String(raw)) : 0;
     return Number.isFinite(ms) ? ms : 0;
   }
+  // Collapse same-name rows of a list table (e.g. two "Work" reminder lists created by a
+  // re-seed on another device) and repoint child rows. Keeps the lowest id. Mutates `tables`.
+  function dedupeNamedLists(tables, listTbl, childTbl, fk) {
+    const lists = Array.isArray(tables[listTbl]) ? tables[listTbl] : null;
+    if (!lists || lists.length < 2) return 0;
+    const keepByName = new Map(), remap = new Map();
+    [...lists].sort((a, b) => Number(a.id) - Number(b.id)).forEach((row) => {
+      const key = String(row && row.name || "").toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+      if (!key) return;
+      if (keepByName.has(key)) remap.set(String(row.id), keepByName.get(key));
+      else keepByName.set(key, row.id);
+    });
+    if (!remap.size) return 0;
+    tables[listTbl] = lists.filter((row) => !remap.has(String(row.id)));
+    if (Array.isArray(tables[childTbl])) {
+      tables[childTbl] = tables[childTbl].map((row) => (row && row[fk] != null && remap.has(String(row[fk])) ? { ...row, [fk]: remap.get(String(row[fk])) } : row));
+    }
+    return remap.size;
+  }
+
   function smartMergeDesktopSnapshots(localSnap, remoteSnap) {
     const lt = (localSnap && localSnap.tables) || {};
     const rt = (remoteSnap && remoteSnap.tables) || {};
@@ -21996,6 +22050,7 @@ Script.complete();`;
       lMap.forEach((lRow, k) => { if (!seen.has(k)) { out.push(lRow); addedFromLocal++; } });
       mergedTables[tn] = out;
     });
+    dedupeNamedLists(mergedTables, "reminder_lists", "reminders", "list_id");
     const parts = [];
     if (addedFromRemote) parts.push(`+${addedFromRemote} from server`);
     if (addedFromLocal) parts.push(`+${addedFromLocal} kept local`);
@@ -23363,7 +23418,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.3.0";
+      s.src = "/ai_assistant.js?v=8.4.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

@@ -1,9 +1,9 @@
-# LifeLedger (`v8.3.0`)
+# LifeLedger (`v8.4.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v8.3.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.1.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v8.4.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v6.2.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v8.3.0` (Current)** — Schema: the app, diagnostics, vault backups and mobile exports now report the real schema version (v31) instead of a hardcoded v28, so sync no longer shows false 'older schema' warnings.; Charts: y-axis labels gain decimals on narrow ranges so ticks like 22.0k-22.4k no longer all read 22k.; Releases: new release.py bumps both repos, changelogs and READMEs, rebundles the PWA, runs checks and pushes. Versioning is now semver (patch = fixes, minor = features, major = schema/sync changes). (`Life_Ledger_Server v6.1.0`).
+- **`v8.4.0` (Current)** — Duplicate reminder lists fixed: same-name lists are merged automatically (with a safety backup first), default lists now use fixed ids so devices can never double them, and sync merges collapse duplicates on both desktop and mobile. Creating a list with an existing name is refused.; Reminders now appear on the Calendar (new Reminders filter chip; toggle cal_show_reminders, on by default).; Desktop Reminders: tidier rows with a ⋯ menu (snooze, change icon, delete with confirmation), edit and delete lists, data-mode aware detail (Basic, Simple, Advanced and Analyst), and a narrow-screen layout that shows your reminders before the sidebar.; Mobile Reminders: filter chips (All, Today, Upcoming, Flagged and per list), overdue highlighting, list labels, and List, Repeat and Flag fields in the editor.; Fixed repeating reminders on mobile never creating the next occurrence; completing an overdue repeating reminder now schedules the next future date on desktop and mobile.; Reminders no longer re-run the bank transfer and loan matchers on every page load (throttled to once per 2 minutes). (`Life_Ledger_Server v6.2.0`).
+- **`v8.3.0`** — Schema: the app, diagnostics, vault backups and mobile exports now report the real schema version (v31) instead of a hardcoded v28, so sync no longer shows false 'older schema' warnings.; Charts: y-axis labels gain decimals on narrow ranges so ticks like 22.0k-22.4k no longer all read 22k.; Releases: new release.py bumps both repos, changelogs and READMEs, rebundles the PWA, runs checks and pushes. Versioning is now semver (patch = fixes, minor = features, major = schema/sync changes). (`Life_Ledger_Server v6.1.0`).
 - **`v8.2.131`** — Maintenance release: `package_pwa.py` auto-detects the sync server folder, removed a duplicate `feature_lockdown_enabled` default (effective default unchanged), refreshed architecture docs, and rebundled the Mobile PWA (`Life_Ledger_Server v6.0.131`).
 - **`v8.2.130`** — **Open friends' rounds & runs from the Social feed** (desktop + mobile): scorecard, shot list and a full-screen-capable **GPS map**; new opt-in **Share round detail** privacy toggle (off by default; run routes never shared); **Live Round GPS** now zooms closer to the tee/pin.
 - **`v8.2.129`** — Mobile **Disc Golf** Courses/Bag/Stats/Settings cleanup with collapsible cards and a tappable **Par ✎** pill to fix par on any hole in a live round.

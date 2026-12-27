@@ -2645,6 +2645,19 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
         ap_t = (r["time"] or "").strip()
         _add(r["date"], "appointment", r["title"], "#14b8a6", f"{ap_t} {r['location'] or ''}".strip(), "calendar", None, ap_t, "")
 
+    # 5b. Native Reminders with a due date (toggle: Settings -> cal_show_reminders, default on)
+    if settings.get("cal_show_reminders", "true") == "true":
+        for r in conn.execute(
+            """SELECT r.title, r.due_date, r.due_time, r.priority, r.is_flagged, r.is_completed,
+                      COALESCE(l.name, 'Inbox') AS list_name, COALESCE(l.color_hex, '#0a84ff') AS color_hex
+               FROM reminders r LEFT JOIN reminder_lists l ON l.id = r.list_id
+               WHERE r.due_date BETWEEN ? AND ? AND r.is_completed = 0""",
+            (start_s, end_s),
+        ).fetchall():
+            rt = (r["due_time"] or "").strip()
+            flag = "⚑ " if r["is_flagged"] else ""
+            _add(r["due_date"], "reminder", f"{flag}{r['title']}", r["color_hex"], str(r["list_name"]), "reminders", None, rt, "")
+
     # 6. Recurring Upkeep (live inside Vehicles & Upkeep — never hide behind legacy 'schedule' key)
     for u in compute_schedule(conn)["upkeep"]:
         _add(u["next_due_date"], "upkeep", u["title"], "#f5b942", f"{u['interval_label']} ({u['status']})", "vehicles")
@@ -5148,6 +5161,12 @@ def _next_repeat_date(iso_date: str, repeat_rule: str) -> str:
     return ""
 
 
+import time as _time
+
+_REM_RECONCILE_AT = float("-inf")
+_REM_RECONCILE_EVERY_S = 120.0  # at most once per 2 minutes
+
+
 def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
     """Full-featured Reminders hub combining native Apple Reminders/Todoist-style tasks
     with toggleable read-only feeds from Assignments, Bills/BNPL, Subscriptions, Upkeep,
@@ -5178,12 +5197,17 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
     # Proactively reconcile transfers, Loan # match codes, auto-pays & reminders so Reminders is always accurate
     from .subscriptions import find_account_payment_in_cycle, reconcile_early_payments
     from .transfer_matcher import match_loan_payments, match_transfers
-    try:
-        match_transfers(conn)
-        match_loan_payments(conn, require_enabled=True)
-        reconcile_early_payments(conn, as_of_date=today)
-    except Exception:
-        pass
+    # Throttled: these matchers WRITE to the DB, so don't re-run them on every page load.
+    global _REM_RECONCILE_AT
+    _now = _time.monotonic()
+    if _now - _REM_RECONCILE_AT >= _REM_RECONCILE_EVERY_S:
+        _REM_RECONCILE_AT = _now
+        try:
+            match_transfers(conn)
+            match_loan_payments(conn, require_enabled=True)
+            reconcile_early_payments(conn, as_of_date=today)
+        except Exception:
+            pass
 
     lists = [dict(r) for r in conn.execute("SELECT * FROM reminder_lists ORDER BY sort_order ASC, id ASC").fetchall()]
     list_map = {int(l["id"]): l for l in lists}

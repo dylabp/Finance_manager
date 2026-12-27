@@ -2412,7 +2412,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.3.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.4.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -9239,6 +9239,7 @@ window.PulseViews = (function () {
     ["subscription", "Subs & Auto-Pay", "#ec4899"],
     ["assignment", "Assignments", "#a78bfa"],
     ["appointment", "Appointments", "#14b8a6"],
+    ["reminder", "Reminders", "#0a84ff"],
     ["upkeep", "Upkeep", "#f5b942"],
     ["school", "School", "#60a5fa"],
     ["vehicle", "Vehicles", "#f59e0b"],
@@ -9254,7 +9255,7 @@ window.PulseViews = (function () {
     ["ALL", "All", null],
     ["money", "Money", ["shift", "payday", "bill", "subscription", "credit"]],
     ["fitness", "Fitness & Hobbies", ["running", "wellness", "disc_golf"]],
-    ["life", "School & Life", ["assignment", "school", "appointment", "upkeep", "vehicle", "goal", "external"]],
+    ["life", "School & Life", ["assignment", "school", "appointment", "reminder", "upkeep", "vehicle", "goal", "external"]],
   ];
 
   const CAL_KIND_LABEL = Object.fromEntries(CAL_KINDS.map(([k, lbl]) => [k, lbl]));
@@ -14683,6 +14684,9 @@ window.PulseViews = (function () {
     const toggles = data.toggles || {};
     const lists = data.lists || [];
     const analyst = data.analyst || {};
+    // Data modes: basic = essentials, simple = + quick actions, advanced/analyst = + full detail
+    const showMore = mode !== "basic";
+    const showDetail = mode === "advanced" || mode === "analyst";
 
     const pool = smart === "completed"
       ? (data.items || []).filter((x) => x.is_completed)
@@ -14743,23 +14747,27 @@ window.PulseViews = (function () {
               ${dueTxt ? `<span class="${it.is_overdue && !it.is_completed ? "neg" : it.due_date === data.today ? "pos" : "muted"} num" style="font-weight:700">📅 ${esc(dueTxt)}${it.due_time ? ` ${esc(it.due_time)}` : ""}</span>` : ""}
               ${it.repeat_rule ? `<span class="muted">↻ ${esc(it.repeat_rule)}</span>` : ""}
               ${it.subtasks_total > 0 ? `<span class="badge badge-neutral" style="font-size:10px;padding:1px 6px">✓ ${it.subtasks_done}/${it.subtasks_total} subtasks</span>` : ""}
-              ${mode !== "basic" && it.est_minutes ? `<span class="muted">⏱ ${it.est_minutes}m</span>` : ""}
-              ${mode !== "basic" && it.location ? `<span class="muted">📍 ${esc(it.location)}</span>` : ""}
-              ${mode !== "basic" && safeUrl ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" class="link-btn" style="font-size:11px">🔗 Link</a>` : ""}
-              ${(it.tags_list || []).map((t) => `<button type="button" class="badge badge-neutral" style="font-size:9.5px;padding:1px 5px;cursor:pointer;border:1px solid var(--border)" data-rem-tag="${esc(t)}">#${esc(t)}</button>`).join("")}
+              ${showDetail && it.est_minutes ? `<span class="muted">⏱ ${it.est_minutes}m</span>` : ""}
+              ${showDetail && it.location ? `<span class="muted">📍 ${esc(it.location)}</span>` : ""}
+              ${showDetail && safeUrl ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" class="link-btn" style="font-size:11px">🔗 Link</a>` : ""}
+              ${showDetail ? (it.tags_list || []).map((t) => `<button type="button" class="badge badge-neutral rem-tag-chip" data-rem-tag="${esc(t)}">#${esc(t)}</button>`).join("") : ""}
             </div>
           </div>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;flex-wrap:wrap">
+        <div class="rem-actions">
           ${it.is_external
             ? `<button type="button" class="link-btn" data-nav="${esc(it.nav || "overview")}">Open →</button>`
             : `
-              <button type="button" class="link-btn" style="color:${it.is_flagged ? "#f59e0b" : "var(--text-muted)"}" data-rem-flag="${it.id}" title="Flag / Unflag">⚑</button>
-              ${mode !== "basic" && !it.is_completed ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-rem-snooze="${it.id}" data-snooze-days="1" title="Snooze to tomorrow">+1d</button>` : ""}
-              ${!it.is_external ? `<button type="button" class="icon-pick-btn" data-pick-icon="reminders:${it.id}" data-cur-icon="${esc(it.icon || "")}" title="Change icon">${formatIcon(it.icon, "☑")}</button>` : ""}
-              ${mode !== "basic" && !it.is_completed ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10.5px" data-rem-snooze="${it.id}" data-snooze-days="7" title="Snooze 1 week">+1w</button>` : ""}
+              <button type="button" class="link-btn rem-flag-btn ${it.is_flagged ? "on" : ""}" data-rem-flag="${it.id}" title="Flag / Unflag" aria-label="Flag or unflag">⚑</button>
               <button type="button" class="link-btn" data-rem-edit="${it.id}">Edit</button>
-              <button type="button" class="link-btn danger" data-rem-del="${it.id}">×</button>
+              <details class="rem-more">
+                <summary title="More actions" aria-label="More actions">⋯</summary>
+                <div class="rem-more-menu">
+                  ${showMore && !it.is_completed ? `<button type="button" data-rem-snooze="${it.id}" data-snooze-days="1">⏭ Snooze to tomorrow</button><button type="button" data-rem-snooze="${it.id}" data-snooze-days="7">⏭ Snooze 1 week</button>` : ""}
+                  <button type="button" class="icon-pick-btn" data-pick-icon="reminders:${it.id}" data-cur-icon="${esc(it.icon || "")}">${formatIcon(it.icon, "☑")} Change icon</button>
+                  <button type="button" class="danger" data-rem-del="${it.id}">🗑 Delete</button>
+                </div>
+              </details>
             `}
         </div>
       </div>`;
@@ -14824,8 +14832,8 @@ window.PulseViews = (function () {
     return `
       ${analystPanel}
       <div class="rem-layout">
-        <div style="display:flex;flex-direction:column;gap:12px">
-          <div class="card" style="padding:12px">
+        <div class="rem-side" style="display:flex;flex-direction:column;gap:12px">
+          <div class="card rem-side-lists" style="padding:12px">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
               <strong style="font-size:12px;text-transform:uppercase;color:var(--text-muted)">Smart Lists</strong>
             </div>
@@ -14851,15 +14859,18 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;flex-direction:column;gap:3px">
               ${lists.map((l) => `
-                <button type="button" class="nav-item ${smart === `list:${l.id}` ? "active" : ""}" style="padding:6px 8px;font-size:12.5px;justify-content:space-between" data-rem-smart="list:${l.id}">
-                  <span style="display:flex;align-items:center;gap:7px"><span>${esc(l.icon || "📋")}</span><span>${esc(l.name)}</span></span>
-                  <span class="num muted" style="font-size:11.5px">${l.active_count || 0}</span>
-                </button>
+                <div class="rem-list-row">
+                  <button type="button" class="nav-item ${smart === `list:${l.id}` ? "active" : ""}" style="padding:6px 8px;font-size:12.5px;justify-content:space-between;flex:1;min-width:0" data-rem-smart="list:${l.id}">
+                    <span style="display:flex;align-items:center;gap:7px;min-width:0"><span style="color:${esc(l.color_hex || "inherit")}">${esc(l.icon || "📋")}</span><span class="rem-list-name">${esc(l.name)}</span></span>
+                    <span class="num muted" style="font-size:11.5px">${l.active_count || 0}</span>
+                  </button>
+                  <button type="button" class="link-btn rem-list-edit" data-rem-list-edit="${l.id}" title="Edit list" aria-label="Edit list ${esc(l.name)}">✎</button>
+                </div>
               `).join("")}
             </div>
           </div>
 
-          <div class="card" style="padding:12px">
+          <div class="card rem-side-sources" style="padding:12px">
             <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:8px">Include Hub Sources</div>
             <div style="display:flex;flex-wrap:wrap;gap:5px">
               ${REM_SOURCES.map(([sk, prefKey, lbl]) => {
@@ -14874,7 +14885,7 @@ window.PulseViews = (function () {
           </div>
         </div>
 
-        <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+        <div class="rem-main" style="display:flex;flex-direction:column;gap:12px;min-width:0">
           <div class="card" style="padding:12px 14px">
             <form id="rem-quick-add-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
               <input name="quick" id="rem-quick-input" placeholder="Quick add (e.g. Call dentist tomorrow !high #health)..." style="flex:1;min-width:220px" required autocomplete="off" />
@@ -14896,14 +14907,14 @@ window.PulseViews = (function () {
               </div>
               ${smart === "completed" && (sc.completed || 0) > 0 ? `<button type="button" class="btn btn-danger btn-sm" data-action="rem-clear-completed">Clear Completed</button>` : `<span class="muted" style="font-size:11.5px">${filtered.length} item${filtered.length === 1 ? "" : "s"}</span>`}
             </div>
-            ${(data.tags || []).length && mode !== "basic" ? `
+            ${(data.tags || []).length && showDetail ? `
               <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px">
                 ${(data.tags || []).map((t) => `<button type="button" class="badge ${tagFilter === t ? "badge-green" : "badge-neutral"}" style="font-size:10px;cursor:pointer;border:1px solid var(--border)" data-rem-tag="${tagFilter === t ? "" : esc(t)}">#${esc(t)}</button>`).join("")}
               </div>
             ` : ""}
           </div>
 
-          <div class="card" style="padding:0;overflow:hidden">
+          <div class="card rem-list-card" style="padding:0">
             ${filtered.length
               ? (() => {
                 const groups = [];

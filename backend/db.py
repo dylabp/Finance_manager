@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "8.3.0"
+APP_VERSION = "8.4.0"
 SCHEMA_VERSION = 31
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -215,6 +215,7 @@ DEFAULT_SETTINGS = {
     "rem_show_shifts": "false",
     "rem_show_goals": "false",
     "rem_show_calendar": "true",
+    "cal_show_reminders": "true",
     "rem_show_spark_odo": "true",
     "auto_backup_enabled": "true",
     "auto_backup_interval_hours": "24",
@@ -636,6 +637,56 @@ def ensure_disc_golf_courses_schema(conn: sqlite3.Connection) -> None:
     ):
         if col_name not in cols:
             conn.execute(f"ALTER TABLE disc_golf_courses ADD COLUMN {col_name} {col_def}")
+
+
+# Default reminder lists use fixed ids so a re-seed on one device can never double up
+# against the same lists synced from another (sync merges rows by id).
+DEFAULT_REMINDER_LISTS = (
+    (1, "Personal", "👤", "#3b82f6", 1),
+    (2, "Errands", "🛒", "#10b981", 2),
+    (3, "Work", "💼", "#f59e0b", 3),
+    (4, "School", "🎓", "#a78bfa", 4),
+    (5, "Home", "🏠", "#14b8a6", 5),
+)
+
+
+def ensure_default_reminder_lists(conn: sqlite3.Connection) -> None:
+    """Seed the default reminder lists (fixed ids 1-5) only when no lists exist at all."""
+    if conn.execute("SELECT COUNT(*) FROM reminder_lists").fetchone()[0] == 0:
+        conn.executemany(
+            "INSERT OR IGNORE INTO reminder_lists (id, name, icon, color_hex, sort_order) VALUES (?, ?, ?, ?, ?)",
+            DEFAULT_REMINDER_LISTS,
+        )
+
+
+def dedupe_reminder_lists(conn: sqlite3.Connection) -> int:
+    """Merge reminder lists that share a name (case/space-insensitive).
+
+    Keeps the lowest id, repoints reminders to it, deletes the extras. Idempotent, and a
+    safety backup is written first whenever there is something to merge. Returns the number
+    of duplicate lists removed."""
+    rows = conn.execute("SELECT id, name FROM reminder_lists ORDER BY id ASC").fetchall()
+    keep: dict[str, int] = {}
+    dupes: list[tuple[int, int]] = []
+    for r in rows:
+        key = " ".join(str(r["name"] or "").lower().split())
+        if key in keep:
+            dupes.append((int(r["id"]), keep[key]))
+        else:
+            keep[key] = int(r["id"])
+    if not dupes:
+        return 0
+    try:
+        conn.commit()
+        from .auto_backup import run_auto_backup
+        run_auto_backup(reason="pre-dedupe-reminder-lists", force=True)
+    except Exception:
+        pass  # merging only repoints reminders and drops same-name list rows; never blocks startup
+    for dup_id, keep_id in dupes:
+        conn.execute("UPDATE reminders SET list_id = ? WHERE list_id = ?", (keep_id, dup_id))
+        conn.execute("DELETE FROM reminder_lists WHERE id = ?", (dup_id,))
+    conn.commit()
+    return len(dupes)
 
 
 def init_db(seed_demo_if_new: bool = True) -> None:
@@ -2551,19 +2602,10 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                     (cname,),
                 )
 
-        # Ensure default reminder lists exist
-        rem_list_cnt = conn.execute("SELECT COUNT(*) FROM reminder_lists").fetchone()[0]
-        if rem_list_cnt == 0:
-            conn.executemany(
-                "INSERT INTO reminder_lists (name, icon, color_hex, sort_order) VALUES (?, ?, ?, ?)",
-                [
-                    ("Personal", "👤", "#3b82f6", 1),
-                    ("Errands", "🛒", "#10b981", 2),
-                    ("Work", "💼", "#f59e0b", 3),
-                    ("School", "🎓", "#a78bfa", 4),
-                    ("Home", "🏠", "#14b8a6", 5),
-                ],
-            )
+        # Merge any duplicate reminder lists (same name) left by older seeding / sync merges,
+        # then make sure the default lists exist (fixed ids so every device seeds identically).
+        dedupe_reminder_lists(conn)
+        ensure_default_reminder_lists(conn)
 
         conn.commit()
 
@@ -2917,6 +2959,7 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
                 "INSERT INTO settings (key, value) VALUES ('has_started_fresh', 'true') "
                 "ON CONFLICT(key) DO UPDATE SET value='true'"
             )
+        ensure_default_reminder_lists(conn)  # fixed ids, so devices never end up with doubled lists
         conn.commit()
 
 
