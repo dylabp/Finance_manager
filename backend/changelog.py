@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.110",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.110 — Separate View Profile & Compare and Cleaner Disc Golf Interface",
+        "highlights": [
+            "Separate View Profile & Compare Buttons: Replaced combined Compare buttons across Disc Golf People & Social, Running Social, Social Hub directory, activity feed, leaderboards, and followers on Desktop and Mobile with distinct View Profile (opens Rounds, Bag, and Runs) and Compare (opens head-to-head comparison) actions.",
+            "Removed Redundant Member Header Link Controls: Removed the duplicate Assign teammate dropdown and Link / Unlink buttons from the top right of member detail modals and sheets on Desktop and Mobile, leaving Follow / Following cleanly on its own. Name linking stays centralized under People & Social Link / Override.",
+            "Cleaner Disc Golf & Social Layout: Streamlined tab labels and action buttons on both Desktop and Mobile Disc Golf headers, removed redundant Linked Account badges on Social Account cards, and fixed the Open Full Profile button inside Compare so it actually opens the member profile tab.",
+        ],
+    },
+    {
         "version": "8.2.109",
         "date": "2026-12-26",
         "channel": "release",

@@ -2337,7 +2337,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.109")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.110")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -10202,7 +10202,10 @@ window.PulseViews = (function () {
                         ${lk.length ? ` • <span class="badge badge-blue" style="font-size:9.5px">Linked: ${esc(lk.join(", "))}</span>` : ""}
                       </div>
                     </div>
-                    <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">Compare →</button>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                      <button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${m.user_id}">👤 View Profile</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">⚖ Compare</button>
+                    </div>
                   </div>`;
                 }).join("")}
               </div>`
@@ -10261,17 +10264,17 @@ window.PulseViews = (function () {
           <div class="subtabs">
             <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-dg-tab="metrics">Overview</button>
             <button class="subtab-btn ${tab === "rounds" ? "active" : ""}" data-dg-tab="rounds">Rounds (${s.rounds_played})</button>
-            <button class="subtab-btn ${tab === "courses" ? "active" : ""}" data-dg-tab="courses">📍 Courses (${(data.course_presets || []).length})</button>
-            <button class="subtab-btn ${tab === "people" || tab === "social" ? "active" : ""}" data-dg-tab="people">👥 People &amp; Social${pendingTagCount ? ` <span class="badge badge-green" style="font-size:9px;margin-left:3px">${pendingTagCount}</span>` : ""}</button>
-            <button class="subtab-btn ${tab === "analytics" ? "active" : ""}" data-dg-tab="analytics">📊 Analytics</button>
+            <button class="subtab-btn ${tab === "courses" ? "active" : ""}" data-dg-tab="courses">Courses (${(data.course_presets || []).length})</button>
+            <button class="subtab-btn ${tab === "people" || tab === "social" ? "active" : ""}" data-dg-tab="people">People &amp; Social${pendingTagCount ? ` <span class="badge badge-green" style="font-size:9px;margin-left:3px">${pendingTagCount}</span>` : ""}</button>
+            <button class="subtab-btn ${tab === "analytics" ? "active" : ""}" data-dg-tab="analytics">Analytics</button>
             <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-dg-tab="pbs">PBs</button>
-            <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">My Bag (${bag.in_bag_count})</button>
-            <button class="subtab-btn ${tab === "settings" ? "active" : ""}" data-dg-tab="settings">⚙ Settings</button>
+            <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">Bag (${bag.in_bag_count})</button>
+            <button class="subtab-btn ${tab === "settings" ? "active" : ""}" data-dg-tab="settings">Settings</button>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-dg-collab-open">🤝 Collab Room</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-dg-collab-open">🤝 Collab</button>
             <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import</button>
-            <button class="btn btn-ghost btn-sm" data-action="add-disc">+ Add Disc</button>
+            <button class="btn btn-ghost btn-sm" data-action="add-disc">+ Disc</button>
             <button class="btn btn-primary btn-sm" data-action="add-dg-round">+ Log Round</button>
           </div>
         </div>
@@ -10961,8 +10964,8 @@ window.PulseViews = (function () {
                         <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Avg vs Par</div><div class="num" style="font-weight:800;font-size:15px">${aDiff}</div></div>
                       </div>
                       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle);align-items:center">
-                        <span class="badge badge-neutral" style="font-size:10px" title="Identity links for other members' social accounts can only be changed in Server Admin">🔒 Linked Account</span>
-                        <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">Compare @${esc(m.username || "")}</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${m.user_id}">👤 View Profile</button>
+                        <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">⚖ Compare</button>
                       </div>
                     </div>`;
                   }).join("")}
@@ -11019,8 +11022,8 @@ window.PulseViews = (function () {
                       </div>` : `<div class="muted" style="font-size:12px">No rounds logged yet.</div>`}
                       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle);align-items:center">
                         ${isOtherSoc ? `
-                          <span class="badge badge-neutral" style="font-size:10px" title="Identity links for other members' social accounts can only be changed in Server Admin">🔒 Linked Account</span>
-                          <button type="button" class="btn btn-ghost btn-sm" data-open-community="${lk.user_id}">Compare @${esc(lk.username)}</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${lk.user_id}">👤 View Profile</button>
+                          <button type="button" class="btn btn-primary btn-sm" data-open-community="${lk.user_id}">⚖ Compare</button>
                         ` : `
                           <button type="button" class="btn btn-primary btn-sm" data-dg-person-edit="${p.id}">Edit</button>
                           ${p.is_me
@@ -11033,7 +11036,7 @@ window.PulseViews = (function () {
                             return dup ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-merge-from="${esc(p.name)}" data-dg-person-merge-into="${esc(dup.name)}" title="Merge all rounds from ${esc(p.name)} into ${esc(dup.name)}">⇄ Merge → ${esc(dup.name)}</button>` : "";
                           })() : ""}
                           ${!p.is_me ? (lk
-                            ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community="${lk.user_id}">Compare @${esc(lk.username)}</button><button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Aliases (${(lk.aliases || [p.name]).length})</button>`
+                            ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${lk.user_id}">👤 Profile</button><button type="button" class="btn btn-ghost btn-sm" data-open-community="${lk.user_id}">⚖ Compare</button><button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Aliases (${(lk.aliases || [p.name]).length})</button>`
                             : `<button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Link Social</button>`) : ""}
                           <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);margin-left:auto" data-dg-person-del="${p.id}">Delete</button>
                         `}
@@ -11051,8 +11054,8 @@ window.PulseViews = (function () {
                       <div><strong>${esc(h.name)}</strong> ${hLk ? `<span class="badge ${hLk.is_dummy ? "badge-amber" : "badge-blue"}" style="font-size:9.5px">${hLk.is_dummy ? "👻 " : ""}@${esc(hLk.username)}</span>` : `<span class="badge badge-neutral" style="font-size:9.5px">From History</span>`}${dup && !hOtherSoc ? ` <span class="badge badge-amber" style="font-size:9.5px">Match: ${esc(dup.name)}?</span>` : ""}<div class="muted" style="font-size:11.5px">${st.count} round${st.count === 1 ? "" : "s"} • Avg ${st.avgDiff !== null ? parTxt(st.avgDiff) : "—"}</div></div>
                       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                         ${hOtherSoc ? `
-                          <span class="badge badge-neutral" style="font-size:9.5px">🔒 Linked Account</span>
-                          <button type="button" class="btn btn-ghost btn-sm" data-open-community="${hLk.user_id}">Compare @${esc(hLk.username)}</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${hLk.user_id}">👤 Profile</button>
+                          <button type="button" class="btn btn-primary btn-sm" data-open-community="${hLk.user_id}">⚖ Compare</button>
                           <button type="button" class="btn btn-ghost btn-sm" data-dg-person-save-from="${esc(h.name)}">+ Save</button>
                         ` : `
                           ${dup ? `<button type="button" class="btn btn-primary btn-sm" data-dg-person-merge-from="${esc(h.name)}" data-dg-person-merge-into="${esc(dup.name)}">⇄ Merge → ${esc(dup.name)}</button>` : ""}
@@ -12193,7 +12196,10 @@ window.PulseViews = (function () {
                               <div style="font-weight:700;font-size:14px">${esc(m.avatar_emoji || "👤")} ${esc(m.display_name || m.username)} <span class="muted" style="font-size:11.5px">@${esc(m.username)}</span></div>
                               <div class="muted" style="font-size:11.5px;margin-top:2px">🏃 ${rn.total_miles || 0} mi • ${rn.runs_count || 0} runs • Avg ${esc(rn.avg_pace_str || "—")}${lk.length ? ` • <span class="badge badge-blue" style="font-size:9.5px">Linked: ${esc(lk.join(", "))}</span>` : ""}</div>
                             </div>
-                            <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">Compare →</button>
+                            <div style="display:flex;gap:6px;flex-wrap:wrap">
+                      <button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${m.user_id}">👤 View Profile</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">⚖ Compare</button>
+                    </div>
                           </div>`;
                         }).join("")}
                       </div>`
