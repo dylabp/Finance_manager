@@ -127,7 +127,7 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 - **Can I use a 4-digit PIN for my Safe & Password Vault?** Yes (`4+` chars) — or link the Vault directly to your **Online Account key** so it auto-unlocks when signed in. You will see a clear brute-force warning before accepting a short PIN.
 - **Auto-unlock vs. separate master passphrase?** In **Mode A (Single-Password)**, signing in derives `auth_hash` + RAM-only `vault_key` client-side and auto-unlocks your E2EE vault and account-linked **Lockdown Ledger**. In **Mode B (Two-Password)**, you still unlock E2EE & Lockdown Ledger with your separate Master Passphrase (unless you opt in to saving a non-extractable device key handle).
 - **What if I forget my password/passphrase?** Use your **32-character Recovery Key** (legacy 16–24 word phrases still work). Email password resets restore server login only and cannot decrypt your vault without your Recovery Key. If you lost both, choose **Wipe & Reset Vault** to archive old blobs and start fresh.
-- **Can I use LifeLedger just on my iPhone?** Yes! Deploy **[LifeLedger Sync Server v5.7.23](https://github.com/dylabp/Life_Ledger_Server)** and open `/m/` in Safari → **Share → Add to Home Screen**. Export **iPhone Alarms (`.ics`)** for reliable Lock Screen & Apple Watch reminders. *(Note: Apple does not allow PWAs to register as native iOS AutoFill password providers — that requires a native Swift/Xcode app + paid Apple Developer account. Also, UDisc and the three credit bureaus do not offer free personal live APIs, so Disc Golf GPS uses offline on-device pin capture and Credit Monitoring uses an alert-text/CSV helper.)*
+- **Can I use LifeLedger just on my iPhone?** Yes! Deploy **[LifeLedger Sync Server (latest)](https://github.com/dylabp/Life_Ledger_Server)** and open `/m/` in Safari → **Share → Add to Home Screen**. Export **iPhone Alarms (`.ics`)** for reliable Lock Screen & Apple Watch reminders. *(Note: Apple does not allow PWAs to register as native iOS AutoFill password providers — that requires a native Swift/Xcode app + paid Apple Developer account. Also, UDisc and the three credit bureaus do not offer free personal live APIs, so Disc Golf GPS uses offline on-device pin capture and Credit Monitoring uses an alert-text/CSV helper.)*
 
 ---
 
@@ -235,7 +235,7 @@ Open the **Changelog** tab inside the app for the complete history.
 +--------------------------------------------------------------------+
 |  Python Backend (Stdlib ThreadingHTTPServer)                       |
 |  - backend/server.py  (/api/* endpoints, zero pip deps)            |
-|  - backend/db.py      (SQLite WAL, 90 core tables, Schema v28)     |
+|  - backend/db.py      (SQLite WAL, 93 core tables, Schema v31)     |
 |  - Modular services:  analytics, gig_platforms, plaid_sync,        |
 |    teller_sync (legacy), transfer_matcher, importer, stride_import,|
 |    k401_import, udisc, gps, ical, garmin, prices, email_client,    |
@@ -246,7 +246,7 @@ Open the **Changelog** tab inside the app for the complete history.
                                 | Optional HTTPS Relay (ciphertext only)
                                 v
 +--------------------------------------------------------------------+
-|  Companion Repo: Life_Ledger_Server (v5.7.23)                      |
+|  Companion Repo: Life_Ledger_Server (v6.0.x, pairs 8.2.x)         |
 |  - Opaque AES-256-GCM blobs, wrapped DEKs, metadata-only Admin     |
 |  - Stateless optional Plaid (per-user/shared), Mail & legacy relays|
 +--------------------------------------------------------------------+
@@ -257,7 +257,7 @@ Open the **Changelog** tab inside the app for the complete history.
 - `app.py` — Entry point (`--no-browser`, port binding, Windows `CREATE_NO_WINDOW`, auto-backup, Plaid/legacy bank sync & notification schedulers).
 - `run.bat`, `LifeLedger.vbs`, `run.sh`, `Create Shortcut (Windows).bat`, `install-shortcut.sh` — Cross-platform silent launchers & taskbar shortcut creators (`System.AppUserModel.ID = "com.lifeledger.app"`).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
-  - `db.py` — `APP_VERSION = "8.2.36"`, `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v31` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
+  - `db.py` — `APP_VERSION` (currently `"8.2.130"`), `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v31` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.
   - `joint.py` — Household members (`add_member`, `update_member`, `delete_member`), `list_records_for_table`, ownership/split scopes, and `compute_joint_summary` (with enriched `record_label`).
   - `git_updater.py` & `updater.py` — Smart Windows Git path discovery, `install_git_cli()` (`winget`), multi-branch switching/rollback, Direct Cloud ZIP & drop-in ZIP updates.
@@ -266,7 +266,7 @@ Open the **Changelog** tab inside the app for the complete history.
 - `static/` — Desktop web shell (`index.html`, `styles.css`, `views.js`, `app.js`, `charts.js`, `sync_crypto.js`, `vault_crypto.js`, `mail_crypto.js`, `device_key_store.js`, `service-worker.js`).
 - `mobile/` — Source of truth for the Mobile PWA (`app.js`, `styles.css`, `index.html`, `starter.js`, `importers.js`, `analytics.js` incl. `renderDataStoragePage`, `pwa_store.js`, `sw.js`).
 - `electron/` — Zero-dependency Electron wrapper (`main.js`, `package.json`, multi-resolution `icon.ico` with 7 entries `16..256`).
-- `package_pwa.py` — Bundles `mobile/` + `static/*_crypto.js` → `../lifeledger-sync-server/pwa/` (`pwa_version.json`).
+- `package_pwa.py` — Bundles `mobile/` + `static/*_crypto.js` → `../life_ledger_server/pwa/` (auto-detected) (`pwa_version.json`).
 - `package_clean.py` — Builds `lifeledger-portable.zip` strictly excluding `data/`, `*.db`, `.env`, `dist/`, and stray caches.
 
 ## Security & Crypto Design

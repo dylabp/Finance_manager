@@ -1,7 +1,7 @@
 # LifeLedger — Architecture & Developer Handover Guide
 
 > Local-first personal finance & life hub (Desktop + Mobile PWA).
-> Companion sync server: **[Life_Ledger_Server](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.0`, bundles `mobile/` into `pwa/`).
+> Companion sync server: **[Life_Ledger_Server](https://github.com/dylabp/Life_Ledger_Server)** (`v6.0.x`, pairs with app `8.2.x`; bundles `mobile/` into `pwa/`).
 
 ---
 
@@ -11,7 +11,7 @@
 | --- | --- |
 | `app.py` | Entry point. Starts the local HTTP server (`127.0.0.1:8742`) and opens Electron or standalone browser window. |
 | `backend/` | Pure Python 3 stdlib + SQLite API server and domain engines (zero required external deps). |
-| `backend/db.py` | `APP_VERSION`, SQLite schema (`74` tables, WAL mode, Schema `v28`), `DEFAULT_SETTINGS`, `BACKUP_TABLES`, safe additive migrations. |
+| `backend/db.py` | `APP_VERSION`, SQLite schema (`93` core tables + `5` lazy AI tables, WAL mode, Schema `v31`), `DEFAULT_SETTINGS`, `BACKUP_TABLES`, safe additive migrations. |
 | `backend/server.py` | Threaded HTTP server & all REST endpoints (`/api/*`). |
 | `backend/analytics.py` | Dashboard KPIs, goals (negative-balance safe), tax/W-2/Spark calculators, **Medication Plans** (`_compute_med_plan_state`), calendar & check-in aggregation. |
 | `backend/plaid_sync.py` | Plaid Free-Tier automatic bank sync (`/transactions/sync` + live `/accounts/balance/get` with `/accounts/get` fallback). Respects `balance_locked` (preserves manual balance on old/modified tx; applies deltas on brand-new tx) and `record_locks`. Also exports/imports E2EE `plaid_e2ee_bundle`. |
@@ -27,7 +27,7 @@
 | `mobile/` | Installable Mobile PWA (`app.js`, `sw.js`, `pwa_store.js`, `styles.css`, `importers.js`, `analytics.js`, `starter.js`). Uses IndexedDB (`lifeledger_mobile_v1`) for encrypted snapshots, non-extractable `CryptoKey` handles, and optional mail cache. |
 | `electron/` | Zero-dependency Electron desktop shell (auto-starts `app.py`, taskbar icon, single-instance lock). |
 | `install-app.sh` / `.bat` | Auto-installs Python 3 & Git CLI if missing (`apt`/`pacman`/`dnf`/`brew` or `winget`). |
-| `package_pwa.py` | Copies `mobile/` + shared `static/` assets (`15` files) into `../lifeledger-sync-server/pwa/` and mirrors `about_catalog.js` into `web/`. |
+| `package_pwa.py` | Copies `mobile/` + shared `static/` assets (`18` files) into `../life_ledger_server/pwa/` (auto-detected) and mirrors `about_catalog.js` into `web/`. |
 | `package_clean.py` | Builds `lifeledger-portable.zip` excluding `data/`, `.git/`, `.github/`, caches, and `.db` files. |
 
 ---
@@ -43,7 +43,7 @@
    python3 package_pwa.py && python3 package_clean.py
    ```
    **before** running `package_clean.py` inside `Life_Ledger_Server`.
-6. **Git-Tracked `__pycache__`:** In `Finance_manager`, `backend/__pycache__/*.pyc` is tracked in git — run `git restore backend/__pycache__` after `py_compile`/tests.
+6. **`__pycache__`:** gitignored and untracked; delete `backend/__pycache__` after `py_compile`/tests to keep the tree tidy.
 7. **Sidebar Customizer:** `settings.sidebar_layout_json` drives dynamic headers, unbound top items (`__none__`), and allowlisted custom URL/file shortcuts (`POST /api/custom-nav/open` verifies exact saved entries only).
 
 ---
