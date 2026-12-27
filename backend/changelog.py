@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.119",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.119 — Fix Workouts Missing in Mobile Check-In, Calendar & Social",
+        "highlights": [
+            "Workouts Now Show in Mobile Check-In, Calendar, Planner & Social: Fixed a table name mismatch where several mobile views were reading from an old workouts table instead of wellness workouts, and added fallback matching for alternate date fields and timestamped dates.",
+            "Disc Golf Rounds Included in Check-In Today Card: Daily Check-In now counts and displays logged disc golf rounds alongside workouts and runs so all movement shows up together.",
+            "Desktop Timestamped Workout Matching: Updated My Day and Daily Check-In on desktop to match workouts saved with full date-and-time timestamps instead of only bare dates.",
+        ],
+    },
+    {
         "version": "8.2.118",
         "date": "2026-12-26",
         "channel": "release",

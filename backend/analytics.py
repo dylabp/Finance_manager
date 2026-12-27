@@ -5657,7 +5657,7 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
     tx_out = sum(_safe_float(t["amount"]) for t in tx_today if not t.get("is_transfer") and t["type"] in SPENDING_TYPES)
 
     # Today's workouts, runs, wellness
-    workouts_today = [dict(r) for r in conn.execute("SELECT * FROM wellness_workouts WHERE date = ? ORDER BY id DESC", (today_s,)).fetchall()] if "wellness" not in disabled else []
+    workouts_today = [dict(r) for r in conn.execute("SELECT * FROM wellness_workouts WHERE substr(date, 1, 10) = ? ORDER BY id DESC", (today_s,)).fetchall()] if "wellness" not in disabled else []
     runs_today = [dict(r) for r in conn.execute("SELECT id, title, distance_mi, duration_sec, pace_sec_per_mi, run_type FROM runs WHERE date = ? ORDER BY id DESC", (today_s,)).fetchall()] if "running" not in disabled else []
     for rn in runs_today:
         rn["pace_str"] = _fmt_pace(rn.get("pace_sec_per_mi"))
