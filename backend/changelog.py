@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.98",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.98 — Show Hole-by-Hole Scorecards Across Previous Rounds",
+        "highlights": [
+            "Scorecard Now Visible in Round Details (Basic & Advanced): Opening any previous round on Desktop (from Rounds, Overview, Personal Bests, Analytics, or People) now displays the full color-coded hole-by-hole scorecard right alongside the stats, map, and shot log, with Out/In totals and dashed skipped holes.",
+            "Expanded by Default on Rounds Tab: Desktop round cards now open with the hole-by-hole scorecard visible immediately (still collapsible), and Mobile Rounds cards now show the scrollable hole-by-hole scorecard in Simple and Basic modes too — not just Advanced.",
+            "Fixed Skipped-Hole Stats Alignment in Round Details: Front/Back 9, bounce-back %, hardest/easiest hole, and par averages now keep skipped holes at their exact hole index instead of shifting scores left.",
+        ],
+    },
+    {
         "version": "8.2.97",
         "date": "2026-12-26",
         "channel": "release",

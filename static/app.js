@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.97"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.98"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -6870,14 +6870,19 @@
     const renderView = () => {
       const isAdv = dMode === "advanced";
       const me = (rd.scores || []).find((s) => s.is_me) || rd.scores[0];
-      const meHoles = me ? (me.hole_scores || "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => !Number.isNaN(n) && n > 0) : [];
+      const meRawToks = me ? String(me.hole_scores || "").split(",") : [];
+      const mePairs = meRawToks.map((x, idx) => {
+        const v = parseInt(x.trim(), 10);
+        return (!Number.isNaN(v) && v > 0) ? [idx, v] : null;
+      }).filter(Boolean);
+      const meHoles = mePairs.map(([, v]) => v);
 
       let bounceBackPct = "—", bogeyFreeStreak = 0, front9 = "—", back9 = "—", par3Avg = "—", par4Avg = "—", hardest = "—", easiest = "—";
       const dist = { ace: 0, eagle: 0, birdie: 0, par: 0, bogey: 0, dbl: 0, triple: 0, fly: 0 };
-      if (meHoles.length) {
-        let curBf = 0, bbOpp = 0, bbHit = 0;
+      if (mePairs.length) {
+        let curBf = 0, bbOpp = 0, bbHit = 0, prevPlayed = null;
         const p3 = [], p4 = [], hDiffs = [];
-        meHoles.forEach((v, i) => {
+        mePairs.forEach(([i, v]) => {
           const p = parOf(i);
           const d = v - p;
           hDiffs.push({ hole: i + 1, diff: d, par: p, val: v });
@@ -6890,12 +6895,15 @@
           else if (d === 3) dist.triple++;
           else dist.fly++;
           if (d <= 0) { curBf++; bogeyFreeStreak = Math.max(bogeyFreeStreak, curBf); } else curBf = 0;
-          if (i > 0 && meHoles[i - 1] > parOf(i - 1)) { bbOpp++; if (d <= 0) bbHit++; }
+          if (prevPlayed && prevPlayed[1] > parOf(prevPlayed[0])) { bbOpp++; if (d <= 0) bbHit++; }
+          prevPlayed = [i, v];
           if (p === 3) p3.push(v); else p4.push(v);
         });
         if (bbOpp) bounceBackPct = `${Math.round((bbHit / bbOpp) * 100)}%`;
-        front9 = meHoles.slice(0, 9).reduce((a, b) => a + b, 0);
-        if (meHoles.length >= 18) back9 = meHoles.slice(9, 18).reduce((a, b) => a + b, 0);
+        const fVals = mePairs.filter(([i]) => i < 9).map(([, v]) => v);
+        const bVals = mePairs.filter(([i]) => i >= 9 && i < 18).map(([, v]) => v);
+        if (fVals.length) front9 = fVals.reduce((a, b) => a + b, 0);
+        if (bVals.length) back9 = bVals.reduce((a, b) => a + b, 0);
         if (p3.length) par3Avg = (p3.reduce((a, b) => a + b, 0) / p3.length).toFixed(2);
         if (p4.length) par4Avg = (p4.reduce((a, b) => a + b, 0) / p4.length).toFixed(2);
         const sortedH = [...hDiffs].sort((a, b) => b.diff - a.diff);
@@ -6949,6 +6957,62 @@
               </tbody>
             </table>
           </div>
+
+          ${hasHoles ? (() => {
+            const holeNums = Array.from({ length: hCount }, (_, i) => i + 1);
+            const scoreClsDet = (val, par) => {
+              if (!val) return "";
+              if (val === 1) return "dg-sc-ace";
+              const d = val - par;
+              if (d <= -2) return "dg-sc-eagle";
+              if (d === -1) return "dg-sc-birdie";
+              if (d === 0) return "dg-sc-par";
+              if (d === 1) return "dg-sc-bogey";
+              if (d === 2) return "dg-sc-dbl";
+              if (d === 3) return "dg-sc-triple";
+              return "dg-sc-fly";
+            };
+            return `<div class="telemetry-panel mb-16">
+              <div class="telemetry-title" style="margin-bottom:8px">▦ Hole-by-Hole Scorecard${rd.is_partial ? ` <span class="badge badge-amber" style="font-size:9.5px;margin-left:6px">Partial</span>` : ""}</div>
+              <div class="dg-sc-wrap">
+                <table class="dg-sc-table">
+                  <thead>
+                    <tr>
+                      <th class="dg-sc-name">Hole</th>
+                      ${holeNums.map((n) => `<th class="muted num">${n}</th>`).join("")}
+                      ${hCount >= 18 ? `<th class="muted">Out</th><th class="muted">In</th>` : ""}
+                      <th>Tot</th>
+                      <th>+/-</th>
+                    </tr>
+                    <tr>
+                      <th class="dg-sc-name muted">Par</th>
+                      ${holeNums.map((_, i) => `<th class="muted num">${parOf(i)}</th>`).join("")}
+                      ${hCount >= 18 ? `<th class="muted num">${holeNums.slice(0, 9).reduce((a, _, i) => a + parOf(i), 0)}</th><th class="muted num">${holeNums.slice(9, 18).reduce((a, _, i) => a + parOf(i + 9), 0)}</th>` : ""}
+                      <th class="num">${rd.course_par}</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${(rd.scores || []).map((sc) => {
+                      const vals = String(sc.hole_scores || "").split(",").map((x) => { const n = parseInt(x.trim(), 10); return n > 0 ? n : null; });
+                      const front = vals.slice(0, 9).reduce((a, b) => a + (b || 0), 0);
+                      const back = vals.slice(9, 18).reduce((a, b) => a + (b || 0), 0);
+                      return `<tr>
+                        <td class="dg-sc-name"><strong>${V.esc(sc.player_name)}</strong></td>
+                        ${holeNums.map((_, i) => {
+                          const v = vals[i];
+                          return `<td>${v ? `<span class="dg-sc-cell ${scoreClsDet(v, parOf(i))}">${v}</span>` : `<span class="muted">—</span>`}</td>`;
+                        }).join("")}
+                        ${hCount >= 18 ? `<td class="num muted">${front || "—"}</td><td class="num muted">${back || "—"}</td>` : ""}
+                        <td class="num"><strong>${sc.total_score}</strong></td>
+                        <td class="num ${sc.to_par <= 0 ? "pos" : "neg"}"><strong>${parTxt(sc.to_par)}</strong></td>
+                      </tr>`;
+                    }).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>`;
+          })() : ""}
 
           ${(() => {
             const presets = (state.lastData.disc_golf && state.lastData.disc_golf.course_presets) || [];
@@ -22398,7 +22462,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.97";
+      s.src = "/ai_assistant.js?v=8.2.98";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
