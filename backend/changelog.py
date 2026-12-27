@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.123",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.123 — Mobile Disc Golf, Social & Settings Polish",
+        "highlights": [
+            "Disc Golf Headers Fixed: Courses, People, Analytics, Settings and Live Round now show their real names in the header instead of a generic 'LifeLedger'. The More pages Presets, Privacy, Quick Links, Bank Sync, Smart Detectors and Bug Reporter get proper titles too.",
+            "Sub-Tab Strips Scroll To Where You Are: Disc Golf's Rounds / Courses / People / Analytics / Bag / Stats / Settings strip (and every other scrolling chip row) now centers the active tab and fades at the edge when more is off-screen, so Settings no longer looks like 'nothing selected'.",
+            "Tidier Disc Golf Actions: Play Round, Collab and Log Past sit on one row instead of leaving Log Past alone on a second line.",
+            "Social Explains Itself: When Community is off on your server, People & Social now says so in plain words (and gives admins a one-tap link to Server Admin) instead of just showing a bare 'OFF' badge.",
+            "Clearer Wording: The default Home layout is now called 'Icon Home Hub' so it no longer clashes with the Simple / Basic / Advanced / Analyst detail modes, and long Settings search hints no longer get cut off.",
+        ],
+    },
+    {
         "version": "8.2.122",
         "date": "2026-12-26",
         "channel": "release",
