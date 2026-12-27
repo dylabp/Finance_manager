@@ -187,7 +187,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.10.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.11.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -22897,7 +22897,10 @@ Script.complete();`;
         for (const it of items) {
           const k = String(it.kind || "generic").toLowerCase();
           const p = it.payload || {};
-          const dt = String(p.date || (p.timestamp ? String(p.timestamp).slice(0, 10) : "") || new Date().toISOString().slice(0, 10)).slice(0, 10);
+          // Undated items (the beginner Shortcut sends no date) take the LOCAL day they were sent; the server stamps UTC.
+          const _scLocalDay = (iso) => { const r = String(iso || "").trim(); if (!r) return ""; const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(r) ? r : r.replace(" ", "T") + "Z"); return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+          const _scToday = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+          const dt = String(p.date || (p.timestamp ? String(p.timestamp).slice(0, 10) : "") || _scLocalDay(it.created_at) || _scToday).slice(0, 10);
           try {
             if (k === "transaction") {
               const rawAmt = Number(String(p.amount ?? 0).replace(/[^0-9.-]/g, "")) || 0;
@@ -23689,7 +23692,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.10.0";
+      s.src = "/ai_assistant.js?v=8.11.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
