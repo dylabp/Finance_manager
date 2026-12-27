@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.129",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v8.2.129 — Mobile Disc Golf: Courses, Bag, Stats & Settings Cleanup + Easy Par Fix",
+        "highlights": [
+            "Fix Par On Any Hole: In a live round, the Par chip in the hole summary is now a tappable button (✎) in every mode, and the ⋯ menu has Fix Par / Distance. It opens the Adjust Hole sheet to change par, distance and notes for just this round.",
+            "Courses: Each course is a compact row (rounds, best, average, GPS coverage) with Play and Edit / GPS up front and Share tucked into a ⋯ menu.",
+            "Bag: A Filter button (status and type) with removable tags, discs grouped under their type, and the Stability & Speed card collapsed.",
+            "Collapsible Cards: Analytics charts, People lists, Stats & PBs breakdowns and Disc Golf Settings groups (GPS & Courses, Live Round, Penalties, Social, Maintenance) now open and close with a tap. Nothing was removed.",
+        ],
+    },
+    {
         "version": "8.2.128",
         "date": "2026-12-27",
         "channel": "release",
