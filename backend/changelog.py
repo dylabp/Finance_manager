@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.120",
+        "date": "2026-12-26",
+        "channel": "alpha",
+        "title": "Release v8.2.120 — Sync Safety Fixes (Keystore Guard, Shrink Header, Login Fallback)",
+        "highlights": [
+            "Existing Encryption Keystore Can No Longer Be Replaced By Accident: First-time vault setup now sends a create-only header, so a failed or racing keystore lookup during sign-in can never overwrite your real encryption key (requires Sync Server v6.0.120 to enforce).",
+            "Restore & Promote Now Actually Works On Desktop: The shrink-guard override is now sent as the X-LifeLedger-Allow-Shrink header through the local relay instead of a body field the server rejected, so promoting a restored revision no longer fails silently.",
+            "No More Plaintext Password Fallback At Sign-In: If the server's login parameters cannot be read (offline, timeout, rate limit), sign-in now stops with a clear connection message on both Desktop and Mobile instead of sending the password in the clear.",
+            "Recovery Key Typed With Spaces Always Works: A 32-character Recovery Key is recognized by length whether typed with hyphens or spaces, and the false 'newer schema' restore warning now compares against the real schema version.",
+        ],
+    },
+    {
         "version": "8.2.119",
         "date": "2026-12-26",
         "channel": "release",

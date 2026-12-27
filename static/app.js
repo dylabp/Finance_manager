@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.119"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.120"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -20599,8 +20599,9 @@ Script.complete();`;
   // =========================================================
   // Zero-Knowledge E2EE Sync Controller (ALPHA 2.3.A)
   // =========================================================
-  async function syncRelay(method, path, body = null, serverUrlOverride = null) {
+  async function syncRelay(method, path, body = null, serverUrlOverride = null, extraHeaders = null) {
     const payload = { method, path };
+    if (extraHeaders) payload.headers = extraHeaders;
     if (body !== null && body !== undefined) payload.body = body;
     if (serverUrlOverride) payload.server_url = serverUrlOverride;
     try {
@@ -21106,7 +21107,7 @@ Script.complete();`;
             toast("Vault unlocked automatically after 2FA!");
           } else {
             const created = await window.PulseSyncCrypto.createKeystoreWithVaultKey(pvk, userInfo.user_id, null, userInfo.auth_salt, userInfo.auth_iters);
-            const putRes = await syncRelay("PUT", "/sync/v1/keystore", created.keystore);
+            const putRes = await syncRelay("PUT", "/sync/v1/keystore", created.keystore, null, { "X-LifeLedger-Keystore-Create-Only": "1" });
             if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to create keystore.");
             state.sync.keystore = created.keystore;
             state.sync.keystoreExists = true;
@@ -21689,8 +21690,7 @@ Script.complete();`;
         aad: enc.aad,
         ciphertext: enc.ciphertext,
         ciphertext_sha256: enc.ciphertext_sha256,
-        ...(allowBlankOverwrite ? { allow_shrink: true } : {}),
-      });
+      }, null, allowBlankOverwrite ? { "X-LifeLedger-Allow-Shrink": "1" } : null);
       if (res.status === 409) {
         state.sync.busy = false;
         updateSidebarSyncBtn();
@@ -22127,6 +22127,7 @@ Script.complete();`;
           if (typeof rerenderCb === "function") rerenderCb();
         } else {
           const pRes = await syncRelay("GET", `/sync/v1/auth/params?username=${encodeURIComponent(f.username)}`);
+          if (!pRes.ok) throw new Error((pRes.data && pRes.data.error) || "Could not reach the sync server to start sign-in. Check your connection and try again.");
           let derived = null;
           const loginBody = { username: f.username };
           if (pRes.ok && pRes.data && pRes.data.auth_mode === "single_password" && pRes.data.auth_salt) {
@@ -22167,7 +22168,7 @@ Script.complete();`;
                 userInfo.auth_salt || pRes.data.auth_salt,
                 userInfo.auth_iters || pRes.data.auth_iters
               );
-              const putRes = await syncRelay("PUT", "/sync/v1/keystore", created.keystore);
+              const putRes = await syncRelay("PUT", "/sync/v1/keystore", created.keystore, null, { "X-LifeLedger-Keystore-Create-Only": "1" });
               if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to initialize keystore.");
               state.sync.keystore = created.keystore;
               state.sync.keystoreExists = true;
@@ -22401,7 +22402,7 @@ Script.complete();`;
                   userInfo.auth_salt || pRes.data.auth_salt,
                   userInfo.auth_iters || pRes.data.auth_iters
                 );
-                const putRes = await syncRelay("PUT", "/sync/v1/keystore", created.keystore);
+                const putRes = await syncRelay("PUT", "/sync/v1/keystore", created.keystore, null, { "X-LifeLedger-Keystore-Create-Only": "1" });
                 if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to initialize keystore.");
                 state.sync.keystore = created.keystore;
                 state.sync.keystoreExists = true;
@@ -22568,7 +22569,7 @@ Script.complete();`;
             if (f.passphrase !== f.confirm) throw new Error("Passphrases do not match.");
             created = await window.PulseSyncCrypto.createKeystore(f.passphrase, uid);
           }
-          const putRes = await syncRelay("PUT", "/sync/v1/keystore", created.keystore);
+          const putRes = await syncRelay("PUT", "/sync/v1/keystore", created.keystore, null, { "X-LifeLedger-Keystore-Create-Only": "1" });
           if (!putRes.ok) throw new Error((putRes.data && putRes.data.error) || "Failed to save keystore.");
           state.sync.keystore = created.keystore;
           state.sync.keystoreExists = true;
@@ -23252,7 +23253,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.119";
+      s.src = "/ai_assistant.js?v=8.2.120";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

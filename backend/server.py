@@ -3455,6 +3455,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             sync_path=str(body.get("path") or ""),
                             body=body.get("body"),
                             server_url_override=body.get("server_url"),
+                            extra_headers=body.get("headers") if isinstance(body.get("headers"), dict) else None,
                         )
                         self._send_json(res)
                     except Exception as exc:

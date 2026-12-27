@@ -38,6 +38,8 @@ _PUBLIC_PATHS = {
     "/sync/v1/auth/password-reset/confirm",
 }
 _MAX_RELAY_BYTES = 256 * 1024 * 1024
+# Only these client-supplied headers are ever forwarded to the sync server.
+_FORWARD_HEADERS = {"x-lifeledger-allow-shrink", "x-lifeledger-keystore-create-only"}
 
 
 def _cfg_path() -> Path:
@@ -187,6 +189,7 @@ def relay_request(
     body: dict[str, Any] | None = None,
     server_url_override: str | None = None,
     timeout: int = 25,
+    extra_headers: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Blindly proxy a /sync/v1/* request to the user's configured sync server.
 
@@ -229,6 +232,11 @@ def relay_request(
         if len(data_bytes) > _MAX_RELAY_BYTES:
             raise ValueError(f"Encrypted payload exceeds {_MAX_RELAY_BYTES // (1024 * 1024)} MB relay limit.")
         headers["Content-Type"] = "application/json; charset=utf-8"
+
+    if isinstance(extra_headers, dict):
+        for hk, hv in extra_headers.items():
+            if str(hk).lower() in _FORWARD_HEADERS and str(hv) in ("1", "true"):
+                headers[str(hk)] = "1"
 
     if base_path not in _PUBLIC_PATHS and token:
         headers["Authorization"] = f"Bearer {token}"
@@ -327,7 +335,10 @@ def apply_remote_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
     Handles older or newer schema versions gracefully with non-blocking warnings."""
     if not isinstance(payload, dict) or not isinstance(payload.get("tables"), dict):
         raise ValueError("Decrypted snapshot is invalid (missing 'tables' object).")
-    local_schema = 26
+    try:
+        from .db import SCHEMA_VERSION as local_schema
+    except Exception:
+        local_schema = 26
     remote_schema = 0
     try:
         remote_schema = int(payload.get("schema_version") or 0)
