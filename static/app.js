@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.100"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.101"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -18164,10 +18164,13 @@ Script.complete();`;
 
   async function refreshCommunityCache(rerender = false) {
       state._commLoading = true;
+      const isSignedIn = Boolean(state.sync && state.sync.config && state.sync.config.has_token);
       try {
         const sr = await syncRelay("GET", "/sync/v1/community/status");
         if (!sr || !sr.ok) {
-          state.lastData.community = { error: true, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
+          const stCode = Number((sr && (sr.status || sr.http_status)) || 0);
+          const eMsg = String((sr && ((sr.data && sr.data.error) || sr.error)) || "").trim();
+          state.lastData.community = { error: true, needs_auth: !isSignedIn || stCode === 401, is_signed_in: isSignedIn, status: stCode, error_msg: eMsg, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
         } else {
           const en = Boolean(sr.data && sr.data.enabled);
           let members = [], pendingRounds = [], sentRounds = [];
@@ -18191,8 +18194,9 @@ Script.complete();`;
             if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
           }
         }
-      } catch {
-        state.lastData.community = { error: true, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
+      } catch (err) {
+        const em = String((err && err.message) || "").trim();
+        state.lastData.community = { error: true, needs_auth: !isSignedIn || /\b401\b|unauthoriz|sign in|no sync server/i.test(em), is_signed_in: isSignedIn, status: 0, error_msg: em, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
       } finally {
         state._commLoading = false;
       }
@@ -18620,7 +18624,10 @@ Script.complete();`;
     if (dgTab) {
       state.dgTab = dgTab.dataset.dgTab;
       renderCurrentView();
-      if ((state.dgTab === "social" || state.dgTab === "people" || state.dgTab === "rounds") && !state.lastData.community) refreshCommunityCache(true);
+      if ((state.dgTab === "social" || state.dgTab === "people" || state.dgTab === "rounds") && (!state.lastData.community || (state.lastData.community.error && !state._commLoading && Date.now() - Number(state._commRetryAt || 0) > 4000))) {
+        state._commRetryAt = Date.now();
+        refreshCommunityCache(true);
+      }
       return;
     }
     const socRef = e.target.closest("[data-social-refresh]");
@@ -22652,7 +22659,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.100";
+      s.src = "/ai_assistant.js?v=8.2.101";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -26711,10 +26718,13 @@ Script.complete();`;
 
   async function refreshCommunityCache(rerender = false) {
     state._commLoading = true;
+    const isSignedIn = Boolean(state.sync && state.sync.config && state.sync.config.has_token);
     try {
       const sr = await syncRelay("GET", "/sync/v1/community/status");
       if (!sr || !sr.ok) {
-        state.lastData.community = { error: true, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
+        const stCode = Number((sr && (sr.status || sr.http_status)) || 0);
+        const eMsg = String((sr && ((sr.data && sr.data.error) || sr.error)) || "").trim();
+        state.lastData.community = { error: true, needs_auth: !isSignedIn || stCode === 401, is_signed_in: isSignedIn, status: stCode, error_msg: eMsg, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
       } else {
         const en = Boolean(sr.data && sr.data.enabled);
         let members = [], dummyPlayers = [], pendingRounds = [], sentRounds = [];
@@ -26745,8 +26755,9 @@ Script.complete();`;
           setTimeout(() => window._llApproveAllPendingTags(true), 80);
         }
       }
-    } catch {
-      state.lastData.community = { error: true, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
+    } catch (err) {
+      const em = String((err && err.message) || "").trim();
+      state.lastData.community = { error: true, needs_auth: !isSignedIn || /\b401\b|unauthoriz|sign in|no sync server/i.test(em), is_signed_in: isSignedIn, status: 0, error_msg: em, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
     } finally {
       state._commLoading = false;
     }

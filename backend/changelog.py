@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.101",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.101 — Fix False Sign-In Warning in Disc Golf & Running Social",
+        "highlights": [
+            "Stopped Showing Sign-In Error When Already Signed In: Disc Golf Social and Running Social on Desktop and Mobile now distinguish between actually being signed out versus a temporary server error, timeout, or older server version, and display the real error reason with a Refresh button.",
+            "Auto-Retry After Transient Errors: Previously a single failed community fetch cached an error state permanently until a manual refresh. Switching back to Social, People, or Rounds now automatically retries after a short cooldown.",
+        ],
+    },
+    {
         "version": "8.2.100",
         "date": "2026-12-26",
         "channel": "release",

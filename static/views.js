@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.100")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.101")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -10195,7 +10195,9 @@ window.PulseViews = (function () {
             </div>
           </div>
           ${!comm ? `<div class="muted" style="padding:10px 0;font-size:12.5px">Loading server members…</div>`
-            : comm.error ? `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>Sign in to a <strong>LifeLedger Sync Server</strong> in <strong>Settings → Cloud Sync</strong> to view and compare with other members.</div></div>`
+            : comm.error ? (comm.is_signed_in && !comm.needs_auth
+              ? `<div class="vault-security-banner warn" style="margin-top:0"><span>⚠️</span><div style="flex:1">Could not load member profiles from your sync server${comm.error_msg ? `: <strong>${esc(comm.error_msg)}</strong>` : ""}${comm.status ? ` (HTTP ${comm.status})` : ""}. You are signed in — tap <strong>Refresh</strong> to retry or check that the Sync Server is running the latest version.</div><button type="button" class="btn btn-ghost btn-sm" data-social-refresh="${sport}">↻ Refresh</button></div>`
+              : `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div style="flex:1">${comm.status === 401 ? "Your Sync Server session expired — sign in again in" : "Sign in to a <strong>LifeLedger Sync Server</strong> in"} <strong>Settings → Cloud Sync</strong> to view and compare with other members.</div><button type="button" class="btn btn-ghost btn-sm" data-social-refresh="${sport}">↻ Retry</button></div>`)
             : !comm.enabled ? `<div class="vault-security-banner warn" style="margin-top:0"><span>🔒</span><div><strong>Member Profiles are disabled on this sync server.</strong> Ask your server admin to turn on <strong>Allow opt-in Member Profiles &amp; Compare</strong> in the Admin Console.</div></div>`
             : members.length ? `<div class="grid g-2" style="gap:10px">
                 ${members.map((m) => {
@@ -12143,7 +12145,9 @@ window.PulseViews = (function () {
                     </div>
                   </div>
                   ${!comm ? `<div class="muted" style="padding:10px 0;font-size:12.5px">Loading server members…</div>`
-                    : comm.error ? `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div>Sign in to a <strong>LifeLedger Sync Server</strong> in <strong>Settings → Cloud Sync</strong> to view and compare with other members.</div></div>`
+                    : comm.error ? (comm.is_signed_in && !comm.needs_auth
+                      ? `<div class="vault-security-banner warn" style="margin-top:0"><span>⚠️</span><div style="flex:1">Could not load member profiles from your sync server${comm.error_msg ? `: <strong>${esc(comm.error_msg)}</strong>` : ""}${comm.status ? ` (HTTP ${comm.status})` : ""}. You are signed in — tap <strong>Refresh</strong> to retry.</div><button type="button" class="btn btn-ghost btn-sm" data-social-refresh="running">↻ Refresh</button></div>`
+                      : `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div style="flex:1">${comm.status === 401 ? "Your Sync Server session expired — sign in again in" : "Sign in to a <strong>LifeLedger Sync Server</strong> in"} <strong>Settings → Cloud Sync</strong> to view and compare with other members.</div><button type="button" class="btn btn-ghost btn-sm" data-social-refresh="running">↻ Retry</button></div>`)
                     : !comm.enabled ? `<div class="vault-security-banner warn" style="margin-top:0"><span>🔒</span><div><strong>Member Profiles are disabled on this sync server.</strong> Ask your server admin to enable <strong>Allow opt-in Member Profiles &amp; Compare</strong> in the Admin Console.</div></div>`
                     : members.length ? `<div class="grid g-2" style="gap:10px">
                         ${members.map((m) => {
