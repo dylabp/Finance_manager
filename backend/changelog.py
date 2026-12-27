@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.112",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.112 — Full Social Admin Panel & Auto-Confirmed Shared Rounds",
+        "highlights": [
+            "New Social Admin Tab in Desktop Server Admin: Inspect every sync user's social account status, visibility mode, last sync revision and date, published Disc Golf and Running counts, and whether their profile actually has data yet. Click any sharing chip (Public, DG, DG Rds, Runs, Run Dtl, Boards, Tags, Auto-Pub, Hide Dir) to update it instantly, or click Enable Defaults / Repair Off Profiles.",
+            "Auto-Confirm & Force-Confirm Shared Rounds: Toggle server-wide auto-confirm for shared Disc Golf rounds so they skip waiting for recipient approval, or confirm/decline/delete individual pending rounds (or Confirm All Pending) directly from Social Admin.",
+            "Automatic Round Sync for Recipients (Desktop & Mobile): Admin-confirmed and auto-confirmed shared rounds now automatically import into the recipient's local Disc Golf rounds the next time they open Disc Golf or Social, and get marked synced so they are never duplicated.",
+        ],
+    },
+    {
         "version": "8.2.111",
         "date": "2026-12-26",
         "channel": "release",

@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.111"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.112"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -18501,9 +18501,9 @@ Script.complete();`;
     }
 
     // Disc Golf & Wellness sub-tabs / filters
-    async function approveAllPendingTagsGlobal(fromAuto = false) {
+    async function approveAllPendingTagsGlobal(fromAuto = false, overrideList = null, isAdminConfirmed = false) {
     if (state._autoApproveRunning) return;
-    const list = [...((state.lastData.community && state.lastData.community.pendingRounds) || [])];
+    const list = Array.isArray(overrideList) ? [...overrideList] : [...((state.lastData.community && state.lastData.community.pendingRounds) || [])];
     if (!list.length) return;
     state._autoApproveRunning = true;
     let ok = 0;
@@ -18534,15 +18534,19 @@ Script.complete();`;
               holes_count: tag.holes_count || 18, course_par: tag.course_par || 54,
               hole_pars: tag.hole_pars || "", active_pins_json: tag.active_pins_json || "{}",
               shot_log_json: tag.shot_log_json || "[]", weather: tag.weather || "", wind: tag.wind || "",
-              notes: `${tag.notes ? tag.notes + " • " : ""}Approved from @${tag.from_username || "friend"}`,
+              notes: `${tag.notes ? tag.notes + " • " : ""}${isAdminConfirmed ? "Synced" : "Approved"} from @${tag.from_username || "friend"}`,
               scores: scs,
             }),
           });
-          await syncRelay("POST", `/sync/v1/community/rounds/${tid}/respond`, { action: "approve" });
+          if (isAdminConfirmed) {
+            await syncRelay("POST", `/sync/v1/community/rounds/${tid}/mark-synced`, {});
+          } else {
+            await syncRelay("POST", `/sync/v1/community/rounds/${tid}/respond`, { action: "approve" });
+          }
           ok++;
         } catch {}
       }
-      if (ok > 0) toast(fromAuto ? `⚡ Auto-approved ${ok} incoming match${ok === 1 ? "" : "es"}!` : `✓ Approved & synced ${ok} incoming match${ok === 1 ? "" : "es"}!`);
+      if (ok > 0) toast(isAdminConfirmed ? `✓ Synced ${ok} confirmed shared round${ok === 1 ? "" : "s"}!` : (fromAuto ? `⚡ Auto-approved ${ok} incoming match${ok === 1 ? "" : "es"}!` : `✓ Approved & synced ${ok} incoming match${ok === 1 ? "" : "es"}!`));
       await refreshCommunityCache(true);
     } finally {
       state._autoApproveRunning = false;
@@ -18561,7 +18565,7 @@ Script.complete();`;
           state.lastData.community = { error: true, needs_auth: !isSignedIn || stCode === 401, is_signed_in: isSignedIn, status: stCode, error_msg: eMsg, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
         } else {
           const en = Boolean(sr.data && sr.data.enabled);
-          let members = [], pendingRounds = [], sentRounds = [];
+          let members = [], pendingRounds = [], autoApprovedRounds = [], sentRounds = [];
           if (en) {
             const [mr, pr, srr] = await Promise.all([
               syncRelay("GET", "/sync/v1/community/members").catch(() => null),
@@ -18569,13 +18573,20 @@ Script.complete();`;
               syncRelay("GET", "/sync/v1/community/rounds/sent").catch(() => null),
             ]);
             if (mr && mr.ok) members = (mr.data && mr.data.members) || [];
-            if (pr && pr.ok) pendingRounds = (pr.data && pr.data.tags) || [];
+            if (pr && pr.ok) {
+              pendingRounds = (pr.data && pr.data.tags) || [];
+              autoApprovedRounds = (pr.data && pr.data.auto_approved) || [];
+            }
             if (srr && srr.ok) sentRounds = (srr.data && srr.data.tags) || [];
           }
           state.lastData.community = { enabled: en, my_user_id: Number((sr.data && sr.data.my_user_id) || 0), my_profile: (sr.data && sr.data.my_profile) || {}, members, pendingRounds, sentRounds };
-          const _autoOn = state.meta && state.meta.settings && (state.meta.settings.social_auto_approve_matches === "true" || state.meta.settings.social_auto_approve_matches === "1");
-          if (_autoOn && pendingRounds.length && !state._autoApproveRunning) {
-            setTimeout(() => { if (typeof window._llApproveAllPendingTags === "function") window._llApproveAllPendingTags(true); }, 80);
+          if (autoApprovedRounds.length && !state._autoApproveRunning) {
+            setTimeout(() => { if (typeof window._llApproveAllPendingTags === "function") window._llApproveAllPendingTags(true, autoApprovedRounds, true); }, 60);
+          } else {
+            const _autoOn = state.meta && state.meta.settings && (state.meta.settings.social_auto_approve_matches === "true" || state.meta.settings.social_auto_approve_matches === "1");
+            if (_autoOn && pendingRounds.length && !state._autoApproveRunning) {
+              setTimeout(() => { if (typeof window._llApproveAllPendingTags === "function") window._llApproveAllPendingTags(true); }, 80);
+            }
           }
           // Silently auto-sync public summary if user opted into social sharing & auto-publish
           if (en && state.lastData.community.my_profile && state.lastData.community.my_profile.is_public && state.lastData.community.my_profile.share_auto_publish !== false) {
@@ -23092,7 +23103,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.111";
+      s.src = "/ai_assistant.js?v=8.2.112";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27149,7 +27160,7 @@ Script.complete();`;
         state.lastData.community = { error: true, needs_auth: !isSignedIn || stCode === 401, is_signed_in: isSignedIn, status: stCode, error_msg: eMsg, enabled: false, members: [], pendingRounds: [], sentRounds: [] };
       } else {
         const en = Boolean(sr.data && sr.data.enabled);
-        let members = [], dummyPlayers = [], pendingRounds = [], sentRounds = [];
+        let members = [], dummyPlayers = [], pendingRounds = [], autoApprovedRounds = [], sentRounds = [];
         if (en) {
           const [mr, pr, srr] = await Promise.all([
             syncRelay("GET", "/sync/v1/community/members").catch(() => null),
@@ -27160,7 +27171,10 @@ Script.complete();`;
             members = (mr.data && mr.data.members) || [];
             dummyPlayers = (mr.data && mr.data.dummy_players) || [];
           }
-          if (pr && pr.ok) pendingRounds = (pr.data && pr.data.tags) || [];
+          if (pr && pr.ok) {
+            pendingRounds = (pr.data && pr.data.tags) || [];
+            autoApprovedRounds = (pr.data && pr.data.auto_approved) || [];
+          }
           if (srr && srr.ok) sentRounds = (srr.data && srr.data.tags) || [];
         }
         state.lastData.community = { enabled: en, my_profile: (sr.data && sr.data.my_profile) || {}, members, dummyPlayers, pendingRounds, sentRounds };
@@ -27172,9 +27186,13 @@ Script.complete();`;
           state._autoLinkDone = true;
           setTimeout(() => window._llAutoLinkSocialPlayers({ quiet: true }), 180);
         }
-        const _autoOn2 = state.meta && state.meta.settings && (state.meta.settings.social_auto_approve_matches === "true" || state.meta.settings.social_auto_approve_matches === "1");
-        if (_autoOn2 && pendingRounds.length && !state._autoApproveRunning && typeof window._llApproveAllPendingTags === "function") {
-          setTimeout(() => window._llApproveAllPendingTags(true), 80);
+        if (autoApprovedRounds.length && !state._autoApproveRunning && typeof window._llApproveAllPendingTags === "function") {
+          setTimeout(() => window._llApproveAllPendingTags(true, autoApprovedRounds, true), 60);
+        } else {
+          const _autoOn2 = state.meta && state.meta.settings && (state.meta.settings.social_auto_approve_matches === "true" || state.meta.settings.social_auto_approve_matches === "1");
+          if (_autoOn2 && pendingRounds.length && !state._autoApproveRunning && typeof window._llApproveAllPendingTags === "function") {
+            setTimeout(() => window._llApproveAllPendingTags(true), 80);
+          }
         }
       }
     } catch (err) {

@@ -106,6 +106,7 @@ window.ServerAdminPanel = (function () {
     tabs.push({ id: "overview", label: "Overview & Limits", icon: "📊", show: true });
     if (hasPerm(state, ["manage_users", "manage_roles", "delete_users"])) {
       tabs.push({ id: "users", label: "Users & Roles", icon: "👥", show: true });
+      tabs.push({ id: "social", label: "Social Admin", icon: "🌐", show: true });
       tabs.push({ id: "whitelists", label: "Whitelists", icon: "🧾", show: true });
     }
     if (hasPerm(state, ["manage_ip_bans", "manage_proxies"])) {
@@ -150,6 +151,8 @@ window.ServerAdminPanel = (function () {
         secFilter: "all",
         secQuery: "",
         deps: null,
+        social: null,
+        socialTagFilter: "all",
       };
     }
     return state.srvAdmin;
@@ -173,6 +176,12 @@ window.ServerAdminPanel = (function () {
       } else if (active === "whitelists") {
         jobs.push(syncRelay("GET", "/sync/v1/admin/users").then((r) => { if (r && r.ok) state.sync.adminUsers = r.data.users || []; }).catch(() => {}));
         jobs.push(syncRelay("GET", "/sync/v1/admin/hunter-sync").then((r) => { if (r && r.ok) sa.hunterLogCount = Number(r.data.log_count || 0); }).catch(() => {}));
+      } else if (active === "social") {
+        const tf = encodeURIComponent(sa.socialTagFilter || "all");
+        jobs.push(syncRelay("GET", `/sync/v1/admin/social?tag_status=${tf}`).then((r) => {
+          if (r && r.ok) sa.social = r.data;
+          else sa.err = (r && (r.error || (r.data && r.data.error))) || "Could not load Social Admin.";
+        }).catch((e) => { sa.err = (e && e.message) || "Could not load Social Admin."; }));
       } else if (active === "users") {
         jobs.push(syncRelay("GET", "/sync/v1/admin/users").then((r) => { if (r && r.ok) state.sync.adminUsers = r.data.users || []; }).catch(() => {}));
         if (hasPerm(state, ["manage_roles", "manage_users"])) {
@@ -963,6 +972,122 @@ window.ServerAdminPanel = (function () {
     `;
   }
 
+  function _renderSocial(state) {
+    const sa = ensureStore(state);
+    const data = sa.social || {};
+    const st = data.stats || {};
+    const cfg = data.settings || {};
+    const users = Array.isArray(data.users) ? data.users : [];
+    const tags = Array.isArray(data.round_tags) ? data.round_tags : [];
+    const tf = sa.socialTagFilter || "all";
+    const sd = (iso) => (iso ? String(iso).slice(0, 16).replace("T", " ") : "Never");
+    const flags = [
+      ["is_public", "Public", false],
+      ["share_disc_golf", "DG", false],
+      ["share_dg_rounds", "DG Rds", false],
+      ["share_running", "Runs", false],
+      ["share_runs_detail", "Run Dtl", false],
+      ["show_on_leaderboards", "Boards", false],
+      ["allow_round_tags", "Tags", false],
+      ["share_auto_publish", "Auto-Pub", false],
+      ["hide_from_directory", "Hide Dir", true],
+    ];
+    return `
+      <div class="vault-security-banner mb-16" style="margin-top:0">
+        <span>🌐</span>
+        <div><strong>Social Admin Console:</strong> View every sync user&rsquo;s social profile status, sharing toggles, last sync timestamp, and published round counts — and confirm shared Disc Golf rounds directly (without waiting for recipient approval). Zero financial or vault plaintext is ever exposed.</div>
+      </div>
+      <div class="grid g-3 mb-16" style="gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+        <div class="kpi-card"><div class="kpi-label">Approved Users</div><div class="kpi-value num">${st.total_users || 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Public Profiles</div><div class="kpi-value num pos">${st.public_users || 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">With Social Data</div><div class="kpi-value num pos">${st.with_data_users || 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Empty Profiles</div><div class="kpi-value num ${(st.empty_users || 0) > 0 ? "warn" : ""}">${st.empty_users || 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Pending Shared Rounds</div><div class="kpi-value num ${(st.pending_tags || 0) > 0 ? "warn" : ""}">${st.pending_tags || 0}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Admin-Confirmed (Unsynced)</div><div class="kpi-value num">${st.unsynced_approved_tags || 0}</div></div>
+      </div>
+      <div class="card mb-16">
+        <div class="card-header" style="flex-wrap:wrap;gap:8px">
+          <div>
+            <div class="card-title">Global Social Controls</div>
+            <div class="card-subtitle">Enable server-wide social defaults and auto-confirm shared rounds without waiting for recipient approval</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sa-soc-repair">Repair Off Profiles</button>
+          </div>
+        </div>
+        <form id="sa-soc-settings-form" style="display:flex;flex-direction:column;gap:8px">
+          <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" name="community_enabled" ${cfg.community_enabled ? "checked" : ""} /> Enable <strong>Member Profiles &amp; Social Compare</strong> on this server</label>
+          <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" name="community_auto_approve_tags" ${cfg.community_auto_approve_tags ? "checked" : ""} /> <strong>Auto-confirm shared rounds</strong> immediately (no recipient approval required; apps auto-import on next sync)</label>
+          <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" name="auto_sync_courses" ${cfg.auto_sync_courses !== false ? "checked" : ""} /> Auto-sync Disc Golf course tees, pins, and pars across all members</label>
+          <div><button type="submit" class="btn btn-primary btn-sm">Save Social Settings</button></div>
+        </form>
+      </div>
+      <div class="card mb-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Sync Users Social Accounts (${users.length})</div>
+            <div class="card-subtitle">Click any chip to toggle a user&rsquo;s sharing flag immediately. &ldquo;No Data Yet&rdquo; means their device hasn&rsquo;t published rounds/runs to the server yet.</div>
+          </div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>User</th><th>Status &amp; Sync</th><th>Published Data</th><th>Visibility</th><th>Sharing Flags (Click to Toggle)</th><th class="right">Actions</th></tr></thead>
+          <tbody>
+            ${users.length ? users.map((u) => {
+              const pills = flags.map(([k, lbl, isWarn]) => {
+                const on = Boolean(u[k]);
+                const cls = on ? (isWarn ? "badge badge-amber" : "badge badge-green") : "badge badge-neutral";
+                return `<button type="button" class="${cls}" style="cursor:pointer;border:1px solid var(--border-subtle)" data-sa-soc-tog="${u.user_id}|${k}|${on ? "0" : "1"}">${on ? "✓ " : ""}${lbl}</button>`;
+              }).join("");
+              return `<tr>
+                <td><strong>${esc(u.avatar_emoji || "👤")} ${esc(u.display_name || u.username)}</strong><div class="muted" style="font-size:11px">@${esc(u.username)} • ${esc(u.role)}</div></td>
+                <td><span class="badge ${u.is_public ? "badge-green" : "badge-red"}">${u.is_public ? "Public" : "Private"}</span> <span class="badge ${u.has_summary ? "badge-green" : "badge-amber"}">${u.has_summary ? "Has Data" : "No Data Yet"}</span><div class="muted" style="font-size:11px">Rev #${u.latest_rev || 0} • Sync ${esc(sd(u.last_sync_at))}</div></td>
+                <td style="font-size:12px"><div>DG: <strong>${u.dg_rounds_count || 0}</strong> rds${u.dg_avg_diff != null ? ` (Avg ${esc(u.dg_avg_diff)})` : ""}</div><div>Runs: <strong>${u.run_count || 0}</strong> (${u.run_miles || 0} mi)</div><div class="muted" style="font-size:10.5px">Pub: ${esc(sd(u.profile_updated_at))}</div></td>
+                <td><select class="input input-sm" style="min-width:96px" data-sa-soc-vis="${u.user_id}">${["server", "friends", "private"].map((vm) => `<option value="${vm}" ${u.visibility_mode === vm ? "selected" : ""}>${vm}</option>`).join("")}</select></td>
+                <td><div style="display:flex;flex-wrap:wrap;gap:4px">${pills}</div></td>
+                <td class="right"><button type="button" class="btn btn-ghost btn-sm" data-sa-soc-defaults="${u.user_id}">Enable Defaults</button></td>
+              </tr>`;
+            }).join("") : `<tr><td colspan="6" class="muted">No approved users loaded yet — click ↻ Refresh Tab.</td></tr>`}
+          </tbody>
+        </table></div>
+      </div>
+      <div class="card">
+        <div class="card-header" style="flex-wrap:wrap;gap:8px">
+          <div>
+            <div class="card-title">Shared Rounds Queue &amp; History (${tags.length})</div>
+            <div class="card-subtitle">Confirm pending shared rounds directly without recipient approval — their app imports them automatically on next load</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            ${["all", "pending", "approved", "declined"].map((k) => `<button type="button" class="btn ${tf === k ? "btn-primary" : "btn-ghost"} btn-sm" data-sa-soc-tf="${k}">${k.charAt(0).toUpperCase() + k.slice(1)}</button>`).join("")}
+            <button type="button" class="btn btn-primary btn-sm" id="btn-sa-soc-confirm-all">✓ Confirm All Pending</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Date / Course</th><th>From → To</th><th class="center">Scores</th><th>Status</th><th class="right">Actions</th></tr></thead>
+          <tbody>
+            ${tags.length ? tags.map((tg) => {
+              const scs = Array.isArray(tg.scores) ? tg.scores : [];
+              const stCls = tg.status === "approved" ? "badge-green" : (tg.status === "declined" ? "badge-red" : "badge-amber");
+              const stLbl = tg.status === "approved"
+                ? (tg.client_synced_at ? "Approved (Synced)" : (tg.approved_by_admin ? "Admin-Confirmed (Pending Sync)" : "Approved"))
+                : (tg.status === "declined" ? "Declined" : "Pending Approval");
+              return `<tr>
+                <td><strong>${esc(tg.course_name)}</strong><div class="muted" style="font-size:11px">${esc(tg.date)} • ${esc(tg.layout || "Main 18")} • ${tg.holes_count || 18}H (Par ${tg.course_par || 54})</div></td>
+                <td style="font-size:12px"><strong>@${esc(tg.from_username || "?")}</strong> → <strong>@${esc(tg.to_username || "?")}</strong><div class="muted" style="font-size:10.5px">Sent ${esc(sd(tg.created_at))}</div></td>
+                <td class="center num">${scs.length}</td>
+                <td><span class="badge ${stCls}">${esc(stLbl)}</span></td>
+                <td class="right"><div style="display:flex;gap:5px;justify-content:flex-end;flex-wrap:wrap">
+                  ${tg.status !== "approved" ? `<button type="button" class="btn btn-primary btn-sm" data-sa-soc-tag="confirm|${tg.id}">✓ Confirm</button>` : ""}
+                  ${tg.status === "pending" ? `<button type="button" class="btn btn-ghost btn-sm" data-sa-soc-tag="decline|${tg.id}">Decline</button>` : ""}
+                  <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red)" data-sa-soc-tag-del="${tg.id}">Del</button>
+                </div></td>
+              </tr>`;
+            }).join("") : `<tr><td colspan="5" class="muted">No shared round tags matching this filter.</td></tr>`}
+          </tbody>
+        </table></div>
+      </div>
+    `;
+  }
+
   function render(state) {
     if (!isStaff(state)) {
       return `<div class="card"><div class="empty-state">Sign in to a sync server account with Admin, Moderator, or custom role permissions to open this panel.</div></div>`;
@@ -974,6 +1099,7 @@ window.ServerAdminPanel = (function () {
     let bodyHtml = "";
     if (active === "overview") bodyHtml = _renderOverview(state);
     else if (active === "users") bodyHtml = _renderUsers(state);
+    else if (active === "social") bodyHtml = _renderSocial(state);
     else if (active === "whitelists") bodyHtml = _renderWhitelists(state);
     else if (active === "access") bodyHtml = _renderAccess(state);
     else if (active === "database") bodyHtml = _renderDatabase(state);
@@ -1381,6 +1507,69 @@ window.ServerAdminPanel = (function () {
     document.querySelectorAll("[data-sa-dep-install]").forEach((b) => {
       b.onclick = async () => {
         if (await _call("POST", "/sync/v1/admin/dependencies/install", { target: b.dataset.saDepInstall }, `Installed ${b.dataset.saDepInstall}.`)) reload("updates");
+      };
+    });
+
+    // Social Admin Console
+    const socForm = document.getElementById("sa-soc-settings-form");
+    if (socForm) {
+      socForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(socForm);
+        const payload = {
+          community_enabled: fd.get("community_enabled") === "on",
+          community_auto_approve_tags: fd.get("community_auto_approve_tags") === "on",
+          auto_sync_courses: fd.get("auto_sync_courses") === "on",
+        };
+        if (await _call("POST", "/sync/v1/admin/social/settings", payload, "Social Admin settings saved!")) reload("social");
+      };
+    }
+    const socRep = document.getElementById("btn-sa-soc-repair");
+    if (socRep) socRep.onclick = async () => {
+      const d = await _call("POST", "/sync/v1/admin/social/repair-defaults", { only_empty_or_off: true });
+      if (d) { toast(`Repaired ${d.updated_count || 0} off/restricted social profile(s).`); reload("social"); }
+    };
+    const socCall = document.getElementById("btn-sa-soc-confirm-all");
+    if (socCall) socCall.onclick = async () => {
+      if (!confirm("Confirm ALL pending shared rounds without waiting for recipient approval?")) return;
+      const d = await _call("POST", "/sync/v1/admin/social/round-tags/confirm-all", {});
+      if (d) { toast(`Confirmed ${d.confirmed_count || 0} pending shared round(s)!`); reload("social"); }
+    };
+    document.querySelectorAll("[data-sa-soc-tf]").forEach((b) => {
+      b.onclick = () => { sa.socialTagFilter = b.dataset.saSocTf || "all"; reload("social"); };
+    });
+    document.querySelectorAll("[data-sa-soc-tog]").forEach((b) => {
+      b.onclick = async () => {
+        const [uid, key, rawVal] = String(b.dataset.saSocTog || "").split("|");
+        if (await _call("POST", `/sync/v1/admin/social/users/${uid}`, { [key]: rawVal === "1" })) reload("social");
+      };
+    });
+    document.querySelectorAll("[data-sa-soc-vis]").forEach((sel) => {
+      sel.onchange = async () => {
+        if (await _call("POST", `/sync/v1/admin/social/users/${sel.dataset.saSocVis}`, { visibility_mode: sel.value }, "Updated member visibility.")) reload("social");
+      };
+    });
+    document.querySelectorAll("[data-sa-soc-defaults]").forEach((b) => {
+      b.onclick = async () => {
+        const ok = await _call("POST", `/sync/v1/admin/social/users/${b.dataset.saSocDefaults}`, {
+          is_public: true, visibility_mode: "server", hide_from_directory: false,
+          share_disc_golf: true, share_dg_rounds: true, share_running: true, share_runs_detail: true,
+          show_on_leaderboards: true, allow_round_tags: true, share_auto_publish: true,
+        }, "Enabled default social sharing for user!");
+        if (ok) reload("social");
+      };
+    });
+    document.querySelectorAll("[data-sa-soc-tag]").forEach((b) => {
+      b.onclick = async () => {
+        const [act, tid] = String(b.dataset.saSocTag || "").split("|");
+        const ok = await _call("POST", `/sync/v1/admin/social/round-tags/${tid}/${act}`, {}, act === "confirm" ? "Shared round confirmed! Recipient will auto-import on next sync." : "Shared round declined.");
+        if (ok) reload("social");
+      };
+    });
+    document.querySelectorAll("[data-sa-soc-tag-del]").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm("Delete this shared round record?")) return;
+        if (await _call("POST", `/sync/v1/admin/social/round-tags/${b.dataset.saSocTagDel}/delete`, {}, "Shared round deleted.")) reload("social");
       };
     });
   }
