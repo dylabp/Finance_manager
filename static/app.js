@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.114"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.115"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -668,7 +668,7 @@
       { key: "assignment", label: "📝 Assignment", sec: "assignments", open: () => openAssignmentModal() },
       { key: "vehicle", label: "🚗 Vehicle", sec: "vehicles", open: () => openVehicleModal() },
       { key: "upkeep", label: "◷ Upkeep Item", sec: "schedule", open: () => openUpkeepModal() },
-      { key: "appointment", label: "📅 Appointment", sec: "schedule", open: () => openAppointmentModal() },
+      { key: "appointment", label: "📅 Appointment / Event", sec: "calendar", open: () => openAppointmentModal() },
       { key: "password", label: "🔑 Password", sec: "passwords", feat: "feature_lockdown_enabled", open: () => openPasswordModal() },
       { key: "workout", label: "💪 Workout", sec: "wellness", open: () => openWorkoutModal() },
       { key: "wellness_daily", label: "♥ Daily Vitals / Sleep", sec: "wellness", open: () => openDailyWellnessModal() },
@@ -9188,6 +9188,25 @@
         toast(err.message, true);
       }
     };
+  }
+
+  function openCalendarAddModal() {
+    openModal("📅 Add to Calendar", `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <button type="button" class="btn btn-primary" style="justify-content:flex-start;padding:12px" id="cal-add-pick-appt">📅 <span><strong>Event / Appointment</strong><div class="muted" style="font-size:11px;font-weight:400;color:rgba(255,255,255,0.8)">Doctor, meeting, hangout</div></span></button>
+        <button type="button" class="btn btn-ghost" style="justify-content:flex-start;padding:12px" id="cal-add-pick-rem">☑ <span><strong>Reminder / Task</strong><div class="muted" style="font-size:11px;font-weight:400">Due date &amp; alert</div></span></button>
+        <button type="button" class="btn btn-ghost" style="justify-content:flex-start;padding:12px" id="cal-add-pick-block">🗓 <span><strong>Planner Block</strong><div class="muted" style="font-size:11px;font-weight:400">Time block on schedule</div></span></button>
+        <button type="button" class="btn btn-ghost" style="justify-content:flex-start;padding:12px" id="cal-add-pick-shift">◴ <span><strong>Work Shift</strong><div class="muted" style="font-size:11px;font-weight:400">Hours &amp; est. pay</div></span></button>
+      </div>
+      <div class="muted" style="font-size:11.5px;margin-top:12px;text-align:center">
+        Looking to subscribe to an iCloud, Google, or <code>.ics</code> calendar? Go to <strong>Settings → Integrations → Calendar Feeds</strong>.
+      </div>
+    `, false);
+    const go = (fn) => { closeModal(); fn(); };
+    document.getElementById("cal-add-pick-appt").onclick = () => go(() => openAppointmentModal());
+    document.getElementById("cal-add-pick-rem").onclick = () => go(() => openReminderModal(null));
+    document.getElementById("cal-add-pick-block").onclick = () => go(() => openPlannerBlockModal({ block_date: state.calSelectedDay || state.plannerDate || new Date().toISOString().slice(0, 10) }));
+    document.getElementById("cal-add-pick-shift").onclick = () => go(() => openShiftModal());
   }
 
   function openAppointmentModal() {
@@ -18357,6 +18376,7 @@ Script.complete();`;
       else if (a === "add-time-off") openTimeOffModal();
       else if (a === "add-disc") openDiscModal();
       else if (a === "import-udisc") openUdiscImportModal();
+      else if (a === "add-cal-event") openCalendarAddModal();
       else if (a === "add-cal-feed") { state.view = "calendar"; state.calTab = "feeds"; renderCurrentView(); }
       else if (a === "add-vault-item") openVaultItemModal(null);
       else if (a === "add-password") openPasswordModal(null);
@@ -23154,7 +23174,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.114";
+      s.src = "/ai_assistant.js?v=8.2.115";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

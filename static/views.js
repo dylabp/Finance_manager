@@ -2338,7 +2338,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.114")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.115")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6725,7 +6725,8 @@ window.PulseViews = (function () {
             </form>
           </div>
           <div class="card">
-            <div class="card-header"><div class="card-title">↗ Stock Prices &amp; Desktop Shell</div></div>
+            <div class="card-header"><div class="card-title">📅 Calendar Feeds &amp; Sync (.ics)</div><button type="button" class="btn btn-primary btn-sm" data-action="add-cal-feed">+ Manage / Add Feed</button></div>
+            <div class="list-row"><div><div class="list-title">iCloud / Google / Outlook / Canvas Feeds</div><div class="list-sub">Paste any private <code>.ics</code> or <code>webcal://</code> URL to auto-sync external calendars — no OAuth required.</div></div><button type="button" class="btn btn-ghost btn-sm" data-action="add-cal-feed">Open Feeds →</button></div>
             <div class="list-row"><div><div class="list-title">Daily Stock / Crypto Auto-Fetch</div><div class="list-sub">Zero API key via Yahoo Finance (${settings.auto_fetch_stock_prices !== "false" ? "ON" : "OFF"})</div></div><button class="btn btn-ghost btn-sm" data-nav="investments">Open →</button></div>
             <div class="list-row"><div><div class="list-title">Standalone Electron App</div><div class="list-sub">Runs natively with no browser tabs via <code>run.sh</code> or Chromium <code>--app=</code> fallback</div></div><span class="badge badge-green">Ready</span></div>
             <div class="list-row"><div><div class="list-title">Local Database</div><div class="list-sub"><code>${esc(diag.db_path || "data/pulse_finance.db")}</code></div></div><span class="badge badge-neutral">${esc(diag.db_size_kb || 0)} KB</span></div>
@@ -9541,10 +9542,9 @@ window.PulseViews = (function () {
                 <span>Cash Flow</span>
               </label>
             ` : ""}
-            <button type="button" class="btn btn-primary btn-sm" data-action="add-appointment">+ Appointment</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="add-cal-event">+ Add Event</button>
             ${feeds.some((f) => f.feed_url && f.is_enabled) ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-cal-sync-all">↻ Sync All</button>` : ""}
             <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-calendar">⇪ Import</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-action="add-cal-feed">+ Add Feed</button>
           </div>
         </div>
 

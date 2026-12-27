@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.115",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.115 — Calendar + Add Event & Feeds Moved to Settings",
+        "highlights": [
+            "Calendar + Add Event Button: Replaced the + Add Feed button in the main Calendar header with a clean + Add Event button that opens a quick chooser for Events / Appointments, Reminders / Tasks, Planner Blocks, or Work Shifts.",
+            "Calendar Feeds Moved to Settings → Integrations: Added a dedicated Calendar Feeds & Sync (.ics) card inside Settings → Integrations for subscribing to iCloud, Google, Outlook, or Canvas calendar links.",
+            "Fixed + Add Entry Gate for Appointments: Updated the global + Add Entry menu so Appointments now follow the Calendar section instead of the old Schedule key.",
+        ],
+    },
+    {
         "version": "8.2.114",
         "date": "2026-12-26",
         "channel": "release",
