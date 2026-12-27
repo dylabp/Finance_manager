@@ -262,7 +262,16 @@ def search_everything(conn: sqlite3.Connection, query: str, limit_per_group: int
            ORDER BY date DESC LIMIT ?""",
         (pat, pat, pat, pat, lim),
     ):
-        add("Appointments", "◷", r["title"] or "Appointment", f"{r['date'] or ''} {r['time'] or ''} • {r['location'] or r['category'] or ''}".strip(" •"), "schedule", subtab="appointments", rec_id=r["id"])
+        add("Calendar", "📅", r["title"] or "Appointment", f"{r['date'] or ''} {r['time'] or ''} • {r['location'] or r['category'] or ''}".strip(" •"), "calendar", subtab="appointments", rec_id=r["id"])
+
+    for r in _safe_query(
+        conn,
+        """SELECT id, title, category, next_due_date, interval_value, interval_unit FROM upkeep_items
+           WHERE title LIKE ? OR category LIKE ? OR notes LIKE ?
+           ORDER BY next_due_date ASC LIMIT ?""",
+        (pat, pat, pat, lim),
+    ):
+        add("Vehicles & Upkeep", "🔧", r["title"] or "Upkeep Item", f"{r['category'] or 'upkeep'} • Every {r['interval_value'] or 1} {r['interval_unit'] or 'months'}{(' • Due ' + str(r['next_due_date'])) if r['next_due_date'] else ''}", "vehicles", subtab="upkeep", rec_id=r["id"])
 
     # 17. File Cabinet metadata (never decrypts content)
     for r in _safe_query(

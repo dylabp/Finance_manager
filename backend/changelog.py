@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.114",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.114 — Better Search, Appointments in Calendar & Upkeep in Vehicles",
+        "highlights": [
+            "Fixed Global / Autocomplete Search Routing: Searching for Appointments now jumps directly to Calendar Appointments instead of falling back to My Day, searching for Upkeep or maintenance items now finds live records and jumps directly to Vehicles & Upkeep, and Settings searches point to the new unified Online Account and Social & Sharing tabs.",
+            "Appointments Integrated into Calendar: Added an Appointments tab and + Appointment button right inside Calendar (showing upcoming and past appointments alongside Month, Week, and Day views). Old links to Schedule redirect seamlessly.",
+            "Upkeep Moved into Vehicles & Upkeep: Added an Upkeep & Home tab right inside Vehicles with recurring car and home maintenance tasks (done, delete, and + Add Upkeep Item), and removed the redundant standalone Upkeep & Appointments sidebar entry. Mobile More menu updated to open Appointments in Calendar.",
+        ],
+    },
+    {
         "version": "8.2.113",
         "date": "2026-12-26",
         "channel": "release",

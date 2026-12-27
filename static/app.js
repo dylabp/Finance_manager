@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.113"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.114"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2765,15 +2765,27 @@
         content.innerHTML = V.renderModuleModeStrip("notes", data, state) + V.renderNotes(data, state.accounts, state);
         bindNotesEvents();
       } else if (state.view === "vehicles") {
-        const [data, accRes] = await Promise.all([api("/api/vehicles"), api("/api/accounts")]);
+        const [data, accRes, schedRes] = await Promise.all([
+          api("/api/vehicles"),
+          api("/api/accounts"),
+          api("/api/schedule").catch(() => ({ upkeep: [] })),
+        ]);
         state.accounts = accRes.accounts;
         state.lastData.vehicles = data;
+        state.lastData.schedule = schedRes;
         content.innerHTML = V.renderModuleModeStrip("vehicles", data, state) + V.renderVehicles(data, state);
         bindVehicleEvents();
       } else if (state.view === "schedule") {
-        const data = await api("/api/schedule");
-        state.lastData.schedule = data;
-        content.innerHTML = V.renderModuleModeStrip("schedule", data, state) + V.renderSchedule(data, state);
+        // Appointments now live inside Calendar; Upkeep now lives inside Vehicles
+        if (state.scheduleTab === "upkeep") {
+          state.vehicleTab = "upkeep";
+          state.view = "vehicles";
+        } else {
+          state.calTab = "appointments";
+          state.view = "calendar";
+        }
+        renderCurrentView();
+        return;
       } else if (state.view === "assignments") {
         const p = new URLSearchParams();
         Object.entries(state.assignFilters).forEach(([k, v]) => { if (v) p.set(k, v); });
@@ -2818,10 +2830,14 @@
       } else if (state.view === "email") {
         await loadAndRenderEmail();
       } else if (state.view === "calendar") {
-        const data = await api(`/api/calendar?year=${state.calYear}&month=${state.calMonth}`);
+        const [data, schedRes] = await Promise.all([
+          api(`/api/calendar?year=${state.calYear}&month=${state.calMonth}`),
+          api("/api/schedule").catch(() => ({ upcoming_appointments: [], past_appointments: [] })),
+        ]);
         state.calYear = data.year;
         state.calMonth = data.month;
         state.lastData.calendar = data;
+        state.lastData.schedule = schedRes;
         content.innerHTML = V.renderCalendar(data, state);
         bindCalendarEvents();
       } else if (state.view === "planner") {
@@ -20012,11 +20028,19 @@ Script.complete();`;
         state.simpleHome = false;
         const viewMap = {
           jobs: "paystubs",
-          appointments: "schedule",
+          appointments: "calendar",
+          upkeep: "vehicles",
+          schedule: it.subtab === "upkeep" ? "vehicles" : "calendar",
           workouts: "wellness",
           analytics: "metrics",
         };
         const targetView = viewMap[it.view] || it.view;
+        const _disStr = (state.meta && state.meta.settings && state.meta.settings.disabled_sections) || "";
+        const _disSet = new Set(_disStr.split(",").map((s) => s.trim()).filter(Boolean));
+        if (_disSet.has(targetView)) {
+          toast(`${it.title || targetView} is currently disabled — enable it in Settings → Sections & Modules.`, true);
+          return;
+        }
         state.view = targetView;
         if (targetView === "settings" && it.settingsTab) {
           state.settingsTab = it.settingsTab;
@@ -20027,8 +20051,11 @@ Script.complete();`;
         if (targetView === "running" && it.subtab) {
           state.runTab = it.subtab;
         }
-        if (targetView === "schedule" && it.subtab) {
-          state.scheduleTab = it.subtab;
+        if (targetView === "calendar" && (it.subtab || it.view === "appointments")) {
+          state.calTab = it.subtab || "appointments";
+        }
+        if (targetView === "vehicles" && (it.subtab || it.view === "upkeep")) {
+          state.vehicleTab = it.subtab || "upkeep";
         }
         if (targetView === "wellness" && it.subtab) {
           state.wellnessTab = it.subtab;
@@ -23127,7 +23154,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.113";
+      s.src = "/ai_assistant.js?v=8.2.114";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

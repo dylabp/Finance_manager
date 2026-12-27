@@ -2338,7 +2338,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.113")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.114")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8361,6 +8361,9 @@ window.PulseViews = (function () {
     const selId = state.selectedVehicleId;
     const activeV = vehicles.find((v) => String(v.id) === String(selId)) || vehicles[0] || null;
     const vTab = state.vehicleTab || "maintenance";
+    const schedData = (state && state.lastData && state.lastData.schedule) || { upkeep: [] };
+    const upkeepItems = schedData.upkeep || [];
+    const upBadge = (st) => st === "overdue" ? `<span class="badge badge-red">Overdue</span>` : st === "due_soon" ? `<span class="badge badge-amber">Due Soon</span>` : `<span class="badge badge-green">On Track</span>`;
 
     const statusBadge = (st) => {
       if (st === "overdue") return `<span class="badge badge-red">Overdue</span>`;
@@ -8450,25 +8453,60 @@ window.PulseViews = (function () {
       </div>
 
       ${
-        activeV
+        activeV || vTab === "upkeep"
           ? `
         <!-- Specs & Sub-tabs -->
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap">
             <div class="subtabs">
-              <button class="subtab-btn ${vTab === "maintenance" ? "active" : ""}" data-veh-tab="maintenance">Overview &amp; Maintenance (${activeV.maintenance.length})</button>
-              <button class="subtab-btn ${vTab === "records" ? "active" : ""}" data-veh-tab="records">Service Records (${activeV.records.length})</button>
+              ${activeV ? `<button class="subtab-btn ${vTab === "maintenance" ? "active" : ""}" data-veh-tab="maintenance">Overview &amp; Maintenance (${activeV.maintenance.length})</button>` : ""}
+              ${activeV ? `<button class="subtab-btn ${vTab === "records" ? "active" : ""}" data-veh-tab="records">Service Records (${activeV.records.length})</button>` : ""}
+              <button class="subtab-btn ${vTab === "upkeep" ? "active" : ""}" data-veh-tab="upkeep">Upkeep &amp; Home (${upkeepItems.length})</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${vTab === "upkeep" ? `<button class="btn btn-primary btn-sm" data-action="add-upkeep">+ Add Upkeep Item</button>` : `
               <button class="btn btn-ghost btn-sm" data-veh-catalog="${activeV.id}" title="Load specs &amp; recommended maintenance schedule for this vehicle">📚 Vehicle Database &amp; Schedule</button>
               <button class="btn btn-ghost btn-sm" data-update-odo="${activeV.id}">↻ Update Odometer</button>
               <button class="btn btn-ghost btn-sm" data-add-maint="${activeV.id}">+ Maintenance Item</button>
-              <button class="btn btn-primary btn-sm" data-add-vrec="${activeV.id}">+ Add Record / Part</button>
+              <button class="btn btn-primary btn-sm" data-add-vrec="${activeV.id}">+ Add Record / Part</button>`}
             </div>
           </div>
 
           ${
-            vTab === "maintenance"
+            vTab === "upkeep"
+              ? `
+            <div class="card-title mb-12">Recurring Car &amp; Home Upkeep (${upkeepItems.length})</div>
+            <div class="grid g-2">
+              ${upkeepItems.length
+                ? upkeepItems.map((u) => `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${u.status === "overdue" ? "var(--red)" : u.status === "due_soon" ? "var(--amber)" : "var(--border)"}">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+                      <div style="min-width:0;flex:1 1 150px">
+                        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                          <strong style="font-size:14px">${esc(u.title)}</strong>
+                          ${upBadge(u.status)}
+                        </div>
+                        <div class="list-sub">${esc(u.category)} • ${esc(u.interval_label)}${u.est_cost > 0 ? ` • ~${money(u.est_cost)}` : ""}</div>
+                      </div>
+                      <div style="display:flex;gap:8px;align-items:center;white-space:nowrap">
+                        <button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-complete-upkeep="${u.id}">✓ Done</button>
+                        <button class="link-btn danger" data-del-upkeep="${u.id}">×</button>
+                      </div>
+                    </div>
+                    <div class="progress-track mt-12">
+                      <div class="progress-fill ${u.status === "overdue" ? "danger" : u.status === "due_soon" ? "warn" : ""}" style="width:${u.progress_pct}%"></div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-top:6px;flex-wrap:wrap;gap:6px">
+                      <span class="${u.days_left < 0 ? "neg" : u.status === "due_soon" ? "" : "muted"}">
+                        ${u.days_left < 0 ? `${Math.abs(u.days_left)}d overdue` : u.days_left === 0 ? "Due today" : `Due in ${u.days_left}d (${esc(u.next_due_date)})`}
+                      </span>
+                      <span class="muted">Last done: ${esc(u.last_done_date || "—")}</span>
+                    </div>
+                    ${u.notes ? `<div class="list-sub mt-12" style="margin-top:6px">${esc(u.notes)}</div>` : ""}
+                  </div>`).join("")
+                : `<div class="empty-state" style="grid-column:1/-1"><p>No recurring upkeep items yet — add car washes, filter swaps, renewals, or home upkeep!</p><button class="btn btn-primary btn-sm" data-action="add-upkeep">+ Add Upkeep Item</button></div>`}
+            </div>
+            `
+              : vTab === "maintenance"
               ? `
             <!-- Vehicle Spec Grid -->
             <div class="grid g-4 mb-16" style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px;font-size:12.5px">
@@ -9213,6 +9251,9 @@ window.PulseViews = (function () {
     const selEventKey = state.calSelectedEvent || "";
     const isShown = (k) => !activeKinds || activeKinds.includes(k);
     const feeds = data.feeds || [];
+    const schedCal = (state && state.lastData && state.lastData.schedule) || { upcoming_appointments: [], past_appointments: [] };
+    const apptsUpcoming = schedCal.upcoming_appointments || [];
+    const apptsPast = schedCal.past_appointments || [];
     const agenda = (data.agenda || []).filter((ev) => isShown(ev.kind));
     const cfMap = data.daily_cashflow || {};
     const rollup = data.rollup || {};
@@ -9489,23 +9530,25 @@ window.PulseViews = (function () {
             <button type="button" class="subtab-btn ${calTab === "week" ? "active" : ""}" data-cal-tab="week">Week</button>
             <button type="button" class="subtab-btn ${calTab === "day" ? "active" : ""}" data-cal-tab="day">Day</button>
             <button type="button" class="subtab-btn ${calTab === "agenda" ? "active" : ""}" data-cal-tab="agenda">Upcoming 30 Days (${agenda.length})</button>
+            <button type="button" class="subtab-btn ${calTab === "appointments" ? "active" : ""}" data-cal-tab="appointments">Appointments (${apptsUpcoming.length})</button>
             <button type="button" class="subtab-btn ${calTab === "feeds" ? "active" : ""}" data-cal-tab="feeds">Feeds &amp; Sync (${feeds.length})</button>
             <button type="button" class="btn btn-ghost btn-sm" data-nav="planner" style="margin-left:6px">🗓 Open Planner →</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            ${calTab !== "feeds" ? `
+            ${calTab !== "feeds" && calTab !== "appointments" ? `
               <label class="cal-toggle-pill ${showCF ? "active" : ""}" title="Toggle read-only daily net cash flow & projected end-of-day checking balance">
                 <input type="checkbox" id="cal-cashflow-toggle" ${showCF ? "checked" : ""} />
                 <span>Cash Flow</span>
               </label>
             ` : ""}
+            <button type="button" class="btn btn-primary btn-sm" data-action="add-appointment">+ Appointment</button>
             ${feeds.some((f) => f.feed_url && f.is_enabled) ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-cal-sync-all">↻ Sync All</button>` : ""}
             <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-calendar">⇪ Import</button>
-            <button type="button" class="btn btn-primary btn-sm" data-action="add-cal-feed">+ Add Feed</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="add-cal-feed">+ Add Feed</button>
           </div>
         </div>
 
-        ${calTab !== "feeds" ? `
+        ${calTab !== "feeds" && calTab !== "appointments" ? `
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:4px">
             ${calTab !== "agenda" ? `
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -9582,6 +9625,46 @@ window.PulseViews = (function () {
             ${renderDayView()}
           </div>
           ${renderInspector()}
+        </div>
+      ` : calTab === "appointments" ? `
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div>
+              <div class="card-title">📅 Appointments (${apptsUpcoming.length} upcoming)</div>
+              <div class="card-subtitle">All scheduled appointments appear automatically on Month, Week, and Day Calendar views.</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-action="add-appointment">+ Add Appointment</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th>When</th><th>Appointment</th><th>Category</th><th>Location / Contact</th><th class="right">Actions</th></tr></thead>
+              <tbody>
+                ${apptsUpcoming.length ? apptsUpcoming.map((ap) => `<tr>
+                  <td class="num"><strong>${esc(ap.date)}</strong>${ap.time ? `<div class="list-sub">${esc(ap.time)}</div>` : ""}</td>
+                  <td><span class="badge ${ap.days_until === 0 ? "badge-red" : ap.days_until === 1 ? "badge-amber" : "badge-blue"}">${ap.days_until === 0 ? "Today" : ap.days_until === 1 ? "Tomorrow" : `In ${ap.days_until}d`}</span></td>
+                  <td><strong>${esc(ap.title)}</strong>${ap.notes ? `<div class="list-sub">${esc(ap.notes)}</div>` : ""}</td>
+                  <td><span class="badge badge-neutral">${esc(ap.category)}</span></td>
+                  <td class="secondary" style="font-size:12px">${esc(ap.location || "—")}${ap.contact_info ? `<div class="list-sub">${esc(ap.contact_info)}</div>` : ""}</td>
+                  <td class="right" style="white-space:nowrap">
+                    <button class="link-btn" data-appt-status="${ap.id}" data-status="completed">Done</button>
+                    <span class="muted"> · </span>
+                    <button class="link-btn danger" data-del-appt="${ap.id}">Del</button>
+                  </td>
+                </tr>`).join("") : `<tr><td colspan="6" class="empty-state">No upcoming appointments — tap <strong>+ Add Appointment</strong> above.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+          ${apptsPast.length ? `<div class="mt-20" style="padding-top:14px;border-top:1px solid var(--border-subtle)">
+            <div class="card-title mb-12 muted">Past / Completed (${apptsPast.length})</div>
+            <div class="table-wrap"><table><tbody>
+              ${apptsPast.map((ap) => `<tr>
+                <td class="muted num" style="width:120px">${esc(ap.date)}</td>
+                <td>${esc(ap.title)}</td>
+                <td class="muted">${esc(ap.category)}</td>
+                <td class="right"><button class="link-btn danger" data-del-appt="${ap.id}">Del</button></td>
+              </tr>`).join("")}
+            </tbody></table></div>
+          </div>` : ""}
         </div>
       ` : calTab === "agenda" ? `
         <div class="card">
@@ -10055,7 +10138,7 @@ window.PulseViews = (function () {
             ? `<div class="card">
                 <div class="card-header">
                   <div class="card-title">◷ Upkeep &amp; Appointments</div>
-                  <button class="link-btn" data-nav="schedule">Open →</button>
+                  <button class="link-btn" data-nav="calendar">Calendar →</button>
                 </div>
                 ${[
                   ...data.schedule.next_appointments.map(
@@ -12781,7 +12864,7 @@ window.PulseViews = (function () {
         </div>
 
         <div class="card">
-          <div class="card-header"><div class="card-title">◷ Appointments, Upkeep &amp; Auto</div><button class="link-btn" data-nav="schedule">Schedule →</button></div>
+          <div class="card-header"><div class="card-title">◷ Appointments, Upkeep &amp; Auto</div><button class="link-btn" data-nav="calendar">Calendar →</button></div>
           ${[
             ...data.appointments.map((ap) => `<div class="list-row"><div><div class="list-title">📅 ${esc(ap.title)}</div><div class="list-sub">${esc(ap.date)} ${esc(ap.time || "")} ${esc(ap.location || "")}</div></div><span class="badge badge-blue">${ap.days_until === 0 ? "Today" : `in ${ap.days_until}d`}</span></div>`),
             ...data.upkeep_due.map((u) => `<div class="list-row"><div><div class="list-title">🧹 ${esc(u.title)}</div><div class="list-sub">${esc(u.interval_label)}</div></div><span class="badge badge-red">${u.days_left < 0 ? `${Math.abs(u.days_left)}d late` : "Today"}</span></div>`),
