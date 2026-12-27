@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "8.2.105",
+        "date": "2026-12-26",
+        "channel": "release",
+        "title": "Release v8.2.105 — Connect Home Screen & Sections Settings",
+        "highlights": [
+            "Re-Enable Disabled Sections Right From Home: Both Desktop and Mobile Home screens now include a Sections / Hidden button that shows both icons hidden on Home and any sections or features turned off in Settings, with one-tap Enable and Enable All Sections buttons.",
+            "Two-Way Sync Between Home & Settings: Re-enabling a section or feature in Settings (or Mobile Layout & Sections) now automatically unhides it on your Home screen so it never stays secretly hidden.",
+            "Accurate Personalize Sync: Desktop Home Personalize now reflects whether a section is disabled everywhere, and toggling it updates both Settings and Home immediately.",
+            "Consistent Feature Checks: Mail and Household feature flags now stay synced across Home, Edit Home, and Settings counts on Desktop, plus Cycle Tracker, Diet Tracker, and Smart Detectors appear under Disabled Sections on Mobile.",
+        ],
+    },
+    {
         "version": "8.2.104",
         "date": "2026-12-26",
         "channel": "release",

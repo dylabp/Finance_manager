@@ -2349,7 +2349,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.104")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "8.2.105")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -15432,12 +15432,26 @@ window.PulseViews = (function () {
       if (a.view === "everything") return s.dev_everything_tab_enabled === "true" && !dis.has("everything");
       return true;
     };
-    const rawApps = SIMPLE_APPS.filter((a) => (!a.sec || !dis.has(a.sec)) && isOptAllowed(a));
+    const rawApps = SIMPLE_APPS.filter((a) => {
+      if (a.view === "email" && s.feature_mail_enabled === "false") return false;
+      if (a.view === "household" && s.feature_joint_enabled === "false") return false;
+      if (a.sec && dis.has(a.sec)) return false;
+      return isOptAllowed(a);
+    });
+    const disabledHomeCount = SIMPLE_APPS.filter((a) => {
+      if (a.view === "email" && s.feature_mail_enabled === "false") return true;
+      if (a.view === "household" && s.feature_joint_enabled === "false") return true;
+      if (a.sec && dis.has(a.sec)) return true;
+      if (a.view === "cycle_tracker" && s.feature_cycle_tracker_enabled !== "true") return true;
+      if (a.view === "diet_tracker" && s.feature_diet_tracker_enabled !== "true") return true;
+      return false;
+    }).length;
     if (s.dev_everything_tab_enabled === "true" && !dis.has("everything") && !rawApps.some((x) => x.view === "everything")) {
       rawApps.push({ view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)" });
     }
     const allWithMeta = applyHomeCustomToApps(rawApps, custom, true);
     const hiddenCount = allWithMeta.filter((x) => x.hidden).length;
+    const totalManageCount = hiddenCount + disabledHomeCount;
     const apps = allWithMeta.filter((x) => !x.hidden);
 
     const h = new Date().getHours();
@@ -15496,14 +15510,15 @@ window.PulseViews = (function () {
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-add-group">📁 + Group</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-ov-cfg">⚙ Overview</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-personalize">🎨 Personalize</button>
-          ${hiddenCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-home-hidden">+ Hidden (${hiddenCount})</button>` : ""}
+          ${totalManageCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-home-hidden">+ Hidden / Off (${totalManageCount})</button>` : ""}
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-reset">↺ Reset</button>
           <button type="button" class="btn btn-primary btn-sm" id="btn-home-edit-done">✓ Done</button>
         </div>
       </div>` : "";
     const editEnterBtn = !editing ? `<div class="home-edit-launcher-row">
       <button type="button" class="btn btn-ghost btn-sm home-edit-trigger" id="btn-home-ov-cfg">⚙ Overview${ovEnabled ? "" : " (Off)"}</button>
-      <button type="button" class="btn btn-ghost btn-sm home-edit-trigger" id="btn-home-edit-enter">✎ Edit Home${hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ""}</button>
+      ${totalManageCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm home-edit-trigger" id="btn-home-hidden">+ Sections / Hidden (${totalManageCount})</button>` : ""}
+      <button type="button" class="btn btn-ghost btn-sm home-edit-trigger" id="btn-home-edit-enter">✎ Edit Home</button>
     </div>` : "";
 
     const wrapTile = (a, innerHtml) => {

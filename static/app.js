@@ -186,7 +186,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.104"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "8.2.105"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -1147,6 +1147,8 @@
     const isSrvStaff = Boolean(window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state));
     const showWrapped = Boolean(window.LifeLedgerWrapped && typeof window.LifeLedgerWrapped.shouldShowTab === "function" && window.LifeLedgerWrapped.shouldShowTab(s));
     const base = (V.SIMPLE_APPS || []).filter((a) => {
+      if (a.view === "email" && s.feature_mail_enabled === "false") return false;
+      if (a.view === "household" && s.feature_joint_enabled === "false") return false;
       if (a.sec && dis && dis.has(a.sec)) return false;
       if (a.view === "server_admin") return isSrvStaff;
       if (a.view === "cycle_tracker") return s.feature_cycle_tracker_enabled === "true";
@@ -1169,25 +1171,91 @@
     applyThemeAndLayout(state.meta.settings, disabled);
   }
 
+  function _getDesktopHomeKeyForApp(a) {
+    return a.settingsTab ? `${a.view}:${a.settingsTab}` : a.view;
+  }
+
+  async function _unhideHomeKeysForSections(enabledSecs, enabledFeatKeys) {
+    const c = V.parseHomeCustom(state.meta.settings);
+    if (!c.hidden || !c.hidden.length) return false;
+    const secSet = new Set(enabledSecs || []);
+    const featSet = new Set(enabledFeatKeys || []);
+    const keysToRestore = new Set();
+    (V.SIMPLE_APPS || []).forEach((a) => {
+      if (a.sec && secSet.has(a.sec)) keysToRestore.add(_getDesktopHomeKeyForApp(a));
+      if (a.view === "email" && featSet.has("feature_mail_enabled")) keysToRestore.add(_getDesktopHomeKeyForApp(a));
+      if (a.view === "household" && featSet.has("feature_joint_enabled")) keysToRestore.add(_getDesktopHomeKeyForApp(a));
+      if (a.view === "cycle_tracker" && featSet.has("feature_cycle_tracker_enabled")) keysToRestore.add(_getDesktopHomeKeyForApp(a));
+      if (a.view === "diet_tracker" && featSet.has("feature_diet_tracker_enabled")) keysToRestore.add(_getDesktopHomeKeyForApp(a));
+    });
+    const nextHidden = c.hidden.filter((k) => !keysToRestore.has(k));
+    if (nextHidden.length !== c.hidden.length) {
+      c.hidden = nextHidden;
+      await saveHomeCustom(c);
+      return true;
+    }
+    return false;
+  }
+
   function openHiddenHomeAppsModal(dis) {
-    const all = getDesktopHomeAppsList(dis);
+    const s = (state && state.meta && state.meta.settings) || {};
+    const curDis = new Set(String(s.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
+    const all = getDesktopHomeAppsList(curDis);
     const hidden = all.filter((x) => x.hidden);
-    openModal("Hidden Home Apps", `
-      <div class="muted mb-12" style="font-size:12px">Tap <strong>Restore</strong> to bring an app back to your Home menu.</div>
+    const disabledApps = (V.SIMPLE_APPS || []).filter((a) => {
+      if (a.view === "email" && s.feature_mail_enabled === "false") return true;
+      if (a.view === "household" && s.feature_joint_enabled === "false") return true;
+      if (a.sec && curDis.has(a.sec)) return true;
+      if (a.view === "cycle_tracker" && s.feature_cycle_tracker_enabled !== "true") return true;
+      if (a.view === "diet_tracker" && s.feature_diet_tracker_enabled !== "true") return true;
+      return false;
+    });
+    const disabledSecKeys = disabledApps.filter((a) => a.sec && curDis.has(a.sec)).map((a) => a.sec);
+    openModal("Home Apps & Disabled Sections", `
+      <div class="muted mb-12" style="font-size:12px">Synced live with <strong>Settings → Sections &amp; Features</strong>. Restore hidden icons or re-enable disabled sections right here.</div>
+      <div style="font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);margin-bottom:6px">Hidden on Home (${hidden.length})</div>
       ${hidden.length ? `
-        <div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto">
+        <div style="display:flex;flex-direction:column;gap:7px;max-height:200px;overflow-y:auto;margin-bottom:14px">
           ${hidden.map((a) => `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elevated)">
               <div style="display:flex;align-items:center;gap:10px">
                 <div class="home-pers-item-ico" style="background:${a.grad}">${V.renderAppIconContent(a.icon)}</div>
                 <div><strong>${esc(a.label)}</strong>${a.label !== a.defaultLabel ? ` <span class="muted" style="font-size:11px">(${esc(a.defaultLabel)})</span>` : ""}</div>
               </div>
-              <button type="button" class="btn btn-primary btn-sm" data-home-restore="${esc(a.key)}">Restore</button>
+              <button type="button" class="btn btn-primary btn-sm" data-home-restore="${esc(a.key)}">Show on Home</button>
             </div>`).join("")}
-        </div>` : `<div class="empty-state">All apps are currently visible on Home!</div>`}
-      <div class="modal-actions mt-12">
-        ${hidden.length > 1 ? `<button type="button" class="btn btn-ghost" id="btn-home-restore-all">Restore All</button>` : ""}
-        <button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>
+        </div>` : `<div class="muted mb-12" style="font-size:12px">No enabled apps are hidden on Home.</div>`}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+        <span style="font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted)">Disabled Sections &amp; Features (${disabledApps.length})</span>
+        ${disabledSecKeys.length > 1 ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-home-enable-all-sec">Enable All Sections</button>` : ""}
+      </div>
+      ${disabledApps.length ? `
+        <div style="display:flex;flex-direction:column;gap:7px;max-height:240px;overflow-y:auto">
+          ${disabledApps.map((a) => {
+            const isFeat = (a.view === "email" && s.feature_mail_enabled === "false")
+              ? "feature_mail_enabled"
+              : (a.view === "household" && s.feature_joint_enabled === "false")
+                ? "feature_joint_enabled"
+                : (a.view === "cycle_tracker" && s.feature_cycle_tracker_enabled !== "true")
+                  ? "feature_cycle_tracker_enabled"
+                  : (a.view === "diet_tracker" && s.feature_diet_tracker_enabled !== "true")
+                    ? "feature_diet_tracker_enabled"
+                    : "";
+            return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2)">
+              <div style="display:flex;align-items:center;gap:10px">
+                <div class="home-pers-item-ico" style="background:${a.grad};opacity:0.85">${V.renderAppIconContent(a.icon)}</div>
+                <div><strong>${esc(a.label)}</strong><div class="muted" style="font-size:10.5px">${isFeat ? "Feature turned off" : "Section disabled in Settings"}</div></div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" data-home-enable-sec="${esc(a.sec || "")}" data-home-enable-feat="${esc(isFeat)}" data-home-enable-key="${esc(_getDesktopHomeKeyForApp(a))}">Enable</button>
+            </div>`;
+          }).join("")}
+        </div>` : `<div class="muted" style="font-size:12px">All sections and features are currently enabled!</div>`}
+      <div class="modal-actions mt-12" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <button type="button" class="btn btn-ghost" id="btn-home-open-sec-settings">⚙ Sections Settings</button>
+        <div style="display:flex;gap:8px">
+          ${hidden.length > 1 ? `<button type="button" class="btn btn-ghost" id="btn-home-restore-all">Restore All Hidden</button>` : ""}
+          <button type="button" class="btn btn-primary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Done</button>
+        </div>
       </div>
     `, true, { skipAutoMode: true });
     document.querySelectorAll("[data-home-restore]").forEach((b) => {
@@ -1198,17 +1266,59 @@
         await saveHomeCustom(c);
         toast("Restored app to Home!");
         rerenderDesktopLauncher();
-        openHiddenHomeAppsModal(dis);
+        openHiddenHomeAppsModal(curDis);
       };
     });
+    document.querySelectorAll("[data-home-enable-sec],[data-home-enable-feat]").forEach((b) => {
+      b.onclick = async () => {
+        const sec = b.dataset.homeEnableSec || "";
+        const feat = b.dataset.homeEnableFeat || "";
+        const hKey = b.dataset.homeEnableKey || "";
+        const patch = {};
+        if (sec) {
+          const next = new Set(String(state.meta.settings.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
+          next.delete(sec);
+          patch.disabled_sections = [...next].join(",");
+        }
+        if (feat) patch[feat] = "true";
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        const c = V.parseHomeCustom(state.meta.settings);
+        if (hKey && c.hidden.includes(hKey)) {
+          c.hidden = c.hidden.filter((x) => x !== hKey);
+          await saveHomeCustom(c);
+        }
+        updateChrome();
+        toast("Enabled & added back to Home ✓");
+        openHiddenHomeAppsModal(new Set(String(state.meta.settings.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean)));
+      };
+    });
+    const enAllSec = document.getElementById("btn-home-enable-all-sec");
+    if (enAllSec) enAllSec.onclick = async () => {
+      state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ disabled_sections: "" }) });
+      if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+      await _unhideHomeKeysForSections(disabledSecKeys, []);
+      updateChrome();
+      toast("All sections enabled & restored to Home ✓");
+      openHiddenHomeAppsModal(new Set());
+    };
+    const openSetB = document.getElementById("btn-home-open-sec-settings");
+    if (openSetB) openSetB.onclick = () => {
+      document.getElementById("modal-backdrop").classList.add("hidden");
+      state.simpleHome = false;
+      state.settingsTab = "sections";
+      state.view = "settings";
+      updateChrome();
+      renderCurrentView();
+    };
     const ra = document.getElementById("btn-home-restore-all");
     if (ra) ra.onclick = async () => {
       const c = V.parseHomeCustom(state.meta.settings);
       c.hidden = [];
       await saveHomeCustom(c);
-      document.getElementById("modal-backdrop").classList.add("hidden");
       toast("Restored all hidden Home apps!");
       rerenderDesktopLauncher();
+      openHiddenHomeAppsModal(curDis);
     };
   }
 
@@ -1282,7 +1392,7 @@
       })()}
       ${app.sec ? `
         <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:8px;cursor:pointer">
-          <input type="checkbox" id="home-pers-disable-mod" />
+          <input type="checkbox" id="home-pers-disable-mod" ${dis && dis.has(app.sec) ? "checked" : ""} />
           <span>Also disable <strong>${esc(app.defaultLabel)}</strong> everywhere (sidebar &amp; tabs)</span>
         </label>` : ""}
       <div class="modal-actions mt-12">
@@ -1360,12 +1470,20 @@
       if (zoneSel && zoneSel.value) applyDesktopAppZone(c, targetKey, zoneSel.value);
       await saveHomeCustom(c);
       const disCb = document.getElementById("home-pers-disable-mod");
-      if (disCb && disCb.checked && app.sec) {
+      if (disCb && app.sec) {
         const curDis = new Set(String(state.meta.settings.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
-        curDis.add(app.sec);
-        const val = [...curDis].join(",");
-        state.meta.settings.disabled_sections = val;
-        await api("/api/settings", { method: "PUT", body: JSON.stringify({ disabled_sections: val }) });
+        const changed = disCb.checked !== curDis.has(app.sec);
+        if (changed) {
+          if (disCb.checked) curDis.add(app.sec);
+          else {
+            curDis.delete(app.sec);
+            c.hidden = c.hidden.filter((x) => x !== targetKey);
+            await saveHomeCustom(c);
+          }
+          const val = [...curDis].join(",");
+          state.meta.settings.disabled_sections = val;
+          await api("/api/settings", { method: "PUT", body: JSON.stringify({ disabled_sections: val }) });
+        }
       }
       document.getElementById("modal-backdrop").classList.add("hidden");
       toast(`Saved "${nextLbl || app.defaultLabel}"!`);
@@ -10476,15 +10594,18 @@
     const secForm = document.getElementById("sections-toggle-form");
     if (secForm) {
       const saveSections = async (showToast = true) => {
+        const prevDis = new Set(String(state.meta.settings.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
         const disabled = Array.from(secForm.querySelectorAll(".section-enable-cb"))
           .filter((cb) => !cb.checked)
           .map((cb) => cb.value);
+        const newlyEnabled = [...prevDis].filter((k) => !disabled.includes(k));
         try {
           state.meta.settings = await api("/api/settings", {
             method: "PUT",
             body: JSON.stringify({ disabled_sections: disabled.join(",") }),
           });
           if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+          if (newlyEnabled.length) await _unhideHomeKeysForSections(newlyEnabled, []);
           updateChrome();
           if (showToast) toast(disabled.length ? `Saved! ${disabled.length} section(s) hidden (data preserved).` : "All sections enabled!");
         } catch (err) {
@@ -10705,10 +10826,20 @@
     // Master Feature Switches & Module Presets (v4.0.0)
     const _applyMasterUpdate = async (updates, msg) => {
       try {
+        const prevDis = new Set(String(state.meta.settings.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
+        const newlyEnabledFeats = Object.keys(updates).filter((k) => k.startsWith("feature_") && updates[k] === "true" && state.meta.settings[k] !== "true");
         await api("/api/settings", { method: "PUT", body: JSON.stringify(updates) });
         Object.assign(state.meta.settings, updates);
         if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) {
           Object.assign(state.lastData.settingsBundle.settings, updates);
+        }
+        const newlyEnabledSecs = [];
+        if (typeof updates.disabled_sections === "string") {
+          const nextDis = new Set(updates.disabled_sections.split(",").map((x) => x.trim()).filter(Boolean));
+          prevDis.forEach((k) => { if (!nextDis.has(k)) newlyEnabledSecs.push(k); });
+        }
+        if (newlyEnabledSecs.length || newlyEnabledFeats.length) {
+          await _unhideHomeKeysForSections(newlyEnabledSecs, newlyEnabledFeats);
         }
         updateChrome();
         toast(msg);
@@ -22670,7 +22801,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=8.2.104";
+      s.src = "/ai_assistant.js?v=8.2.105";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
