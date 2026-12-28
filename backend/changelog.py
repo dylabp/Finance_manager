@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "12.14.1",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.14.1 — Mobile Gig: Auto-Log Deposits Settings & Double-Count Cleanup",
+        "highlights": [
+            "Gig deposit scan now matches desktop: Auto/daily/weekly mode, pay account, skips weeks you logged by hand",
+            "New Auto-recognize deposits card on the phone, and it runs after a bank import or Plaid sync",
+            "Fix double-counted earnings button removes auto-logged rows that overlap your own entries",
+        ],
+    },
+    {
         "version": "12.14.0",
         "date": "2026-12-28",
         "channel": "release",
