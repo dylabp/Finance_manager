@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.18.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.19.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -21344,7 +21344,7 @@ Script.complete();`;
   // Zero-Knowledge E2EE Sync Controller (ALPHA 2.3.A)
   // =========================================================
   // Open a friend's shared feed item (round: scorecard + shots + full GPS map; run: stats) in a modal.
-  function openSharedItemModal(item, backFn) {
+  function openSharedItemModal(item, backFn, opts = {}) {
     const Comm = window.LifeLedgerCommunity;
     if (!Comm || !item) return;
     const kindLbl = item.kind === "run" ? "🏃 Run" : (item.kind === "workout" ? "💪 Workout" : "🥏 Round");
@@ -21368,6 +21368,19 @@ Script.complete();`;
       } catch (err) { toast(err.message || "Couldn't open the round.", true); }
     };
     try { Comm.mountSharedItemDetail(root, item); } catch (e) { console.warn("shared detail map", e); }
+    // Kudos + comments on every kind of post
+    try {
+      const cm = state.lastData.community || {};
+      Comm.mountSocialActions(root, item, {
+        myUserId: Number(cm.my_user_id || state.socialMyUserId || 0),
+        focusComments: Boolean(opts && opts.focusComments),
+        request: async (method, path, body) => {
+          const r = await syncRelay(method, path, body || null);
+          if (!r || !r.ok) { const e = new Error(String((r && r.data && r.data.error) || (r && r.error) || "Request failed")); e.status = r && r.status; throw e; }
+          return r.data;
+        },
+      });
+    } catch (e) { console.warn("social actions", e); }
   }
 
   // Local disc golf courses (pins/tees) used to build the optional shared round detail map.
@@ -24108,7 +24121,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.18.0";
+      s.src = "/ai_assistant.js?v=12.19.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27555,7 +27568,7 @@ Script.complete();`;
       share_disc_golf: true, share_running: true, share_wellness: true,
       share_dg_bag: true, share_dg_extras: true, share_dg_rounds: true, share_dg_round_players: true, share_dg_round_detail: true, share_dg_courses: true,
       share_runs_detail: true, share_running_shoes: true, share_prs: true, share_goals_habits: true,
-      show_on_leaderboards: true, allow_follows: true, hide_from_directory: false, allow_round_tags: true, auto_accept_round_tags: true, share_auto_publish: true,
+      show_on_leaderboards: true, allow_follows: true, hide_from_directory: false, allow_round_tags: true, auto_accept_round_tags: true, share_auto_publish: true, allow_kudos: true, allow_comments: true, notify_social: true,
       summary: {},
     };
     const isAdmin = Boolean(sData.is_admin || (state.sync && state.sync.me && state.sync.me.role === "admin") || (state.meta && state.meta.sync_is_admin));
@@ -27602,6 +27615,7 @@ Script.complete();`;
     }
 
     const myUserId = Number(sData.user_id || myProf.user_id || (state.sync && state.sync.me && state.sync.me.user_id) || 0);
+    if (myUserId > 0) state.socialMyUserId = myUserId;
     const validTabs = ["profile", "feed", "members", "compare", "boards", "friends", "privacy"];
     const normInit = initialTab === "members" && !preselectUserId ? "feed" : initialTab;
     let activeTab = validTabs.includes(normInit) ? normInit : (preselectUserId ? "members" : "feed");
@@ -27620,8 +27634,6 @@ Script.complete();`;
     let profileSport = ["runs", "shoes"].includes(initialProfileSub) ? "running" : "";
     let profileSubTab = ["overview", "rounds", "courses", "bag", "runs", "shoes", "recent", "compare"].includes(initialProfileSub) ? initialProfileSub : "overview";
     let roundSearch = "";
-    let openCommentsKey = "";
-    let openCommentsList = [];
 
     const isSelfMember = (m) => Boolean(m && (m.is_self || (myUserId > 0 && Number(m.user_id) === myUserId)));
     const isDummyMember = (m) => Boolean(m && (m.is_dummy || Number(m.user_id) < 0));
@@ -27653,16 +27665,18 @@ Script.complete();`;
 
     if (enabled) await loadTabData(activeTab);
 
-    const renderReactions = (tuid, ikey, rxObj, cmtCnt = 0) => {
-      const rx = rxObj || {};
-      const emojis = ["🔥", "🥏", "👏", "💪", "🏆"];
-      return `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:6px">
-        ${emojis.map((em) => {
-          const e = rx[em] || { count: 0, mine: false };
-          return `<button type="button" class="btn ${e.mine ? "btn-primary" : "btn-ghost"} btn-sm" style="padding:2px 7px;font-size:11px" data-comm-rx="${em}" data-comm-rx-uid="${tuid}" data-comm-rx-key="${V.esc(ikey)}">${em}${e.count ? ` ${e.count}` : ""}</button>`;
-        }).join("")}
-        <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" data-comm-cmt-open="${V.esc(ikey)}" data-comm-cmt-uid="${tuid}">💬 ${cmtCnt || 0}</button>
-      </div>`;
+    // Kudos + comments row on every feed card (your own posts show the counts but can't be kudo'd by you).
+    const renderKudosRow = (a, it, fi) => {
+      const k = it.kudos || { count: 0, mine: false, names: [] };
+      const own = Boolean(a.is_self) || (myUserId > 0 && Number(a.user_id) === myUserId);
+      const kOff = it.allow_kudos === false;
+      const kudosBtn = own
+        ? `<span class="ll-kd-btn off" title="Friends can give you kudos here">👏 ${k.count || 0}</span>`
+        : (kOff
+          ? `<span class="ll-kd-btn off" title="${V.esc(a.display_name || a.username || "They")} turned off kudos">👏 Kudos off</span>`
+          : `<button type="button" class="ll-kd-btn${k.mine ? " on" : ""}" data-comm-kudos="${fi}" aria-pressed="${k.mine ? "true" : "false"}">👏 ${k.mine ? "Kudos given" : "Give kudos"}${k.count ? ` · ${k.count}` : ""}</button>`);
+      const who = (k.count && !own && !kOff) ? `<span class="ll-kd-who">${V.esc(Comm.kudosText(k).replace(/^👏 \d+ · /, ""))}</span>` : "";
+      return `<div class="ll-kd-row">${kudosBtn}<button type="button" class="ll-kd-btn" data-comm-cmt-open="${fi}">💬 ${it.comments_count || 0}</button>${who}</div>`;
     };
 
     const renderBody = async (activeUid = undefined) => {
@@ -27733,7 +27747,6 @@ Script.complete();`;
               const a = it.author || {};
               const st = it.stats || {};
               const isDG = it.kind === "disc_golf_round" || it.kind === "ace";
-              const keyMatch = openCommentsKey === `${a.user_id}|${it.item_key}`;
               return `<div data-comm-open="${fi}" title="Click to open" style="padding:12px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface-2);cursor:pointer">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                   <div style="display:flex;align-items:center;gap:8px">
@@ -27753,23 +27766,15 @@ Script.complete();`;
                     ? `${st.duration_min ? `<span><strong>${st.duration_min} min</strong></span>` : ""}${st.effort ? `<span class="badge badge-blue" style="font-size:10px">Effort ${st.effort}/10</span>` : ""}`
                     : `<span><strong>${st.distance_mi ?? 0} mi</strong></span><span class="muted">${st.duration_min ?? 0} min</span><span class="badge badge-blue" style="font-size:10px">${V.esc(st.pace_str || "—")}</span>${st.elevation_ft ? `<span class="muted">↗ ${st.elevation_ft} ft</span>` : ""}`}
                 </div>
-                ${renderReactions(a.user_id, it.item_key, it.reactions, it.comments_count)}
-                ${keyMatch ? `
-                  <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border-subtle)">
-                    ${openCommentsList.map((c) => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;margin-bottom:4px"><span><strong>${V.esc(c.avatar_emoji || "👤")} ${V.esc(c.display_name || c.username)}:</strong> ${V.esc(c.body)}</span><button type="button" class="link-btn danger" style="font-size:10.5px" data-comm-cmt-del="${c.id}">×</button></div>`).join("") || `<div class="muted" style="font-size:11.5px;margin-bottom:6px">No comments yet.</div>`}
-                    <form class="comm-cmt-form" data-uid="${a.user_id}" data-key="${V.esc(it.item_key)}" style="display:flex;gap:6px">
-                      <input type="text" name="body" maxlength="240" placeholder="Add a comment…" required style="flex:1;padding:5px 8px;font-size:12px" />
-                      <button type="submit" class="btn btn-primary btn-sm">Post</button>
-                    </form>
-                  </div>` : ""}
+                ${renderKudosRow(a, it, fi)}
               </div>`;
-            }).join("") : `<div class="muted" style="padding:18px;text-align:center">Nothing here yet. This is where friends&apos; rounds, runs and workouts show up. Your own stay in Disc Golf, Running and Workouts. Turn on sharing in <strong>🔒 Privacy</strong> or follow friends on this server.</div>`}
+            }).join("") : `<div class="muted" style="padding:18px;text-align:center">Nothing here yet. This is where friends&apos; rounds, runs and workouts show up (tap 👏 to give kudos, 💬 to comment). Your own stay in Disc Golf, Running and Workouts. Turn on sharing in <strong>🔒 Privacy</strong> or follow friends on this server.</div>`}
           </div>`;
       } else if (activeTab === "boards") {
         const metrics = [
           ["dg_rounds", "DG Rounds"], ["dg_best", "Best vs Par"], ["dg_avg", "Avg vs Par"],
           ["dg_aces", "Aces"], ["dg_birdies", "Birdies"], ["run_miles", "Run Miles"],
-          ["run_longest", "Longest Run"], ["run_pace", "Avg Pace"], ["workouts_30d", "Workouts 30d"], ["streak", "Streak"],
+          ["run_longest", "Longest Run"], ["run_pace", "Avg Pace"], ["workouts_30d", "Workouts 30d"], ["streak", "Streak"], ["kudos", "👏 Kudos"],
         ];
         mainHtml = `
           <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">
@@ -27844,6 +27849,11 @@ Script.complete();`;
                   <label class="checkbox-row"><input type="checkbox" name="allow_follows" ${myProf.allow_follows !== false ? "checked" : ""} /> Allow follow / friend requests</label>
                   <label class="checkbox-row"><input type="checkbox" name="allow_round_tags" ${myProf.allow_round_tags !== false ? "checked" : ""} /> Allow friends to tag me in rounds</label>
                   <label class="checkbox-row"><input type="checkbox" name="auto_accept_round_tags" ${myProf.auto_accept_round_tags !== false ? "checked" : ""} /> Add rounds friends tag me on automatically (turn off to approve each one)</label>
+                  <div style="font-weight:700;font-size:12.5px;margin:10px 0 2px">👏 Kudos &amp; comments</div>
+                  <label class="checkbox-row"><input type="checkbox" name="allow_kudos" ${myProf.allow_kudos !== false ? "checked" : ""} /> Let people give me kudos on my posts</label>
+                  <label class="checkbox-row"><input type="checkbox" name="allow_comments" ${myProf.allow_comments !== false ? "checked" : ""} /> Let people comment on my posts</label>
+                  <label class="checkbox-row"><input type="checkbox" name="notify_social" ${myProf.notify_social !== false ? "checked" : ""} /> Tell me when I get kudos or comments</label>
+                  <div class="muted" style="font-size:11px;margin-left:24px">Turning these off hides the buttons on your posts and hides your lifetime kudos from others. Nothing is deleted.</div>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:10px">
                   <div class="card" style="padding:10px">
@@ -27907,6 +27917,7 @@ Script.complete();`;
             <div class="card" style="padding:10px"><div class="muted" style="font-size:10.5px">Best / Avg vs Par</div><div class="num" style="font-weight:800;font-size:16px">${Comm.fmtDiff(myDg.best_diff)} <span class="muted" style="font-size:12px">/ ${Comm.fmtDiff(myDg.avg_diff)}</span></div><div class="muted" style="font-size:10.5px">${V.esc(myDg.favorite_course || "No courses yet")}</div></div>
             <div class="card" style="padding:10px"><div class="muted" style="font-size:10.5px">Disc Bag</div><div class="num" style="font-weight:800;font-size:18px">${(myDg.bag && myDg.bag.in_bag_count) || myDiscs.length}</div><div class="muted" style="font-size:10.5px">${(myDg.bag && myDg.bag.extras_count) || 0} extras</div></div>
             <div class="card" style="padding:10px"><div class="muted" style="font-size:10.5px">Running &amp; Streak</div><div class="num" style="font-weight:800;font-size:16px">${myRn.total_miles != null ? `${myRn.total_miles} mi` : "—"}</div><div class="muted" style="font-size:10.5px">${myRn.avg_pace_str || "—"} • ${myWl.active_streak_days || 0}d streak</div></div>
+            <div class="card" style="padding:10px"><div class="muted" style="font-size:10.5px">👏 Lifetime Kudos</div><div class="num" style="font-weight:800;font-size:18px">${myProf.kudos_received != null ? myProf.kudos_received : 0}</div><div class="muted" style="font-size:10.5px">received${myProf.kudos_given ? ` • ${myProf.kudos_given} given` : ""}</div></div>
           </div>
           <div class="grid g-2" style="gap:10px">
             <div class="card" style="padding:12px">
@@ -28006,6 +28017,7 @@ Script.complete();`;
                 <div>
                   <div style="font-size:16px;font-weight:800">${V.esc(d.avatar_emoji || (dDummy ? "👻" : "👤"))} ${V.esc(nameLbl)} <span class="muted" style="font-size:12px;font-weight:400">@${V.esc(d.username)}</span> ${d.is_mutual ? `<span class="badge badge-green" style="font-size:9.5px">Mutual</span>` : ""}${dDummy ? ` <span class="badge badge-amber" style="font-size:9.5px">Unclaimed • Compare Only</span>` : ""}${dSelf ? ` <span class="badge badge-blue" style="font-size:9.5px">You</span>` : ""}</div>
                   ${d.bio ? `<div class="muted" style="font-size:12px">${V.esc(d.bio)}</div>` : ""}
+                  ${(d.kudos_received != null && !dDummy) ? `<span class="badge badge-green" style="font-size:10.5px;margin-top:4px;display:inline-block" title="Kudos on their posts, all time">👏 ${d.kudos_received} lifetime kudos</span>` : ""}
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                   ${(!dSelf && !dDummy) ? `<button type="button" class="btn ${d.is_following ? "btn-ghost" : "btn-primary"} btn-sm" id="btn-comm-follow-det" data-uid="${d.user_id}" data-status="${V.esc(d.follow_status || "")}">${d.is_following ? "✓ Following" : (d.follow_status === "pending" ? "Requested" : "+ Follow")}</button>` : ""}
@@ -28200,58 +28212,38 @@ Script.complete();`;
       });
       document.querySelectorAll("[data-comm-open]").forEach((el) => {
         el.onclick = (ev) => {
-          if (ev.target.closest("[data-comm-rx], [data-comm-cmt-open], [data-comm-view-profile], input, textarea, select") ) return;
+          if (ev.target.closest("[data-comm-kudos], [data-comm-cmt-open], [data-comm-view-profile], input, textarea, select") ) return;
           const it = feedItems[Number(el.dataset.commOpen)];
           if (!it) return;
           ev.stopPropagation();
           openSharedItemModal(it, () => { if (pageHost) closeModal(); else openCommunityModal(null, "feed"); });
         };
       });
-      document.querySelectorAll("[data-comm-rx]").forEach((b) => {
-        b.onclick = async () => {
-          await syncRelay("POST", "/sync/v1/community/reactions", { target_user_id: Number(b.dataset.commRxUid), item_key: b.dataset.commRxKey, emoji: b.dataset.commRx });
-          await loadTabData("feed");
+      document.querySelectorAll("[data-comm-kudos]").forEach((b) => {
+        b.onclick = async (ev) => {
+          ev.stopPropagation();
+          const it = feedItems[Number(b.dataset.commKudos)];
+          if (!it || !it.author) return;
+          const k = it.kudos || (it.kudos = { count: 0, mine: false, names: [] });
+          const prev = { ...k };
+          k.mine = !k.mine; k.count = Math.max(0, (k.count || 0) + (k.mine ? 1 : -1)); // show it instantly
+          renderBody(undefined);
+          const r = await syncRelay("POST", "/sync/v1/community/reactions", { target_user_id: Number(it.author.user_id), item_key: it.item_key, emoji: "👏" });
+          if (!r || !r.ok) {
+            Object.assign(k, prev);
+            const msg = String((r && r.data && r.data.error) || (r && r.error) || "Couldn't give kudos.");
+            if (/turned off kudos/i.test(msg)) it.allow_kudos = false;
+            toast(msg, true);
+          } else if (r.data && typeof r.data.count === "number") { k.count = r.data.count; k.mine = Boolean(r.data.active); }
           renderBody(undefined);
         };
       });
       document.querySelectorAll("[data-comm-cmt-open]").forEach((b) => {
-        b.onclick = async () => {
-          const tuid = Number(b.dataset.commCmtUid);
-          const ik = b.dataset.commCmtOpen;
-          const combo = `${tuid}|${ik}`;
-          if (openCommentsKey === combo) { openCommentsKey = ""; openCommentsList = []; }
-          else {
-            openCommentsKey = combo;
-            const cr = await syncRelay("GET", `/sync/v1/community/comments?target_user_id=${tuid}&item_key=${encodeURIComponent(ik)}`);
-            openCommentsList = (cr && cr.ok && cr.data && cr.data.comments) || [];
-          }
-          renderBody(undefined);
-        };
-      });
-      document.querySelectorAll(".comm-cmt-form").forEach((frm) => {
-        frm.onsubmit = async (ev) => {
-          ev.preventDefault();
-          const txt = frm.body.value.trim();
-          if (!txt) return;
-          const tuid = Number(frm.dataset.uid);
-          const ik = frm.dataset.key;
-          await syncRelay("POST", "/sync/v1/community/comments", { target_user_id: tuid, item_key: ik, body: txt });
-          const cr = await syncRelay("GET", `/sync/v1/community/comments?target_user_id=${tuid}&item_key=${encodeURIComponent(ik)}`);
-          openCommentsList = (cr && cr.ok && cr.data && cr.data.comments) || [];
-          await loadTabData("feed");
-          renderBody(undefined);
-        };
-      });
-      document.querySelectorAll("[data-comm-cmt-del]").forEach((b) => {
-        b.onclick = async () => {
-          await syncRelay("DELETE", `/sync/v1/community/comments/${b.dataset.commCmtDel}`);
-          if (openCommentsKey) {
-            const [tuid, ...rest] = openCommentsKey.split("|");
-            const cr = await syncRelay("GET", `/sync/v1/community/comments?target_user_id=${tuid}&item_key=${encodeURIComponent(rest.join("|"))}`);
-            openCommentsList = (cr && cr.ok && cr.data && cr.data.comments) || [];
-          }
-          await loadTabData("feed");
-          renderBody(undefined);
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const it = feedItems[Number(b.dataset.commCmtOpen)];
+          if (!it) return;
+          openSharedItemModal(it, () => { if (pageHost) closeModal(); else openCommunityModal(null, "feed"); }, { focusComments: true });
         };
       });
       const mSrch = document.getElementById("comm-member-search");
@@ -28301,6 +28293,9 @@ Script.complete();`;
           allow_follows: f.allow_follows.checked,
           allow_round_tags: f.allow_round_tags.checked,
           auto_accept_round_tags: f.auto_accept_round_tags ? f.auto_accept_round_tags.checked : true,
+          allow_kudos: f.allow_kudos ? f.allow_kudos.checked : true,
+          allow_comments: f.allow_comments ? f.allow_comments.checked : true,
+          notify_social: f.notify_social ? f.notify_social.checked : true,
           share_auto_publish: f.share_auto_publish ? f.share_auto_publish.checked : true,
           share_disc_golf: f.share_disc_golf.checked,
           share_dg_bag: f.share_dg_bag.checked,
