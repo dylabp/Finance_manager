@@ -1,4 +1,4 @@
-const APP_VER = "12.0.0";
+const APP_VER = "12.1.0";
 const CACHE_NAME = "lifeledger-shell-" + APP_VER;
 const APP_SHELL = [
   "/",
@@ -27,6 +27,7 @@ const APP_SHELL = [
   `/detector_text.js?v=${APP_VER}`,
   `/effort.js?v=${APP_VER}`,
   `/trends.js?v=${APP_VER}`,
+  `/quick_add.js?v=${APP_VER}`,
   `/smart_detectors.js?v=${APP_VER}`,
   `/cycle_tracker.js?v=${APP_VER}`,
   `/diet_tracker.js?v=${APP_VER}`,

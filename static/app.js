@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.0.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.1.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -9713,6 +9713,28 @@
     };
   }
 
+  async function calQuickAdd() {
+    const inp = document.getElementById("cal-quick-input");
+    const text = String((inp && inp.value) || "").trim();
+    if (!text) { toast('Type something like "Dentist Tue 3pm" first.'); return; }
+    const r = window.LL_QUICKADD ? window.LL_QUICKADD.parse(text, todayISO()) : { ok: false };
+    if (!r.ok) {
+      toast("I couldn't find a date in that, so here's the full form.");
+      openAppointmentModal();
+      setTimeout(() => { const f = document.querySelector('#appt-form [name="title"]'); if (f) f.value = text; }, 60);
+      return;
+    }
+    try {
+      await api("/api/appointments", { method: "POST", body: JSON.stringify({ title: r.title, date: r.date, time: r.time, category: "personal" }) });
+      toast(`Added “${r.title}” on ${r.date}${r.time ? " at " + r.time : ""}.`);
+      state.lastData.schedule = await api("/api/schedule").catch(() => state.lastData.schedule);
+      renderCurrentView();
+    } catch (err) { toast(err.message, true); }
+  }
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && ev.target && ev.target.id === "cal-quick-input") { ev.preventDefault(); calQuickAdd(); }
+  });
+
   function openCalendarAddModal() {
     openModal("📅 Add to Calendar", `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -18604,6 +18626,9 @@ Script.complete();`;
     "[data-cal-preset]",
     "[data-cal-hide-empty]",
     "[data-cal-fine]",
+    "[data-cal-quick-go]",
+    "[data-cal-sources]",
+    "[data-cal-src-key]",
     "[data-spark-odo-toggle]",
     "[data-checkin-override]",
     "[data-rem-smart]",
@@ -20225,6 +20250,21 @@ Script.complete();`;
       state.calFilterKinds = CAL_PRESET_KINDS[pk] ? [...CAL_PRESET_KINDS[pk]] : null;
       state.calSelectedEvent = "";
       rerenderCalendarCached();
+      return;
+    }
+    const calQuickGo = e.target.closest("[data-cal-quick-go]");
+    if (calQuickGo) { await calQuickAdd(); return; }
+    const calSrcBtn = e.target.closest("[data-cal-sources]");
+    if (calSrcBtn) { state.calSources = !state.calSources; rerenderCalendarCached(); return; }
+    const calSrcKey = e.target.closest("[data-cal-src-key]");
+    if (calSrcKey) {
+      const chg = { [calSrcKey.dataset.calSrcKey]: calSrcKey.checked ? "true" : "false" };
+      try {
+        await api("/api/settings", { method: "PUT", body: JSON.stringify(chg) });
+        Object.assign(state.meta.settings, chg);
+        toast(calSrcKey.checked ? "Shown on your calendar." : "Hidden from your calendar (nothing deleted).");
+        renderCurrentView();
+      } catch (err) { toast(err.message, true); }
       return;
     }
     const calFineBtn = e.target.closest("[data-cal-fine]");
@@ -23956,7 +23996,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.0.0";
+      s.src = "/ai_assistant.js?v=12.1.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

@@ -2644,7 +2644,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.0.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.1.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -7839,7 +7839,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.0.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.1.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -7951,7 +7951,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.0.0")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.1.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8591,7 +8591,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.0.0",
+                  appVersion: diag.app_version || "10.1.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -9949,6 +9949,25 @@ window.PulseViews = (function () {
 
         ${!calAdvanced && calTab !== "feeds" && calTab !== "appointments" ? `<div class="muted" style="font-size:12.5px;margin-bottom:8px;max-width:80ch">Your calendar pulls in dates from the parts of LifeLedger you use: paydays and bills, assignments, appointments, reminders and more. Use the buttons below to show a group at a time, or choose "Fine-tune" to pick individual types. Which parts feed the calendar is set in Settings → Integrations.</div>` : ""}
         ${calTab !== "feeds" && calTab !== "appointments" ? `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+            <input id="cal-quick-input" type="text" placeholder='Quick add: try "Dentist Tue 3pm" or "Rent due 1/2"' style="flex:1;min-width:220px;padding:7px 10px;font-size:13px" autocomplete="off" />
+            <button type="button" class="btn btn-primary btn-sm" data-cal-quick-go="1">Add</button>
+            <button type="button" class="btn ${state.calSources ? "btn-primary" : "btn-ghost"} btn-sm" data-cal-sources="1">What shows here</button>
+          </div>
+          ${state.calSources ? (() => {
+            const cat = (typeof window !== "undefined" && window.LL_INTEGRATIONS) || { sources: [] };
+            const cs = (state && state.meta && state.meta.settings) || {};
+            const rows = (cat.sources || []).filter((s) => s.calendar && (s.calendar.platforms || ["desktop"]).includes("desktop"));
+            const isOn = (s) => { const v = String(cs[s.calendar.key] ?? (s.calendar.default === false ? "false" : "true")).toLowerCase(); return v === "true" || v === "1" || v === "yes" || v === "on"; };
+            return `<div style="border:1px solid var(--border-subtle);background:var(--surface-2);border-radius:10px;padding:10px 12px;margin-bottom:10px">
+              <div style="font-size:12.5px;margin-bottom:6px"><strong>What shows on your calendar.</strong> Turn a group off to hide it here. Nothing is deleted, and you can turn it back on any time. (Same switches as Settings → Integrations.)</div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 12px">
+                ${rows.map((s) => `<label class="checkbox-row" style="font-size:12.5px"><input type="checkbox" data-cal-src-key="${esc(s.calendar.key)}" ${isOn(s) ? "checked" : ""} /> ${esc(s.icon || "")} ${esc(s.label)}</label>`).join("")}
+              </div></div>`;
+          })() : ""}
+          <div style="display:flex;flex-wrap:wrap;gap:4px 12px;margin-bottom:8px;font-size:11.5px" class="muted" aria-label="Color legend">
+            ${CAL_KINDS.filter(([k]) => ((data.counts_by_kind || {})[k] || 0) > 0).map(([k, lbl, col]) => `<span><span style="width:8px;height:8px;border-radius:50%;background:${col};display:inline-block;margin-right:4px"></span>${esc(lbl)}</span>`).join("") || "Colored dots show what kind of thing each date is. They'll appear here once you have some."}
+          </div>
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:4px">
             ${calTab !== "agenda" ? `
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -17077,7 +17096,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.0.0";
+    const appVer = meta.app_version || "10.1.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
