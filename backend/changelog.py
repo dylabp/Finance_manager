@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "12.6.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v12.6.0 — Plans Roadmap: finish or add steps in place, plus effort bars",
+        "highlights": [
+            "The Roadmap card now has a Done button on the next step and an Add a step link on every plan, so you can keep a plan moving without opening it (desktop and mobile)",
+            "Workout lists show a small effort bar next to the effort number; mobile also shows your 7 and 30 day average effort",
+        ],
+    },
+    {
         "version": "12.5.0",
         "date": "2026-12-27",
         "channel": "release",

@@ -349,6 +349,33 @@
         }, openModal, closeModal);
       });
 
+      // Roadmap quick actions: finish the next step or add one without opening the plan.
+      container.querySelectorAll("[data-fp-ms-done]").forEach((b) => {
+        b.onclick = async (ev) => {
+          ev.stopPropagation();
+          const [pid, iid] = b.dataset.fpMsDone.split("|");
+          const plan = ((bundle && bundle.plans) || []).find((p) => String(p.id) === pid);
+          const it = plan && (plan.items || []).find((x) => String(x.id) === iid);
+          if (!it) return;
+          try { bundle = await api(`/api/financial-plans/${pid}/items`, { method: "POST", body: JSON.stringify({ ...it, is_completed: 1 }) }); toast("Step done ✓"); draw(); } catch (e) { toast(e.message, true); }
+        };
+      });
+      container.querySelectorAll("[data-fp-ms-add]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const pid = b.dataset.fpMsAdd;
+          openModal("Add a step", `<form id="fpms-form" class="form-grid">
+            <div class="form-field full"><label>What needs to happen?</label><input name="title" placeholder="e.g. Open a savings account" required /></div>
+            <div class="form-field"><label>By when (optional)</label><input type="date" name="target_date" /></div>
+            <div class="modal-actions full"><button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button><button type="submit" class="btn btn-primary">Add step</button></div>
+          </form>`);
+          document.getElementById("fpms-form").onsubmit = async (e2) => {
+            e2.preventDefault();
+            const fd = Object.fromEntries(new FormData(e2.target).entries());
+            try { bundle = await api(`/api/financial-plans/${pid}/items`, { method: "POST", body: JSON.stringify({ kind: "milestone", title: fd.title, target_date: fd.target_date || "" }) }); closeModal(); toast("Step added"); draw(); } catch (e) { toast(e.message, true); }
+          };
+        };
+      });
       container.querySelectorAll("[data-fp-road]").forEach((b) => {
         b.onclick = () => { selectedPlanId = Number(b.dataset.fpRoad); whatIfExtra = 0; draw(); };
       });
