@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.1.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.2.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -23996,7 +23996,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.1.0";
+      s.src = "/ai_assistant.js?v=12.2.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -24527,7 +24527,7 @@ Script.complete();`;
       const res = await api(`/api/email/messages?${qs.toString()}`);
       em.messages = res.messages || [];
       em.total = Number(res.total || 0);
-      em.errors = res.errors || [];
+      em.errors = (res.errors || []).map((e) => { const acc = (state.email.accounts || []).find((a) => a.label === e.label); return { ...e, error: mailFriendly(e.error, acc && acc.provider), raw_error: e.error }; });
       em.lastLatencyMs = Number(res.latency_ms || 0);
       if (res.telemetry) {
         em.telemetry = res.telemetry;
@@ -24535,7 +24535,7 @@ Script.complete();`;
       }
       em.selectedKeys = new Set();
     } catch (err) {
-      em.errors = [{ label: "Mail", error: err.message }];
+      em.errors = [{ label: "Mail", error: mailFriendly(err.message), raw_error: err.message }];
       em.messages = [];
       em.total = 0;
     } finally {
@@ -25043,6 +25043,11 @@ Script.complete();`;
     if (cb) cb.onclick = closeModal;
   }
 
+  // Plain-language version of a raw IMAP/SMTP error (static/mail_help.js). Falls back to the original text.
+  function mailFriendly(raw, provider) {
+    try { return window.LL_MAILHELP ? window.LL_MAILHELP.line(raw, provider) : String(raw || ""); } catch (_) { return String(raw || ""); }
+  }
+
   function openEmailAccountFormModal(existing = null) {
     const presets = state.email.providerPresets || {};
     const a = existing || {
@@ -25192,7 +25197,10 @@ Script.complete();`;
         const res = await api("/api/email/test", { method: "POST", body: JSON.stringify(obj) });
         out.innerHTML = `<span class="pos">✓ ${V.esc(res.message || "Connected!")}</span>`;
       } catch (err) {
-        out.innerHTML = `<span class="neg">✕ ${V.esc(err.message)}</span>`;
+        const ex = window.LL_MAILHELP ? window.LL_MAILHELP.explain(err.message, document.getElementById("ma-provider") && document.getElementById("ma-provider").value) : null;
+        out.innerHTML = ex
+          ? `<div class="neg"><strong>✕ ${V.esc(ex.title)}</strong></div><div>${V.esc(ex.what)} ${V.esc(ex.fix)}</div><details style="margin-top:4px"><summary class="muted" style="cursor:pointer">Technical detail</summary><code style="font-size:11px;word-break:break-all">${V.esc(ex.raw)}</code></details>`
+          : `<span class="neg">✕ ${V.esc(err.message)}</span>`;
       }
     };
 
@@ -25292,11 +25300,12 @@ Script.complete();`;
         <label>To</label>
         <input name="to" list="mail-contacts-dl" value="${V.esc(opts.to || "")}" placeholder="recipient@example.com" />
       </div>
-      <div class="form-field">
+      ${(opts.cc || alwaysBcc) ? "" : `<div class="form-field full" id="mc-ccbcc-link" style="margin:-4px 0"><a href="#" id="mc-show-ccbcc" style="font-size:12px;text-decoration:underline">+ Add Cc / Bcc</a></div>`}
+      <div class="form-field mc-ccbcc" ${(opts.cc || alwaysBcc) ? "" : 'style="display:none"'}>
         <label>Cc (optional)</label>
         <input name="cc" list="mail-contacts-dl" value="${V.esc(opts.cc || "")}" placeholder="comma-separated" />
       </div>
-      <div class="form-field">
+      <div class="form-field mc-ccbcc" ${(opts.cc || alwaysBcc) ? "" : 'style="display:none"'}>
         <label>Bcc (optional)</label>
         <input name="bcc" list="mail-contacts-dl" value="${V.esc(alwaysBcc)}" placeholder="comma-separated" />
       </div>
@@ -25367,6 +25376,8 @@ Script.complete();`;
         closeModal();
       } catch (err) { toast(err.message, true); }
     };
+    const showCc = document.getElementById("mc-show-ccbcc");
+    if (showCc) showCc.onclick = (ev) => { ev.preventDefault(); document.querySelectorAll("#mail-compose-form .mc-ccbcc").forEach((el) => { el.style.display = ""; }); const l = document.getElementById("mc-ccbcc-link"); if (l) l.style.display = "none"; };
     document.getElementById("mail-compose-form").onsubmit = async (e) => {
       e.preventDefault();
       if (sMail.email_warn_no_subject !== "false" && !e.target.subject.value.trim()) {
@@ -25380,7 +25391,8 @@ Script.complete();`;
         toast(res.message || "Email sent!");
         closeModal();
       } catch (err) {
-        toast(err.message, true);
+        const acc = (state.email.accounts || []).find((a) => Number(a.id) === Number(e.target.account_id && e.target.account_id.value));
+        toast(mailFriendly(err.message, acc && acc.provider), true);
         btn.disabled = false;
         btn.textContent = "Send Email";
       }
