@@ -1,9 +1,9 @@
-# LifeLedger (`v12.8.0`)
+# LifeLedger (`v12.9.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v12.8.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.8.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v12.9.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.9.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v12.8.0` (Current)** — Settings → iPhone & Automations (and More → Shortcuts on mobile) has a Ready-made Shortcut links section. Build a Shortcut once, share it as an iCloud link, paste it here, and the guided setup shows a one-tap Get Shortcut button. Links are checked, saved with your settings so desktop and phone agree, and nothing is shipped in the app (`Life_Ledger_Server v10.8.0`).
+- **`v12.9.0` (Current)** — Saving a round (or ending a live round) sends it to the friends on it when their names match Social members; one toast lists anyone it couldn't match; Rounds friends tag you on are added to your Disc Golf automatically (duplicates skipped), with an 'Added from @friend' note; both are opt-out toggles in Disc Golf settings and Social privacy; Server: new auto_accept_round_tags privacy flag (on for everyone, opt out any time); round detail is kept for 20 rounds and viewers now see why a scorecard is missing (`Life_Ledger_Server v10.9.0`).
+- **`v12.8.0`** — Settings → iPhone & Automations (and More → Shortcuts on mobile) has a Ready-made Shortcut links section. Build a Shortcut once, share it as an iCloud link, paste it here, and the guided setup shows a one-tap Get Shortcut button. Links are checked, saved with your settings so desktop and phone agree, and nothing is shipped in the app (`Life_Ledger_Server v10.8.0`).
 - **`v12.7.0`** — Week view marks today, shows the rest of the week's events below the selected day and folds empty days into one line; Upcoming view always shows a Today card and notes how many quiet days are hidden (`Life_Ledger_Server v10.7.0`).
 - **`v12.6.0`** — The Roadmap card now has a Done button on the next step and an Add a step link on every plan, so you can keep a plan moving without opening it (desktop and mobile); Workout lists show a small effort bar next to the effort number; mobile also shows your 7 and 30 day average effort (`Life_Ledger_Server v10.6.0`).
 - **`v12.5.0`** — Advanced and Analyst modes can overlay the previous period as a dashed line on any line trend, and type any number of days as the window; Reorder trend cards with up and down arrows; first visit shows a 'Pick your trends' starter prompt; People using more than one module get the Trends page turned on once (it only adds a menu item; switch it off in Settings and it stays off); Mobile Trends can now chart estimated net worth from your saved balance snapshots (`Life_Ledger_Server v10.5.0`).
