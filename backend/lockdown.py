@@ -19,7 +19,7 @@ LOCKDOWN_GROUPS: dict[str, dict[str, Any]] = {
         "label": "Finance & Wealth",
         "desc": "Accounts, transactions, balances, snapshots, budgets, goals, credit scores & subscriptions",
         "tables": [
-            "accounts", "transactions", "balance_snapshots", "budgets", "goals",
+            "accounts", "transactions", "transaction_merge_log", "balance_snapshots", "budgets", "goals",
             "credit_scores", "subscriptions", "subscription_charges", "holdings",
             "holding_price_history", "ira_contributions", "four01k_contributions", "four01k_holdings", "import_logs",
         ],

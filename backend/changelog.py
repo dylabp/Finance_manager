@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "12.3.2",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v12.3.2 — Wiping data now also clears merged-transaction history",
+        "highlights": [
+            "Clearing all data now also removes the 'recently merged' history (it keeps copies of merged transactions), and it is included in the finance lock group so locked records can't be merged around",
+        ],
+    },
+    {
         "version": "12.3.1",
         "date": "2026-12-27",
         "channel": "release",

@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "12.3.1"
+APP_VERSION = "12.3.2"
 SCHEMA_VERSION = 35
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -3039,6 +3039,7 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "school_aid",
             "school_items",
             "school_semesters",
+            "transaction_merge_log",
             "transactions",
             "spark_entries",
             "paystubs",
