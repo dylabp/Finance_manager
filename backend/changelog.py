@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "12.12.0",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.12.0 — Social rounds: a tab for every player, plus a notecard",
+        "highlights": [
+            "Group rounds: when several people played the same round (group lobby, or each recorded their own copy, auto-linked or linked by hand), opening it in Social now shows a 📋 Notecard (standings, combined scorecard, score-to-par chart, who has GPS) plus one tab per player with their own stats, map and shot list.",
+            "Mixed data is fine: a player with full shot-by-shot GPS gets their own map, a player with only a scorecard gets a clear 'scorecard only' note, and a player without a LifeLedger account still appears from the card. Only people whose profile you can already see contribute data.",
+            "Links made later count: linking or unlinking a player now republishes your rounds so friends see the right people on each card.",
+            "Stale profiles are obvious: if a friend's profile only contains rounds you played together, the Rounds tab says they need to open LifeLedger once (v12.10 or newer) to publish their own games.",
+            "Mobile People tab: your live-round 'You' and your own name (for example 'Dylan') are one person instead of two, and the Extra / Guest Players list opens by default when it has people.",
+        ],
+    },
+    {
         "version": "12.11.0",
         "date": "2026-12-27",
         "channel": "release",

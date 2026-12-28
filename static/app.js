@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.11.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.12.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -19179,6 +19179,8 @@ Script.complete();`;
       if (rerender) renderCurrentView();
     }
     window._llRefreshCommunity = refreshCommunityCache;
+    // Linking/unlinking a player changes who each shared round's card rows point to, so republish (debounced inside).
+    window.addEventListener("ll-social-links-changed", () => { if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false); });
     window._llAutoPublishSocial = (force = false) => {
       if (window._llAutoPubTimer) clearTimeout(window._llAutoPubTimer);
       window._llAutoPubTimer = setTimeout(async () => {
@@ -23979,7 +23981,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.11.0";
+      s.src = "/ai_assistant.js?v=12.12.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27908,7 +27910,7 @@ Script.complete();`;
               : profileSubTab === "rounds" ? `
                 ${theirCourses.length ? `<div class="table-wrap mb-12" style="max-height:140px;overflow:auto"><table><thead><tr><th>Course</th><th class="right">Rounds</th><th class="right">Avg</th><th class="right">Best</th></tr></thead><tbody>${theirCourses.map((c) => `<tr><td>${V.esc(c.course_name)}</td><td class="right num">${c.rounds}</td><td class="right num">${Comm.fmtDiff(c.avg_diff)}</td><td class="right num"><strong>${Comm.fmtDiff(c.best_diff)}</strong></td></tr>`).join("")}</tbody></table></div>` : ""}
                 <input type="search" id="comm-round-search" value="${V.esc(roundSearch)}" placeholder="Search rounds by course or date…" style="width:100%;margin-bottom:8px;padding:6px 10px;font-size:12px" />
-                <div class="table-wrap" style="max-height:220px;overflow:auto"><table><thead><tr><th>Date</th><th>Course</th><th class="right">Score</th><th class="right">vs Par</th></tr></thead><tbody>${fRounds.length ? fRounds.map((rd, ri) => `<tr data-comm-prof-rd="${ri}" style="cursor:pointer" title="Open this round"><td class="muted num">${V.esc(rd.date)}</td><td>${V.esc(rd.course_name)}${rd.layout ? ` <span class="muted">(${V.esc(rd.layout)})</span>` : ""}${rd.is_scramble ? ` <span class="badge badge-blue" style="font-size:9px">Scramble</span>` : ""}${rd.is_partial ? ` <span class="badge badge-amber" style="font-size:9px">Partial</span>` : ""}</td><td class="right num">${rd.total_score || "—"}</td><td class="right num"><strong>${rd.is_partial ? "—" : Comm.fmtDiff(rd.diff)}</strong></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shared rounds yet.</td></tr>`}</tbody></table></div>
+                ${Comm.memberRoundsNote ? Comm.memberRoundsNote(theirRounds, d) : ""}<div class="table-wrap" style="max-height:220px;overflow:auto"><table><thead><tr><th>Date</th><th>Course</th><th class="right">Score</th><th class="right">vs Par</th></tr></thead><tbody>${fRounds.length ? fRounds.map((rd, ri) => `<tr data-comm-prof-rd="${ri}" style="cursor:pointer" title="Open this round"><td class="muted num">${V.esc(rd.date)}</td><td>${V.esc(rd.course_name)}${rd.layout ? ` <span class="muted">(${V.esc(rd.layout)})</span>` : ""}${rd.is_scramble ? ` <span class="badge badge-blue" style="font-size:9px">Scramble</span>` : ""}${rd.is_partial ? ` <span class="badge badge-amber" style="font-size:9px">Partial</span>` : ""}</td><td class="right num">${rd.total_score || "—"}</td><td class="right num"><strong>${rd.is_partial ? "—" : Comm.fmtDiff(rd.diff)}</strong></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shared rounds yet.</td></tr>`}</tbody></table></div>
               ` : `
                 ${rn.prs ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${rn.prs.longest_run_mi ? `<span class="badge badge-blue">Longest: ${rn.prs.longest_run_mi} mi</span>` : ""}${rn.prs.fastest_pace_str ? `<span class="badge badge-green">Fastest Pace: ${V.esc(rn.prs.fastest_pace_str)}</span>` : ""}${rn.prs.fastest_5k_str ? `<span class="badge badge-amber">5K: ${V.esc(rn.prs.fastest_5k_str)}</span>` : ""}${rn.prs.fastest_10k_str ? `<span class="badge badge-amber">10K: ${V.esc(rn.prs.fastest_10k_str)}</span>` : ""}</div>` : ""}
                 ${theirShoes.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">Running Shoe Rotation</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${theirShoes.map((s) => `<span class="badge badge-neutral">👟 ${V.esc(s.brand)} ${V.esc(s.model)} • ${s.miles} mi</span>`).join("")}</div>` : ""}

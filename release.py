@@ -5,9 +5,9 @@ Bumps versions in BOTH repos, adds changelog + README entries, rebundles the
 Mobile PWA, runs syntax checks, then commits and pushes both repos.
 
 Versioning policy (semver):
-  patch  bug fixes, copy/doc tweaks, no new behaviour          12.11.0 -> 8.3.1
-  minor  new features, new toggles, UI changes, backward-compatible  8.3.1 -> 12.11.0
-  major  schema / sync-format / updater changes needing care   12.11.0 -> 12.11.0
+  patch  bug fixes, copy/doc tweaks, no new behaviour          12.12.0 -> 8.3.1
+  minor  new features, new toggles, UI changes, backward-compatible  8.3.1 -> 12.12.0
+  major  schema / sync-format / updater changes needing care   12.12.0 -> 12.12.0
 The server bumps with the same kind (6.x.y) since it bundles the PWA.
 
 Usage:
