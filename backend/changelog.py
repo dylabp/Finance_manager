@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "12.8.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v12.8.0 — Shortcuts: paste your own ready-made Shortcut links",
+        "highlights": [
+            "Settings → iPhone & Automations (and More → Shortcuts on mobile) has a Ready-made Shortcut links section. Build a Shortcut once, share it as an iCloud link, paste it here, and the guided setup shows a one-tap Get Shortcut button. Links are checked, saved with your settings so desktop and phone agree, and nothing is shipped in the app",
+        ],
+    },
+    {
         "version": "12.7.0",
         "date": "2026-12-27",
         "channel": "release",

@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "12.7.0"
+APP_VERSION = "12.8.0"
 SCHEMA_VERSION = 35
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -392,6 +392,7 @@ DEFAULT_SETTINGS = {
     "exp_smart_detectors_enabled": "false",
     "feature_trends_enabled": "false",
     "trends_auto_checked": "false",
+    "shortcuts_icloud_links_json": "{}",
     "trends_config": "",
     "exp_auto_categorize_on_sync": "false",
     "dev_plans_tab_enabled": "false",

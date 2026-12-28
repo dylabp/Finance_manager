@@ -53,6 +53,7 @@ window.LifeLedgerIosHub = (function () {
   function draw(ctx, root) {
     if (!root || !document.body.contains(root)) { stopPoll(); return; }
     const si = signedIn(ctx);
+    if (ctx.getLinks) window.LL_SHORTCUTS.setUserLinks(window.LL_SHORTCUTS.parseUserLinks(ctx.getLinks()));
     const hasTok = S.tokens.length > 0 || Boolean(S.token);
     const isAdv = ["advanced", "analyst"].includes(String((ctx.mode && ctx.mode()) || "basic"));
     const w = S.goal ? window.LL_SHORTCUTS.wizard(S.goal, base(ctx)) : null;
@@ -80,6 +81,10 @@ window.LifeLedgerIosHub = (function () {
     const ref = `<details class="card mb-16" ${isAdv ? "open" : ""}><summary style="cursor:pointer;font-weight:700">🔧 Private links &amp; full technical reference</summary>
       <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px">
         ${si ? `<div><div style="font-weight:700;margin-bottom:6px">Private links (${S.tokens.length})</div>${S.tokens.map((t) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--border);padding:6px 0"><div><strong>${esc(t.label)}</strong> <code>${esc(t.token_prefix)}…</code><div class="muted" style="font-size:11px">${t.last_used_at ? `used ${esc(String(t.last_used_at).slice(0, 16).replace("T", " "))}` : "never used yet"}</div></div><button type="button" class="btn btn-ghost btn-sm" data-ios-revoke="${esc(t.id)}">Revoke</button></div>`).join("") || `<div class="muted">No links yet.</div>`}</div>` : ""}
+        ${ctx.saveLinks ? `<div><div style="font-weight:700;margin-bottom:4px">Ready-made Shortcut links (optional)</div>
+          <div class="muted" style="font-size:12px;margin-bottom:6px;line-height:1.5">Built a Shortcut once and shared it as an iCloud link? Paste the link here and the guide above shows a one-tap “Get Shortcut” button for everyone using this setup. Links look like <code>https://www.icloud.com/shortcuts/…</code>. Leave a box empty to use the step-by-step guide.</div>
+          ${window.LL_SHORTCUTS.linkGoals.map(([k, lbl]) => `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><label style="min-width:210px;font-size:12.5px">${esc(lbl)}</label><input type="url" class="input" data-ios-link="${esc(k)}" value="${esc(window.LL_SHORTCUTS.userLinks()[k] || "")}" placeholder="https://www.icloud.com/shortcuts/…" style="flex:1;min-width:220px" /></div>`).join("")}
+          <button type="button" class="btn btn-primary btn-sm" id="ios-links-save">Save links</button></div>` : ""}
         <div><div style="font-weight:700;margin-bottom:6px">Classic guides (header + JSON method)</div>
           <select id="ios-guide-sel" class="select">${gl.map((g) => `<option value="${esc(g.id)}" ${g.id === og.id ? "selected" : ""}>${esc(g.title)}</option>`).join("")}</select>
           <ol style="margin:8px 0 8px 18px;padding:0;font-size:12.5px;line-height:1.55">${og.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
@@ -128,6 +133,13 @@ window.LifeLedgerIosHub = (function () {
         const t = e.target;
         const cp = t.closest("[data-ios-copy]");
         if (cp) { try { await navigator.clipboard.writeText(cp.dataset.iosCopy); ctx.toast("Copied ✓"); } catch { ctx.toast("Copy manually from the box.", true); } return; }
+        if (t.closest("#ios-links-save") && ctx.saveLinks) {
+          const out = {}; let bad = "";
+          root.querySelectorAll("[data-ios-link]").forEach((i) => { const v = i.value.trim(); if (!v) return; if (window.LL_SHORTCUTS.isValidIcloud(v)) out[i.dataset.iosLink] = v; else bad = v; });
+          if (bad) { ctx.toast("That doesn't look like an iCloud Shortcut link (https://www.icloud.com/shortcuts/…).", true); return; }
+          try { await ctx.saveLinks(JSON.stringify(out)); ctx.toast("Links saved ✓"); draw(ctx, root); } catch (err) { ctx.toast(err.message || "Couldn't save.", true); }
+          return;
+        }
         const gb = t.closest("[data-ios-goal]");
         if (gb) { S.goal = gb.dataset.iosGoal; S.step = 0; S.testMsg = ""; S.testOk = false; draw(ctx, root); syncPoll(ctx, root); return; }
         const wb = t.closest("[data-ios-wiz]");
