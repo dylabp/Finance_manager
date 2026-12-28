@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.19.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.19.1"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -405,6 +405,7 @@
     }
     if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
     scheduleAutoSyncIfEnabled(url, opts.method || "GET");
+    try { noteCourseDataChanged(url, opts.method || "GET"); } catch (_) {}
     return json;
   }
 
@@ -24121,7 +24122,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.19.0";
+      s.src = "/ai_assistant.js?v=12.19.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -28723,101 +28724,57 @@ Script.complete();`;
     });
     return JSON.stringify(out);
   }
-  let _deskAutoSyncCoursesDisabled = false;
-  let _deskAutoPullCoursesAt = 0;
-  function autoPushSharedCourseDesk(courseObj) {
-    if (!courseObj || !courseObj.name || !(state.sync && state.sync.config && state.sync.config.has_token)) return;
-    if (_deskAutoSyncCoursesDisabled) return;
-    const payload = {
-      name: String(courseObj.name || "").trim(),
-      layout: String(courseObj.layout || "Main 18").trim(),
-      pin_config: String(courseObj.pin_config || "").trim(),
-      holes_count: Number(courseObj.holes_count || 18),
-      course_par: Number(courseObj.course_par || 54),
-      hole_pars: String(courseObj.hole_pars || ""),
-      hole_distances: String(courseObj.hole_distances || ""),
-      hole_labels: String(courseObj.hole_labels || ""),
-      hole_notes_json: typeof courseObj.hole_notes_json === "string" ? courseObj.hole_notes_json : JSON.stringify(courseObj.hole_notes_json || {}),
-      hole_pins_json: _normDeskPinsCanonical(courseObj.hole_pins_json),
-      distance_unit: String(courseObj.distance_unit || "ft"),
-      location: String(courseObj.location || ""),
-      notes: String(courseObj.notes || ""),
-      replace_all: false,
-      auto: true,
-    };
-    syncRelay("POST", "/sync/v1/community/courses", payload).then((r) => {
-      if (r && r.status === 403) _deskAutoSyncCoursesDisabled = true;
-    }).catch(() => {});
+  // Course pins & tees: one shared sync (LifeLedgerCommunity.courseSync). The server copy holds the latest tees/pins;
+  // we push what changed on this device and pull everyone else's, for every course (presets and new ones alike).
+  let _deskCourseSyncBusy = false;
+  let _deskCourseSync = null;
+  function deskCourseSync() {
+    if (_deskCourseSync) return _deskCourseSync;
+    const Comm = window.LifeLedgerCommunity;
+    if (!Comm || !Comm.courseSync) return null;
+    const fullBody = (c, patch) => ({
+      name: c.name, layout: c.layout || "Main 18", pin_config: c.pin_config || "", holes_count: Number(c.holes_count || 18),
+      course_par: Number(c.course_par || 54), hole_pars: c.hole_pars || "", hole_distances: c.hole_distances || "",
+      hole_labels: c.hole_labels || "", hole_notes_json: c.hole_notes_json || "{}", hole_pins_json: c.hole_pins_json || "{}",
+      distance_unit: c.distance_unit || "ft", location: c.location || "", notes: c.notes || "", ...(patch || {}),
+    });
+    _deskCourseSync = Comm.courseSync.create({
+      request: (m, path, body) => syncRelay(m, path, body),
+      enabled: () => !!(state.sync && state.sync.config && state.sync.config.has_token)
+        && String(((state.meta && state.meta.settings) || {}).share_course_pins) !== "false",
+      getCourses: async () => {
+        const r = await api("/api/disc-golf/courses").catch(() => ({ courses: [] }));
+        return (r.courses || []).filter((c) => c.is_active !== 0);
+      },
+      saveCourse: async (c, patch) => { await api(`/api/disc-golf/courses/${c.id}`, { method: "PUT", body: JSON.stringify(fullBody(c, patch)) }); },
+      createCourse: async (f) => { await api("/api/disc-golf/courses", { method: "POST", body: JSON.stringify(f) }); },
+      onChanged: () => { if (state.view === "disc_golf") renderCurrentView(); },
+    });
+    return _deskCourseSync;
   }
-  async function autoPullSharedCoursesDesk({ force = false, silent = true } = {}) {
-    if (!(state.sync && state.sync.config && state.sync.config.has_token)) return;
-    if (!force && (Date.now() - _deskAutoPullCoursesAt) < 180000) return;
-    if (!force && _deskAutoSyncCoursesDisabled) return;
-    _deskAutoPullCoursesAt = Date.now();
-    try {
-      const [localRes, sr] = await Promise.all([
-        api("/api/disc-golf/courses").catch(() => ({ courses: [] })),
-        syncRelay("GET", "/sync/v1/community/courses"),
-      ]);
-      if (!sr || !sr.ok || !sr.data || sr.data.enabled === false || sr.data.auto_sync_courses === false) {
-        if (sr && (sr.status === 403 || (sr.data && sr.data.auto_sync_courses === false))) _deskAutoSyncCoursesDisabled = true;
-        return;
-      }
-      _deskAutoSyncCoursesDisabled = false;
-      const localCourses = localRes.courses || [];
-      const sharedList = Array.isArray(sr.data.courses) ? sr.data.courses : [];
-      let changed = 0;
-      for (const sc of sharedList) {
-        if (!sc || !sc.name) continue;
-        const scNorm = _normDeskCourseName(sc.name);
-        const scLay = String(sc.layout || "Main 18").trim().toLowerCase();
-        const match = localCourses.find((x) => _normDeskCourseName(x.name) === scNorm && String(x.layout || "Main 18").trim().toLowerCase() === scLay)
-          || localCourses.find((x) => _normDeskCourseName(x.name) === scNorm && Number(x.holes_count || 18) === Number(sc.holes_count || 18));
-        const scPinsNorm = _normDeskPinsCanonical(sc.hole_pins_json);
-        if (!match) {
-          await api("/api/disc-golf/courses", {
-            method: "POST",
-            body: JSON.stringify({
-              name: sc.name, layout: sc.layout || "Main 18", pin_config: sc.pin_config || "",
-              holes_count: Number(sc.holes_count || 18), course_par: Number(sc.course_par || 54),
-              hole_pars: sc.hole_pars || "", hole_distances: sc.hole_distances || "",
-              hole_labels: sc.hole_labels || "", hole_notes_json: sc.hole_notes_json || "{}",
-              hole_pins_json: scPinsNorm, distance_unit: sc.distance_unit || "ft",
-              location: sc.location || "", notes: sc.notes || "",
-            }),
-          }).catch(() => {});
-          changed++;
-          continue;
-        }
-        const beforePins = _normDeskPinsCanonical(match.hole_pins_json);
-        const nextPins = _mergeDeskPinMaps(beforePins, scPinsNorm);
-        const pinGain = _countDeskPins(nextPins) > _countDeskPins(beforePins);
-        const metaGain = (!match.hole_distances && sc.hole_distances) || (!match.hole_labels && sc.hole_labels) || (!match.location && sc.location);
-        if (pinGain || metaGain) {
-          await api(`/api/disc-golf/courses/${match.id}`, {
-            method: "PUT",
-            body: JSON.stringify({
-              name: match.name, layout: match.layout || "Main 18", pin_config: match.pin_config || sc.pin_config || "",
-              holes_count: Number(match.holes_count || 18), course_par: Number(match.course_par || 54),
-              hole_pars: match.hole_pars || sc.hole_pars || "",
-              hole_distances: match.hole_distances || sc.hole_distances || "",
-              hole_labels: match.hole_labels || sc.hole_labels || "",
-              hole_notes_json: match.hole_notes_json && match.hole_notes_json !== "{}" ? match.hole_notes_json : (sc.hole_notes_json || "{}"),
-              hole_pins_json: nextPins,
-              distance_unit: match.distance_unit || sc.distance_unit || "ft",
-              location: match.location || sc.location || "",
-              notes: match.notes || sc.notes || "",
-            }),
-          }).catch(() => {});
-          changed++;
-        }
-      }
-      if (changed > 0) {
-        if (!silent) toast(`☁ Auto-synced ${changed} shared course update(s)!`);
-        if (state.view === "disc_golf") renderCurrentView();
-      }
-    } catch {}
+  async function runDeskCourseSync(opts) {
+    const cs = deskCourseSync();
+    if (!cs || _deskCourseSyncBusy) return null;
+    _deskCourseSyncBusy = true;
+    try { return await cs.run(opts || {}); } finally { _deskCourseSyncBusy = false; }
   }
+  function autoPushSharedCourseDesk() {
+    const cs = deskCourseSync();
+    if (cs) cs.schedule(1500);
+  }
+  async function autoPullSharedCoursesDesk({ force = false } = {}) {
+    return runDeskCourseSync({ force });
+  }
+  function noteCourseDataChanged(url, method) {
+    if (_deskCourseSyncBusy || String(method || "GET").toUpperCase() === "GET") return;
+    if (/^\/api\/disc-golf\/(courses|rounds|live|round)/.test(String(url || ""))) {
+      const cs = deskCourseSync();
+      if (cs) cs.schedule(4000);
+    }
+  }
+  setTimeout(() => { runDeskCourseSync({ force: true }).catch(() => {}); }, 7000);
+  setInterval(() => { runDeskCourseSync({ force: true }).catch(() => {}); }, 120000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") runDeskCourseSync({}).catch(() => {}); });
 
   async function openSharedCoursesModal() {
     try {

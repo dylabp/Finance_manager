@@ -254,6 +254,16 @@ def _merge_hole_pins(keep_raw: Any, dup_raw: Any) -> str:
                 cur["source"] = hv["source"]
         if not cur.get("active") and hv.get("active"):
             cur["active"] = hv["active"]
+        if not cur.get("active_tee") and hv.get("active_tee"):
+            cur["active_tee"] = hv["active_tee"]
+        if isinstance(hv.get("tees"), dict):
+            cur_tees = cur.get("tees") if isinstance(cur.get("tees"), dict) else {}
+            for tk, tv in hv["tees"].items():
+                et = cur_tees.get(tk)
+                if isinstance(tv, dict) and tv.get("lat") is not None and (not isinstance(et, dict) or et.get("lat") is None):
+                    cur_tees[tk] = dict(tv)
+            if cur_tees:
+                cur["tees"] = cur_tees
         cur_pins = cur.get("pins") if isinstance(cur.get("pins"), dict) else {}
         dup_pins = hv.get("pins") if isinstance(hv.get("pins"), dict) else {}
         for pk, pv in dup_pins.items():
