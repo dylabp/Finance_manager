@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "12.13.0"
+APP_VERSION = "12.14.0"
 SCHEMA_VERSION = 35
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -3254,6 +3254,25 @@ def export_full_backup(include_cabinet: bool = False, include_cabinet_blobs: boo
         }
 
 
+def _upgrade_legacy_mobile_shift(row: dict[str, Any]) -> dict[str, Any]:
+    """Older mobile builds saved work shifts as {role, shift_date, hours, hourly_rate}.
+    Map them onto the real work_shifts columns so one legacy row can't break a restore."""
+    if row.get("date"):
+        return row
+    out = dict(row)
+    out["date"] = str(row.get("shift_date") or "")[:10] or dt.date.today().isoformat()
+    if not out.get("job_name") and row.get("role"):
+        out["job_name"] = row.get("role")
+    try:
+        hrs = float(row.get("hours") or 0)
+    except (TypeError, ValueError):
+        hrs = 0.0
+    if hrs > 0 and not out.get("hours_override"):
+        out["hours_override"] = hrs
+    out.setdefault("status", "completed")
+    return out
+
+
 def restore_full_backup(payload: dict[str, Any]) -> dict[str, Any]:
     """Restore a portable LifeLedger JSON backup, replacing current data cleanly.
     Any file_cabinet_* tables omitted from the payload are preserved untouched locally."""
@@ -3261,6 +3280,7 @@ def restore_full_backup(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Invalid backup file (missing 'tables' object).")
     tables = payload["tables"]
     counts: dict[str, int] = {}
+    skipped: dict[str, int] = {}
 
     restore_list = [t for t in BACKUP_TABLES if t in tables and isinstance(tables.get(t), list)]
     for opt_tbl in (*CABINET_META_TABLES, *CABINET_BLOB_TABLES):
@@ -3284,14 +3304,20 @@ def restore_full_backup(payload: dict[str, Any]) -> dict[str, Any]:
                 for row in rows:
                     if not isinstance(row, dict):
                         continue
+                    if tbl == "work_shifts":
+                        row = _upgrade_legacy_mobile_shift(row)
                     cols = [c for c in row.keys() if c in valid_cols]
                     if not cols:
                         continue
                     placeholders = ", ".join(["?"] * len(cols))
                     col_sql = ", ".join(cols)
                     vals = [row[c] for c in cols]
-                    conn.execute(f"INSERT OR REPLACE INTO {tbl} ({col_sql}) VALUES ({placeholders})", vals)
-                    inserted += 1
+                    try:
+                        conn.execute(f"INSERT OR REPLACE INTO {tbl} ({col_sql}) VALUES ({placeholders})", vals)
+                        inserted += 1
+                    except sqlite3.IntegrityError:
+                        # One malformed row (e.g. a missing NOT NULL value) must not abort the whole restore.
+                        skipped[tbl] = skipped.get(tbl, 0) + 1
                 counts[tbl] = inserted
 
             # Ensure defaults still exist for any new setting keys
@@ -3302,7 +3328,7 @@ def restore_full_backup(payload: dict[str, Any]) -> dict[str, Any]:
         finally:
             conn.execute("PRAGMA foreign_keys = ON")
 
-    return {"ok": True, "restored_counts": counts, "total_records": sum(counts.values())}
+    return {"ok": True, "restored_counts": counts, "total_records": sum(counts.values()), "skipped": skipped}
 
 
 def is_sample_data_permanently_removed() -> bool:

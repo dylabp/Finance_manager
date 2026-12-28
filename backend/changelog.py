@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "12.14.0",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.14.0 — Mobile Work & Gig: Full Desktop Parity",
+        "highlights": [
+            "See every Spark/gig entry with desktop stats, mileage deduction, $/hr and charts; tap to edit or delete",
+            "Shifts, Jobs & Paystubs and Time Off on the phone, saved in the desktop format",
+            "Fix: shifts added on the phone could stop desktop sync; Tax Center gig pay showed $0",
+            "Transactions: Show more, search in every mode, month groups",
+        ],
+    },
+    {
         "version": "12.13.0",
         "date": "2026-12-28",
         "channel": "release",

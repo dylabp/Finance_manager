@@ -358,6 +358,12 @@ def apply_remote_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
             )
     backup_info = run_auto_backup(reason="pre-sync", force=True)
     res = restore_full_backup(payload)
+    _sk = res.get("skipped") or {}
+    if _sk:
+        warnings.append(
+            "Skipped " + ", ".join(f"{n} bad {t.replace('_', ' ')} row(s)" for t, n in _sk.items())
+            + " while applying synced data; everything else was applied."
+        )
     res["backup_file"] = backup_info.get("filename") or ""
     res["remote_schema_version"] = remote_schema or None
     res["local_schema_version"] = local_schema
