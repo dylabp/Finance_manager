@@ -387,6 +387,15 @@ def _adjust_account_balance(conn, account_id: int | None, tx_type: str, amount: 
     snapshot_account_balance(conn, account_id, new_bal)
 
 
+
+def _trends_net_worth(conn):
+    """Estimated net worth points [{date, value}] for the Trends page (reuses the dashboard series; empty on any error)."""
+    try:
+        from .analytics import build_net_worth_series
+        return [{"date": str(p.get("date") or p.get("label") or "")[:10], "value": p.get("value")} for p in build_net_worth_series(conn, "ALL") if p.get("value") is not None]
+    except Exception:
+        return []
+
 class PulseHandler(BaseHTTPRequestHandler):
     server_version = "PulseFinance/1.0"
 
@@ -861,6 +870,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                         "wellness_workouts": _rows("SELECT date, duration_mins, effort FROM wellness_workouts"),
                         "runs": _rows("SELECT date, distance_mi FROM runs"),
                         "school_study_sessions": _rows("SELECT date, minutes FROM school_study_sessions"),
+                        "dg_rounds": _rows("SELECT r.date AS date, s.total_score - r.course_par AS vs_par FROM disc_golf_rounds r JOIN disc_golf_scores s ON s.round_id = r.id WHERE s.is_me = 1 AND r.exclude_from_stats = 0"),
+                        "grades": _rows("SELECT date, score, out_of FROM school_grades WHERE score IS NOT NULL AND out_of > 0 AND date != ''"),
+                        "net_worth": _trends_net_worth(conn),
                     })
                     return
 
