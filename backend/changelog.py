@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "12.5.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v12.5.0 — Trends: compare to previous period, custom windows, reorder, and a friendly first run",
+        "highlights": [
+            "Advanced and Analyst modes can overlay the previous period as a dashed line on any line trend, and type any number of days as the window",
+            "Reorder trend cards with up and down arrows; first visit shows a 'Pick your trends' starter prompt",
+            "People using more than one module get the Trends page turned on once (it only adds a menu item; switch it off in Settings and it stays off)",
+            "Mobile Trends can now chart estimated net worth from your saved balance snapshots",
+        ],
+    },
+    {
         "version": "12.4.0",
         "date": "2026-12-27",
         "channel": "release",

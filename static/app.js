@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.4.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.5.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2504,6 +2504,7 @@
     const sdNavBtn = document.getElementById("nav-smart-detectors-btn");
     const sdOn = stAll.exp_smart_detectors_enabled === "true";
     if (sdNavBtn) sdNavBtn.classList.toggle("hidden", !sdOn);
+    maybeAutoEnableTrends(stAll);
     const trNavBtn = document.getElementById("nav-trends-btn");
     if (trNavBtn) trNavBtn.classList.toggle("hidden", stAll.feature_trends_enabled !== "true");
     // Hide/show section-gated nav buttons & footer calendar button
@@ -23996,7 +23997,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.4.0";
+      s.src = "/ai_assistant.js?v=12.5.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -25046,6 +25047,22 @@ Script.complete();`;
   // Plain-language version of a raw IMAP/SMTP error (static/mail_help.js). Falls back to the original text.
   function mailFriendly(raw, provider) {
     try { return window.LL_MAILHELP ? window.LL_MAILHELP.line(raw, provider) : String(raw || ""); } catch (_) { return String(raw || ""); }
+  }
+
+  // One-time: people using 2+ modules get the Trends page turned on (it only adds a menu item; they can switch it off in Settings and it stays off).
+  let _trendsAutoTried = false;
+  function maybeAutoEnableTrends(st) {
+    if (_trendsAutoTried || !st || st.trends_auto_checked === "true") return;
+    _trendsAutoTried = true;
+    const dis = new Set(String(st.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
+    const extra = ["wellness", "running", "school", "disc_golf"].filter((k) => !dis.has(k)).length;
+    const changes = { trends_auto_checked: "true" };
+    if (extra >= 1 && st.feature_trends_enabled !== "true") changes.feature_trends_enabled = "true";
+    api("/api/settings", { method: "PUT", body: JSON.stringify(changes) }).then(() => {
+      Object.assign(state.meta.settings, changes);
+      const b = document.getElementById("nav-trends-btn");
+      if (b) b.classList.toggle("hidden", state.meta.settings.feature_trends_enabled !== "true");
+    }).catch(() => {});
   }
 
   // ---- Encrypted local mail draft (never plaintext on disk, never sent to the server) ----
