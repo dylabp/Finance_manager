@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "11.8.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "11.9.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -23956,7 +23956,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=11.8.0";
+      s.src = "/ai_assistant.js?v=11.9.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27302,9 +27302,9 @@ Script.complete();`;
     const enabled = Boolean(statusRes && statusRes.ok && sData.enabled);
     const myProf = sData.my_profile || {
       is_public: true, visibility_mode: "server", display_name: "", avatar_emoji: "👤", bio: "",
-      share_disc_golf: true, share_running: true, share_wellness: false,
-      share_dg_bag: false, share_dg_extras: false, share_dg_rounds: true, share_dg_round_players: false, share_dg_round_detail: false, share_dg_courses: false,
-      share_runs_detail: true, share_running_shoes: false, share_prs: false, share_goals_habits: false,
+      share_disc_golf: true, share_running: true, share_wellness: true,
+      share_dg_bag: true, share_dg_extras: true, share_dg_rounds: true, share_dg_round_players: true, share_dg_round_detail: true, share_dg_courses: true,
+      share_runs_detail: true, share_running_shoes: true, share_prs: true, share_goals_habits: true,
       show_on_leaderboards: true, allow_follows: true, hide_from_directory: false, allow_round_tags: true, share_auto_publish: true,
       summary: {},
     };
@@ -27336,7 +27336,10 @@ Script.complete();`;
       const srvDg = (myProf.summary && myProf.summary.disc_golf) || {};
       const liveDg = (myLiveSum && myLiveSum.disc_golf) || {};
       const srvHasPart = Array.isArray(srvDg.recent_rounds) && srvDg.recent_rounds.some((x) => x && (x.is_partial || (Number(x.played_holes || 0) > 0 && Number(x.played_holes) < Number(x.holes_count || 18))));
-      if (srvHasPart || srvDg.best_diff !== liveDg.best_diff || srvDg.avg_diff !== liveDg.avg_diff || srvDg.rounds_count !== liveDg.rounds_count) {
+      // One-time re-send after sharing became opt-out, so existing rounds go out with full detail.
+      let needOptIn = false;
+      try { needOptIn = localStorage.getItem("ll_social_autoopt_v5") !== "1"; if (needOptIn) localStorage.setItem("ll_social_autoopt_v5", "1"); } catch (_) {}
+      if (needOptIn || srvHasPart || srvDg.best_diff !== liveDg.best_diff || srvDg.avg_diff !== liveDg.avg_diff || srvDg.rounds_count !== liveDg.rounds_count) {
         window._llAutoPublishSocial(false);
       }
     }
@@ -27355,6 +27358,7 @@ Script.complete();`;
     let memberFilter = "all";
     let memberSort = "rounds";
     let selectedDetail = null;
+    let profRoundsRef = { rows: [], author: null };
     let profileSubTab = ["rounds", "bag", "runs", "compare"].includes(initialProfileSub) ? initialProfileSub : "rounds";
     let roundSearch = "";
     let openCommentsKey = "";
@@ -27729,7 +27733,9 @@ Script.complete();`;
           const bagCmp = (bag && myLiveSum.disc_golf && myLiveSum.disc_golf.bag) ? Comm.compareBags(myLiveSum.disc_golf.bag, bag) : null;
           const linkedP = Comm.getLinkedPlayersForUser(d.user_id);
           const rq = roundSearch.trim().toLowerCase();
+          profRoundsRef = { rows: null, author: d };
           const fRounds = rq ? theirRounds.filter((r) => `${r.course_name || ""} ${r.date || ""} ${r.layout || ""}`.toLowerCase().includes(rq)) : theirRounds;
+          profRoundsRef.rows = fRounds;
           return `
             <div style="margin-top:14px;border-top:1px solid var(--border-subtle);padding-top:12px">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
@@ -27773,7 +27779,7 @@ Script.complete();`;
               : profileSubTab === "rounds" ? `
                 ${theirCourses.length ? `<div class="table-wrap mb-12" style="max-height:140px;overflow:auto"><table><thead><tr><th>Course</th><th class="right">Rounds</th><th class="right">Avg</th><th class="right">Best</th></tr></thead><tbody>${theirCourses.map((c) => `<tr><td>${V.esc(c.course_name)}</td><td class="right num">${c.rounds}</td><td class="right num">${Comm.fmtDiff(c.avg_diff)}</td><td class="right num"><strong>${Comm.fmtDiff(c.best_diff)}</strong></td></tr>`).join("")}</tbody></table></div>` : ""}
                 <input type="search" id="comm-round-search" value="${V.esc(roundSearch)}" placeholder="Search rounds by course or date…" style="width:100%;margin-bottom:8px;padding:6px 10px;font-size:12px" />
-                <div class="table-wrap" style="max-height:220px;overflow:auto"><table><thead><tr><th>Date</th><th>Course</th><th class="right">Score</th><th class="right">vs Par</th></tr></thead><tbody>${fRounds.length ? fRounds.map((rd) => `<tr><td class="muted num">${V.esc(rd.date)}</td><td>${V.esc(rd.course_name)}${rd.layout ? ` <span class="muted">(${V.esc(rd.layout)})</span>` : ""}${rd.is_scramble ? ` <span class="badge badge-blue" style="font-size:9px">Scramble</span>` : ""}${rd.is_partial ? ` <span class="badge badge-amber" style="font-size:9px">Partial</span>` : ""}</td><td class="right num">${rd.total_score || "—"}</td><td class="right num"><strong>${rd.is_partial ? "—" : Comm.fmtDiff(rd.diff)}</strong></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shared rounds yet.</td></tr>`}</tbody></table></div>
+                <div class="table-wrap" style="max-height:220px;overflow:auto"><table><thead><tr><th>Date</th><th>Course</th><th class="right">Score</th><th class="right">vs Par</th></tr></thead><tbody>${fRounds.length ? fRounds.map((rd, ri) => `<tr data-comm-prof-rd="${ri}" style="cursor:pointer" title="Open this round"><td class="muted num">${V.esc(rd.date)}</td><td>${V.esc(rd.course_name)}${rd.layout ? ` <span class="muted">(${V.esc(rd.layout)})</span>` : ""}${rd.is_scramble ? ` <span class="badge badge-blue" style="font-size:9px">Scramble</span>` : ""}${rd.is_partial ? ` <span class="badge badge-amber" style="font-size:9px">Partial</span>` : ""}</td><td class="right num">${rd.total_score || "—"}</td><td class="right num"><strong>${rd.is_partial ? "—" : Comm.fmtDiff(rd.diff)}</strong></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shared rounds yet.</td></tr>`}</tbody></table></div>
               ` : `
                 ${rn.prs ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${rn.prs.longest_run_mi ? `<span class="badge badge-blue">Longest: ${rn.prs.longest_run_mi} mi</span>` : ""}${rn.prs.fastest_pace_str ? `<span class="badge badge-green">Fastest Pace: ${V.esc(rn.prs.fastest_pace_str)}</span>` : ""}${rn.prs.fastest_5k_str ? `<span class="badge badge-amber">5K: ${V.esc(rn.prs.fastest_5k_str)}</span>` : ""}${rn.prs.fastest_10k_str ? `<span class="badge badge-amber">10K: ${V.esc(rn.prs.fastest_10k_str)}</span>` : ""}</div>` : ""}
                 ${theirShoes.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">Running Shoe Rotation</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${theirShoes.map((s) => `<span class="badge badge-neutral">👟 ${V.esc(s.brand)} ${V.esc(s.model)} • ${s.miles} mi</span>`).join("")}</div>` : ""}
@@ -27950,6 +27956,15 @@ Script.complete();`;
       });
       const mSrch = document.getElementById("comm-member-search");
       if (mSrch) mSrch.oninput = () => { memberSearch = mSrch.value; const pos = mSrch.selectionStart; renderBody(undefined).then(() => { const n = document.getElementById("comm-member-search"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} } }); };
+      document.querySelectorAll("[data-comm-prof-rd]").forEach((tr) => {
+        tr.onclick = () => {
+          const rd = (profRoundsRef.rows || [])[Number(tr.dataset.commProfRd)];
+          const item = rd && Comm.profileRoundItem ? Comm.profileRoundItem(rd, profRoundsRef.author) : null;
+          if (!item) return;
+          const uid = profRoundsRef.author && profRoundsRef.author.user_id;
+          openSharedItemModal(item, () => { openCommunityModal(uid != null ? Number(uid) : null, "members", "rounds"); });
+        };
+      });
       const rSrch = document.getElementById("comm-round-search");
       if (rSrch) rSrch.oninput = () => { roundSearch = rSrch.value; const pos = rSrch.selectionStart; renderBody(undefined).then(() => { const n = document.getElementById("comm-round-search"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} } }); };
 

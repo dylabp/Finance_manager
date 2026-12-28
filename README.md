@@ -1,9 +1,9 @@
-# LifeLedger (`v11.8.0`)
+# LifeLedger (`v11.9.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v11.8.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v9.8.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v11.9.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v9.9.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v11.8.0` (Current)** — Mobile calendar opens with a one-line explanation and plain names (Upcoming, Appointments, Bills & work); In Basic and Simple modes only the All filter shows, with a Fine-tune button that reveals the other groups; Advanced and Analyst keep every filter; No data or setting changes (`Life_Ledger_Server v9.8.0`).
+- **`v11.9.0` (Current)** — Social sharing now starts ON for everyone, including existing accounts (one-time server migration): rounds, round detail, players, bag, courses, runs, PRs and wellness. Every privacy toggle is still there and anything you turn off stays off; Rounds on a player's profile can now be tapped to open the full round (scorecard, shots, map when they share detail), on desktop and mobile; Existing rounds are re-sent once with full detail so friends can open them; Mobile: 'Clean Up' for duplicate saved people now sticks; the extra rows are deactivated instead of being re-imported by sync on the next launch (`Life_Ledger_Server v9.9.0`).
+- **`v11.8.0`** — Mobile calendar opens with a one-line explanation and plain names (Upcoming, Appointments, Bills & work); In Basic and Simple modes only the All filter shows, with a Fine-tune button that reveals the other groups; Advanced and Analyst keep every filter; No data or setting changes (`Life_Ledger_Server v9.8.0`).
 - **`v11.7.0`** — Adding a mail account opens with a plain 3-step guide (type your email, paste an app password, test and add) on desktop and mobile; Typing your email address picks the right provider automatically (Gmail, iCloud, Outlook, Yahoo, Fastmail, Zoho, GMX) and fills in the server settings; Server host/port/TLS details are folded away for known providers and open automatically for Custom. Nothing about how passwords are stored or relayed changed (still encrypted, never stored in plain text) (`Life_Ledger_Server v9.7.0`).
 - **`v11.6.0`** — Calendar tabs use plain names (Month, Week, Day, Upcoming list) and open with a short explanation of where calendar dates come from and where to change it (Settings, Integrations); In Basic and Simple modes the 17 type filter chips are folded away behind a Fine-tune button; the Money / Fitness / School & Life groups stay one tap away. Advanced and Analyst keep everything visible; No data or setting changes; mobile calendar is unchanged for now (`Life_Ledger_Server v9.6.0`).
 - **`v11.5.0`** — Financial Plans now open with a Roadmap card: every plan shows On track, Slightly behind, Behind or Done against its target date, with a plain-language reason (for example projected finish month vs your target); Each plan shows its next step (the next unfinished milestone) and a Coming up list of dated milestones, with overdue ones flagged; works on desktop and mobile, tap a plan to open it; Plans with no target date prompt you to add one; plans that can't finish at the current monthly amount say so. No data or schema changes (`Life_Ledger_Server v9.5.0`).
