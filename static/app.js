@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.3.2"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.4.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -23996,7 +23996,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.3.2";
+      s.src = "/ai_assistant.js?v=12.4.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -25048,6 +25048,29 @@ Script.complete();`;
     try { return window.LL_MAILHELP ? window.LL_MAILHELP.line(raw, provider) : String(raw || ""); } catch (_) { return String(raw || ""); }
   }
 
+  // ---- Encrypted local mail draft (never plaintext on disk, never sent to the server) ----
+  const MAIL_DRAFT_KEY = "ll_mail_draft_enc";
+  function mailDraftPurgeLegacy() {
+    try { Object.keys(localStorage).filter((k) => /mail-compose-form$/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (_) {}
+  }
+  async function mailDraftSave(obj) {
+    try {
+      const MC = window.PulseMailCrypto;
+      if (!MC || !MC.isUnlocked()) return false;
+      const env = await MC.encryptSecret(JSON.stringify(obj));
+      localStorage.setItem(MAIL_DRAFT_KEY, JSON.stringify(env));
+      return true;
+    } catch (_) { return false; }
+  }
+  async function mailDraftLoad() {
+    try {
+      const MC = window.PulseMailCrypto; const raw = localStorage.getItem(MAIL_DRAFT_KEY);
+      if (!MC || !MC.isUnlocked() || !raw) return null;
+      return JSON.parse(await MC.decryptSecret(JSON.parse(raw)));
+    } catch (_) { return null; }
+  }
+  function mailDraftClear() { try { localStorage.removeItem(MAIL_DRAFT_KEY); } catch (_) {} }
+
   function openEmailAccountFormModal(existing = null) {
     const presets = state.email.providerPresets || {};
     const a = existing || {
@@ -25289,7 +25312,7 @@ Script.complete();`;
     });
     const contactsDl = `<datalist id="mail-contacts-dl">${Array.from(contactSet).slice(0, 80).map((c) => `<option value="${V.esc(c)}"></option>`).join("")}</datalist>`;
     let pendingAtts = [];
-    const html = `${contactsDl}<form id="mail-compose-form" class="form-grid">
+    const html = `${contactsDl}<form id="mail-compose-form" class="form-grid" data-no-draft="1">
       <div class="form-field">
         <label>From Account</label>
         <select name="account_id">
@@ -25324,6 +25347,8 @@ Script.complete();`;
         </div>
         <div id="mc-att-chips" class="mail-att-list"></div>
       </div>
+      <div id="mc-draft-banner" class="full" style="display:none;font-size:12.5px;padding:8px 10px;border:1px solid var(--border-subtle);border-radius:8px"></div>
+      <div id="mc-status" class="full muted" style="font-size:12.5px;min-height:16px" role="status"></div>
       <div class="modal-actions full" style="justify-content:space-between">
         <button type="button" class="btn btn-ghost" id="btn-mc-draft">📝 Save Draft</button>
         <div style="display:flex;gap:8px">
@@ -25356,6 +25381,35 @@ Script.complete();`;
       renderAtts();
     };
     document.getElementById("btn-mc-cancel").onclick = closeModal;
+    mailDraftPurgeLegacy();
+    // Encrypted local draft: restore offer + autosave (only while Mail is unlocked with a passphrase; never plaintext, never the server).
+    const _mcForm = document.getElementById("mail-compose-form");
+    const _mcFresh = !(opts.to || opts.subject || opts.body || opts.cc);
+    let _mcTimer = null;
+    if (_mcFresh) {
+      mailDraftLoad().then((d) => {
+        const bn = document.getElementById("mc-draft-banner");
+        if (!d || !bn) return;
+        bn.style.display = "";
+        bn.innerHTML = `📝 You have an unsent draft${d.subject ? ` (“${V.esc(String(d.subject).slice(0, 50))}”)` : ""}. <a href="#" id="mc-draft-restore" style="text-decoration:underline">Restore it</a> · <a href="#" id="mc-draft-discard" style="text-decoration:underline">Discard</a>`;
+        document.getElementById("mc-draft-restore").onclick = (ev) => {
+          ev.preventDefault();
+          ["to", "cc", "bcc", "subject", "body"].forEach((k) => { if (_mcForm[k] && d[k] != null) _mcForm[k].value = d[k]; });
+          if (d.cc || d.bcc) { document.querySelectorAll("#mail-compose-form .mc-ccbcc").forEach((el) => { el.style.display = ""; }); const l = document.getElementById("mc-ccbcc-link"); if (l) l.style.display = "none"; }
+          bn.style.display = "none";
+        };
+        document.getElementById("mc-draft-discard").onclick = (ev) => { ev.preventDefault(); mailDraftClear(); bn.style.display = "none"; };
+      });
+    }
+    _mcForm.addEventListener("input", () => {
+      clearTimeout(_mcTimer);
+      _mcTimer = setTimeout(() => {
+        if (!document.getElementById("mail-compose-form")) return;
+        const f = _mcForm;
+        if (!(f.to.value || f.subject.value || f.body.value)) return;
+        mailDraftSave({ to: f.to.value, cc: f.cc.value, bcc: f.bcc.value, subject: f.subject.value, body: f.body.value });
+      }, 1500);
+    });
     const collect = (form) => ({
       account_id: Number(form.account_id.value),
       to: form.to.value,
@@ -25386,13 +25440,20 @@ Script.complete();`;
       const btn = document.getElementById("btn-mc-send");
       btn.disabled = true;
       btn.textContent = "Sending…";
+      const stEl = document.getElementById("mc-status");
+      if (stEl) { stEl.className = "full muted"; stEl.textContent = "Sending…"; }
+      clearTimeout(_mcTimer);
       try {
         const res = await api("/api/email/send", { method: "POST", body: JSON.stringify(collect(e.target)) });
+        mailDraftClear();
+        if (stEl) { stEl.className = "full pos"; stEl.textContent = "Sent ✓"; }
         toast(res.message || "Email sent!");
-        closeModal();
+        setTimeout(closeModal, 500);
       } catch (err) {
         const acc = (state.email.accounts || []).find((a) => Number(a.id) === Number(e.target.account_id && e.target.account_id.value));
-        toast(mailFriendly(err.message, acc && acc.provider), true);
+        const msg = mailFriendly(err.message, acc && acc.provider);
+        if (stEl) { stEl.className = "full neg"; stEl.textContent = "Couldn't send: " + msg; }
+        toast(msg, true);
         btn.disabled = false;
         btn.textContent = "Send Email";
       }

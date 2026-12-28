@@ -9,7 +9,7 @@ BUNDLE_ID="com.lifeledger.app"
 ELECTRON_VER="${ELECTRON_VER:-v34.3.0}"
 MAC_ARCH="${MAC_ARCH:-$(uname -m)}"
 if [[ "$MAC_ARCH" == "x86_64" ]]; then MAC_ARCH="x64"; fi
-VER="$(python3 -c 'import re, pathlib; m = re.search(r"^APP_VERSION\s*=\s*\"([^\"]+)\"", pathlib.Path("'"$ROOT_DIR"'/backend/db.py").read_text(), re.M); print(m.group(1) if m else "10.3.2")')"
+VER="$(python3 -c 'import re, pathlib; m = re.search(r"^APP_VERSION\s*=\s*\"([^\"]+)\"", pathlib.Path("'"$ROOT_DIR"'/backend/db.py").read_text(), re.M); print(m.group(1) if m else "10.4.0")')"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
