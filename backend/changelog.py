@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "12.7.0",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v12.7.0 — Mobile calendar: clearer week and upcoming views",
+        "highlights": [
+            "Week view marks today, shows the rest of the week's events below the selected day and folds empty days into one line",
+            "Upcoming view always shows a Today card and notes how many quiet days are hidden",
+        ],
+    },
+    {
         "version": "12.6.0",
         "date": "2026-12-27",
         "channel": "release",
