@@ -245,6 +245,13 @@ def reconcile_gig_deposits(
     existing_rows = conn.execute("SELECT id, platform, week_start, week_end, base_pay, synced_transaction_id, notes FROM spark_entries").fetchall()
     seen_tx_ids: set[int] = set()
     weekly_map: dict[tuple[str, str, str], dict[str, Any]] = {}
+    # Weeks the user logged by hand (not created from a bank deposit). A deposit landing inside one of these is the
+    # same money, so it must not be counted again.
+    manual_ranges: list[tuple[str, str, str]] = []
+    for er in existing_rows:
+        if "auto-recognized" not in str(er["notes"] or "").lower():
+            manual_ranges.append((str(er["platform"] or "spark"), str(er["week_start"] or "")[:10], str(er["week_end"] or "")[:10]))
+    skipped_manual = 0
     for er in existing_rows:
         if er["synced_transaction_id"] is not None:
             try:
@@ -287,6 +294,10 @@ def reconcile_gig_deposits(
             continue
         amt = round(abs(float(tx["amount"] or 0.0)), 2)
         if amt <= 0:
+            continue
+        if any(mp == pid and ms <= tx_date_s <= me for mp, ms, me in manual_ranges):
+            skipped_manual += 1
+            seen_tx_ids.add(tid)
             continue
         if mode == "daily":
             use_daily = True
@@ -356,5 +367,28 @@ def reconcile_gig_deposits(
         "mode": mode,
         "logged_count": len(logged),
         "total_amount": round(total_amt, 2),
+        "skipped_already_logged": skipped_manual,
         "items": logged,
     }
+
+
+def find_duplicate_gig_entries(conn: sqlite3.Connection, *, remove: bool = False) -> dict[str, Any]:
+    """Auto-recognized Spark/gig rows that sit inside a week the user also logged by hand (double counted).
+
+    Only rows created by deposit recognition are ever removed; the bank transactions themselves are untouched.
+    """
+    rows = [dict(r) for r in conn.execute(
+        "SELECT id, platform, week_start, week_end, base_pay, tips, incentives, synced_transaction_id, notes FROM spark_entries WHERE COALESCE(is_demo, 0) = 0"
+    ).fetchall()]
+    manual = [r for r in rows if "auto-recognized" not in str(r["notes"] or "").lower()]
+    dups: list[dict[str, Any]] = []
+    for r in rows:
+        if "auto-recognized" not in str(r["notes"] or "").lower():
+            continue
+        ws, we = str(r["week_start"])[:10], str(r["week_end"])[:10]
+        if any(m["platform"] == r["platform"] and str(m["week_start"])[:10] <= ws and we <= str(m["week_end"])[:10] for m in manual):
+            dups.append({"id": r["id"], "platform": r["platform"], "week_start": ws, "week_end": we, "amount": round(float(r["base_pay"] or 0) + float(r["tips"] or 0) + float(r["incentives"] or 0), 2)})
+    if remove and dups:
+        conn.executemany("DELETE FROM spark_entries WHERE id = ?", [(d["id"],) for d in dups])
+        conn.commit()
+    return {"ok": True, "removed": bool(remove and dups), "count": len(dups), "total_amount": round(sum(d["amount"] for d in dups), 2), "items": dups}

@@ -5182,6 +5182,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(res, 200 if res.get("ok") else 404)
                     return
 
+                if path == "/api/spark/dedupe":
+                    from .gig_platforms import find_duplicate_gig_entries
+                    self._send_json(find_duplicate_gig_entries(conn, remove=bool((body or {}).get("confirm"))))
+                    return
+
                 if path == "/api/spark/scan-deposits":
                     from .gig_platforms import reconcile_gig_deposits
                     dry = bool((body or {}).get("dry_run"))

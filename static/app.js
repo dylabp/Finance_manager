@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.9.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.9.1"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -19730,6 +19730,22 @@ Script.complete();`;
     if (subTabBtn) { state.subTab = subTabBtn.dataset.subTab; renderCurrentView(); return; }
     const subFiltBtn = e.target.closest("[data-sub-filter]");
     if (subFiltBtn) { state.subFilter = subFiltBtn.dataset.subFilter; renderCurrentView(); return; }
+    const dedupeSparkBtn = e.target.closest("#btn-spark-dedupe");
+    if (dedupeSparkBtn) {
+      dedupeSparkBtn.disabled = true;
+      try {
+        const pre = await api("/api/spark/dedupe", { method: "POST", body: JSON.stringify({}) });
+        if (!pre || !pre.count) toast("No double-counted earnings found.");
+        else if (confirm(`Found ${pre.count} auto-logged deposit row(s) totalling ${V.money(pre.total_amount)} that overlap weeks you entered by hand.\n\nRemove these duplicate rows? Your bank transactions and your manual entries are not touched.`)) {
+          await api("/api/spark/dedupe", { method: "POST", body: JSON.stringify({ confirm: true }) });
+          toast(`✓ Removed ${pre.count} duplicate row(s) — ${V.money(pre.total_amount)} no longer double-counted.`);
+        }
+        state.lastData.spark = null;
+        renderCurrentView();
+      } catch (err) { toast(err.message || "Could not check for duplicates", true); }
+      dedupeSparkBtn.disabled = false;
+      return;
+    }
     const scanSparkBtn = e.target.closest("#btn-spark-scan-deps");
     if (scanSparkBtn) {
       scanSparkBtn.disabled = true;
@@ -23956,7 +23972,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.9.0";
+      s.src = "/ai_assistant.js?v=12.9.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

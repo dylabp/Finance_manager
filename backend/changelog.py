@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "12.9.1",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v12.9.1 — Spark earnings no longer double-counted",
+        "highlights": [
+            "Bank/OnePay deposits that fall inside a week you already logged by hand are no longer added again",
+            "New 'Fix double-counted earnings' button on the Spark page previews and removes auto-logged duplicate rows (bank transactions and manual entries are never touched)",
+        ],
+    },
+    {
         "version": "12.9.0",
         "date": "2026-12-27",
         "channel": "release",
