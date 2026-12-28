@@ -13,8 +13,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "11.9.0"
-SCHEMA_VERSION = 34
+APP_VERSION = "12.0.0"
+SCHEMA_VERSION = 35
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -2414,6 +2414,16 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
         conn.execute(
+            """CREATE TABLE IF NOT EXISTS transaction_merge_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kept_id INTEGER NOT NULL,
+                removed_id INTEGER NOT NULL,
+                removed_json TEXT NOT NULL DEFAULT '{}',
+                kept_before_json TEXT NOT NULL DEFAULT '{}',
+                merged_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute(
             """CREATE TABLE IF NOT EXISTS detector_dismissals (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 kind TEXT NOT NULL,
@@ -3143,6 +3153,7 @@ BACKUP_TABLES = [
     "diet_fasts",
     "dev_plans",
     "detector_dismissals",
+    "transaction_merge_log",
     "financial_plans",
     "financial_plan_items",
     "workout_plans",

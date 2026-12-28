@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import json
 import math
 import re
 import sqlite3
@@ -324,6 +325,13 @@ def _detect_duplicates(txns: list[dict[str, Any]], dismissed: set[tuple[str, str
                     continue
                 # Require matching or overlapping merchant text (avoid flagging two distinct $5 coffees with totally different vendors)
                 if k1 and k2 and k1 != k2 and k1 not in k2 and k2 not in k1:
+                    continue
+                # Tighter rules: a pending charge that later posts is the same purchase settling, not a double charge,
+                # and rows from the same source only count as doubles on the same or next day.
+                stat = {str(t1.get("status") or "").lower(), str(t2.get("status") or "").lower()}
+                if "pending" in stat and stat != {"pending"}:
+                    continue
+                if str(t1.get("source") or "manual") == str(t2.get("source") or "manual") and (d2 - d1).days > 1:
                     continue
                 fp = _fp("duplicate", pair[0], pair[1])
                 if ("duplicate", fp) in dismissed:
@@ -790,6 +798,81 @@ def run_all_detectors(conn: sqlite3.Connection, *, include_dismissed: bool = Fal
         "cashflow_alerts": cashflow_alerts,
         "life_alerts": life_alerts,
     }
+
+
+_GENERIC_CATS = {"", "other", "uncategorized"}
+
+
+def merge_transactions(conn: sqlite3.Connection, kept_id: int, removed_id: int) -> dict[str, Any]:
+    """Merge a duplicate into the transaction to keep. The removed row is stored whole in transaction_merge_log so it can be restored."""
+    if int(kept_id) == int(removed_id):
+        raise ValueError("Pick two different transactions.")
+    kept = conn.execute("SELECT * FROM transactions WHERE id = ?", (int(kept_id),)).fetchone()
+    gone = conn.execute("SELECT * FROM transactions WHERE id = ?", (int(removed_id),)).fetchone()
+    if not kept or not gone:
+        raise ValueError("One of those transactions no longer exists.")
+    kd, gd = dict(kept), dict(gone)
+    patch: dict[str, Any] = {}
+    if str(kd.get("category") or "").strip().lower() in _GENERIC_CATS and str(gd.get("category") or "").strip().lower() not in _GENERIC_CATS:
+        patch["category"] = gd.get("category")
+    for col in ("notes", "tags"):
+        if not str(kd.get(col) or "").strip() and str(gd.get(col) or "").strip():
+            patch[col] = gd.get(col)
+    cur = conn.execute(
+        "INSERT INTO transaction_merge_log (kept_id, removed_id, removed_json, kept_before_json) VALUES (?, ?, ?, ?)",
+        (int(kept_id), int(removed_id), json.dumps(gd, default=str), json.dumps({k: kd.get(k) for k in patch}, default=str)),
+    )
+    if patch:
+        sets = ", ".join(f"{c} = ?" for c in patch)
+        conn.execute(f"UPDATE transactions SET {sets} WHERE id = ?", (*patch.values(), int(kept_id)))
+    conn.execute("DELETE FROM transactions WHERE id = ?", (int(removed_id),))
+    conn.commit()
+    return {"ok": True, "log_id": cur.lastrowid, "filled": sorted(patch)}
+
+
+def undo_merge(conn: sqlite3.Connection, log_id: int) -> dict[str, Any]:
+    row = conn.execute("SELECT * FROM transaction_merge_log WHERE id = ?", (int(log_id),)).fetchone()
+    if not row:
+        raise ValueError("That merge is no longer in the log.")
+    removed = json.loads(row["removed_json"] or "{}")
+    if not removed or removed.get("id") is None:
+        raise ValueError("Nothing to restore for that merge.")
+    if conn.execute("SELECT 1 FROM transactions WHERE id = ?", (int(removed["id"]),)).fetchone():
+        raise ValueError("That transaction is already back.")
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(transactions)").fetchall()}
+    data = {k: v for k, v in removed.items() if k in cols}
+    def _insert(d: dict[str, Any]) -> None:
+        names = ", ".join(d)
+        conn.execute(f"INSERT INTO transactions ({names}) VALUES ({', '.join('?' for _ in d)})", tuple(d.values()))
+    try:
+        _insert(data)
+    except sqlite3.IntegrityError:
+        data["import_hash"] = None  # a re-import already used this hash
+        _insert(data)
+    before = json.loads(row["kept_before_json"] or "{}")
+    if before and conn.execute("SELECT 1 FROM transactions WHERE id = ?", (int(row["kept_id"]),)).fetchone():
+        sets = ", ".join(f"{c} = ?" for c in before if c in cols)
+        if sets:
+            conn.execute(f"UPDATE transactions SET {sets} WHERE id = ?", (*[before[c] for c in before if c in cols], int(row["kept_id"])))
+    conn.execute("DELETE FROM transaction_merge_log WHERE id = ?", (int(log_id),))
+    conn.commit()
+    return {"ok": True, "restored_id": int(removed["id"])}
+
+
+def list_merges(conn: sqlite3.Connection, limit: int = 20) -> list[dict[str, Any]]:
+    out = []
+    try:
+        rows = conn.execute("SELECT * FROM transaction_merge_log ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
+    except sqlite3.OperationalError:
+        return out
+    for r in rows:
+        try:
+            rem = json.loads(r["removed_json"] or "{}")
+        except ValueError:
+            rem = {}
+        out.append({"id": r["id"], "kept_id": r["kept_id"], "removed_id": r["removed_id"], "merged_at": r["merged_at"],
+                    "date": rem.get("date"), "merchant": rem.get("merchant") or rem.get("description"), "amount": rem.get("amount")})
+    return out
 
 
 def dismiss_finding(conn: sqlite3.Connection, kind: str, fingerprint: str, note: str = "") -> None:

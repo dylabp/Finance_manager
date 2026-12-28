@@ -36,6 +36,7 @@
     async function load() {
       try {
         lastReport = await api("/api/detectors");
+        try { lastReport._merges = (await api("/api/detectors/merges")).merges || []; } catch (_) { lastReport._merges = []; }
         draw();
       } catch (err) {
         container.innerHTML = `<div class="card"><div style="color:var(--red)">Failed to run Smart Detectors: ${esc(err.message)}</div></div>`;
@@ -105,7 +106,7 @@
             <div class="card-header">
               <div>
                 <div class="card-title">👯 Possible Duplicate Transactions <span class="badge badge-neutral">${(r.duplicates || []).length}</span></div>
-                <div class="muted" style="font-size:11.5px">Same account, amount, type &amp; similar merchant within ±2 days. LifeLedger <strong>never</strong> auto-deletes transactions.</div>
+                <div class="muted" style="font-size:11.5px">Same account, amount and shop on the same or next day (up to 2 days apart when they came from different places). A charge that was pending and then posted is not counted. LifeLedger <strong>never</strong> merges on its own, and every merge can be undone.</div>
               </div>
             </div>
             ${
@@ -121,7 +122,7 @@
                           ${v ? `<div style="font-size:12.5px;margin:6px 0">${esc(v.text)}</div>` : ""}
                           <table class="data-table" style="font-size:12px;margin:6px 0"><thead><tr><th></th><th>Date</th><th>Shop</th><th>Came from</th></tr></thead><tbody>${row("First", d.tx_a)}${row("Second", d.tx_b)}</tbody></table>
                           <div style="display:flex;gap:6px;flex-wrap:wrap">
-                            <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red)" data-sd-del-tx="${d.tx_b.id}" data-sd-del-fp="${esc(d.fingerprint)}" title="Removes only the second transaction. A backup is saved first.">Remove the second one</button>
+                            <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red)" data-sd-merge-keep="${d.tx_a.id}" data-sd-merge-rm="${d.tx_b.id}" title="Keeps the first, fills in any category or notes it was missing from the second, and removes the second. You can undo it.">Merge into one</button>
                             <button type="button" class="btn btn-ghost btn-sm" data-sd-dismiss-kind="duplicate" data-sd-dismiss-fp="${esc(d.fingerprint)}">They're different, keep both</button>
                           </div>
                         </div>`;
@@ -131,6 +132,10 @@
                 </div>`
                 : `<div class="muted" style="font-size:12.5px;padding:6px 0">No suspected duplicate transactions found.</div>`
             }
+            ${(r._merges || []).length ? `<div style="margin-top:12px;border-top:1px solid var(--border-subtle);padding-top:10px">
+              <div style="font-weight:700;font-size:12.5px;margin-bottom:6px">Recently merged</div>
+              ${r._merges.map((m) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;padding:3px 0"><span>${esc(m.date || "")} • ${esc(m.merchant || "Transaction")} • ${m.amount != null ? "$" + Number(m.amount).toFixed(2) : ""}</span><button type="button" class="btn btn-ghost btn-sm" data-sd-undo="${m.id}">Undo</button></div>`).join("")}
+            </div>` : ""}
           </div>`
         : "";
 
@@ -421,14 +426,22 @@
         };
       });
 
-      container.querySelectorAll("[data-sd-del-tx]").forEach((btn) => {
+      container.querySelectorAll("[data-sd-merge-keep]").forEach((btn) => {
         btn.onclick = async () => {
-          const tid = btn.dataset.sdDelTx;
-          if (!confirm("Remove the second transaction? LifeLedger saves a backup first, so you can restore it from Settings → Backups if it was a real purchase.")) return;
           try {
-            try { await api("/api/backups/run", { method: "POST", body: JSON.stringify({}) }); } catch (_) { /* backup is best effort */ }
-            await api(`/api/transactions/${tid}`, { method: "DELETE" });
-            toast("Removed the duplicate. A backup was saved first.");
+            await api("/api/detectors/merge", { method: "POST", body: JSON.stringify({ kept_id: Number(btn.dataset.sdMergeKeep), removed_id: Number(btn.dataset.sdMergeRm) }) });
+            toast("Merged into one. You can undo it under Recently merged.");
+            load();
+          } catch (err) {
+            toast(err.message, true);
+          }
+        };
+      });
+      container.querySelectorAll("[data-sd-undo]").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            await api("/api/detectors/merge/undo", { method: "POST", body: JSON.stringify({ log_id: Number(btn.dataset.sdUndo) }) });
+            toast("Merge undone. Both transactions are back.");
             load();
           } catch (err) {
             toast(err.message, true);

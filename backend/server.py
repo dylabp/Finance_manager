@@ -994,6 +994,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"plans": list_plans(conn), "repos": GITHUB_REPOS, "presets": QUICK_LINK_PRESETS})
                     return
 
+                if path == "/api/detectors/merges":
+                    from .smart_detectors import list_merges
+                    self._send_json({"merges": list_merges(conn)})
+                    return
+
                 if path == "/api/detectors":
                     from .smart_detectors import run_all_detectors
                     inc_dis = str(qs.get("include_dismissed") or "").lower() in ("1", "true", "yes")
@@ -4022,6 +4027,28 @@ class PulseHandler(BaseHTTPRequestHandler):
                     from .dev_plans import delete_plan, list_plans
                     delete_plan(conn, int(m_pdel.group(1)))
                     self._send_json({"ok": True, "plans": list_plans(conn)})
+                    return
+
+                if path == "/api/detectors/merge":
+                    from .smart_detectors import merge_transactions
+                    try:
+                        for _tid in ((body or {}).get("kept_id"), (body or {}).get("removed_id")):
+                            _row = conn.execute("SELECT date FROM transactions WHERE id = ?", (_to_int(_tid),)).fetchone()
+                            if _row:
+                                assert_unlocked(conn, "transactions", _to_int(_tid), lock_date=str(_row["date"] or ""), action="merge transaction")
+                        self._send_json(merge_transactions(conn, _to_int((body or {}).get("kept_id")), _to_int((body or {}).get("removed_id"))))
+                    except RecordLockedError as rle:
+                        self._send_json({"error": str(rle), "locked": True, "lock": rle.lock_info}, 409)
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/detectors/merge/undo":
+                    from .smart_detectors import undo_merge
+                    try:
+                        self._send_json(undo_merge(conn, _to_int((body or {}).get("log_id"))))
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
                     return
 
                 if path == "/api/detectors/dismiss":
