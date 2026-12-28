@@ -155,6 +155,7 @@ from .db import (
     DEFAULT_CATEGORIES,
     PROJECT_ROOT,
     clear_all_data,
+    remove_sample_rows,
     delete_sample_data,
     export_full_backup,
     get_conn,
@@ -2848,6 +2849,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                 if path == "/api/data/clear":
                     clear_all_data(reset_demo_flag=True)
                     self._send_json({"ok": True})
+                    return
+
+                if path == "/api/data/remove-sample":
+                    try:
+                        self._send_json(remove_sample_rows(backup=bool(body.get("backup", True))))
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
                     return
 
                 if path == "/api/data/seed-demo":

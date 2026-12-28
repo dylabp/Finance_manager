@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.14.1"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.15.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2598,6 +2598,14 @@
     if (V && V.setChartPrefs) V.setChartPrefs(state.meta.settings);
     const demoBadge = document.getElementById("demo-badge");
     demoBadge.classList.toggle("hidden", state.meta.settings.is_demo_active !== "true");
+    const sampleBanner = document.getElementById("sample-data-banner");
+    if (sampleBanner) {
+      let dismissed = false;
+      try { dismissed = sessionStorage.getItem("ll_sample_banner_dismissed") === "1"; } catch {}
+      const launcherUp = ["simple", "simple_sidebar"].includes(state.meta.settings.layout_mode || "simple") && state.simpleHome;
+      const homeView = launcherUp || ["my_day", "complete_overview", "overview", state.meta.settings.default_start_view].includes(state.view);
+      sampleBanner.classList.toggle("hidden", state.meta.settings.is_demo_active !== "true" || dismissed || !homeView);
+    }
     const hhNavEl = document.getElementById("nav-household-btn");
     if (hhNavEl) {
       hhNavEl.classList.toggle("hidden", state.meta.settings.feature_joint_enabled === "false");
@@ -11599,6 +11607,10 @@
     const loadDemo = document.getElementById("btn-load-demo");
     if (loadDemo) {
       loadDemo.onclick = async () => {
+        if (state.sync && state.sync.config && state.sync.config.has_token) {
+          toast("Sample data is a local preview and is removed whenever you sync. Sign out of sync on this device first if you want to explore it.", true);
+          return;
+        }
         if (!confirm("Replace current data with realistic sample data?")) return;
         await api("/api/data/seed-demo", { method: "POST" });
         await loadMeta();
@@ -16549,10 +16561,56 @@ Script.complete();`;
     };
   }
 
+  // Quick "Start fresh": removes only the sample records (your own entries stay). The full wipe-and-setup wizard is one link away.
+  function openRemoveSampleModal() {
+    const html = `
+      <div style="display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.5">
+        <div>Remove the sample data and start with an empty hub? <strong>Anything you added yourself stays.</strong> A backup is saved first, and if you use sync, your cloud copy will only ever hold your own info.</div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost btn-sm" id="rs-cancel">Cancel</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="rs-wizard">Choose a setup preset…</button>
+          <button type="button" class="btn btn-primary btn-sm" id="rs-confirm">Remove sample data</button>
+        </div>
+      </div>`;
+    openModal("Start fresh", html, false, { skipAutoMode: true });
+    document.getElementById("rs-cancel").onclick = closeModal;
+    document.getElementById("rs-wizard").onclick = () => { closeModal(); openStartFreshModal(); };
+    document.getElementById("rs-confirm").onclick = async () => {
+      const btn = document.getElementById("rs-confirm");
+      btn.disabled = true;
+      btn.textContent = "Removing…";
+      try {
+        const res = await api("/api/data/remove-sample", { method: "POST", body: JSON.stringify({ backup: true }) });
+        closeModal();
+        await loadMeta();
+        renderCurrentView();
+        const n = Number(res.total_removed || 0);
+        toast(`Sample data removed (${n} record${n === 1 ? "" : "s"}). Your own entries are untouched.`);
+        await syncAfterStartFresh();
+      } catch (err) {
+        toast(err.message, true);
+        btn.disabled = false;
+        btn.textContent = "Remove sample data";
+      }
+    };
+  }
+  async function syncAfterStartFresh() {
+    try {
+      if (state.sync && state.sync.config && state.sync.config.has_token && window.PulseSyncCrypto && window.PulseSyncCrypto.isUnlocked()) {
+        await runSmartSync({ silent: true });
+      }
+    } catch {}
+  }
+
   async function openStartFreshModal() {
     await loadMeta();
     const hasSample = Boolean(state.meta && state.meta.has_sample_data !== false);
     const STARTER_PRESETS = [
+      {
+        id: "keep", icon: "👌", title: "Keep my current setup",
+        desc: "Only clears the records. Your layout, mode and visible sections stay exactly as they are.",
+        settings: {},
+      },
       {
         id: "blank", icon: "✨", title: "Blank Clean Slate",
         desc: "All sections visible, classic sidebar, Basic mode — start totally fresh.",
@@ -16579,7 +16637,7 @@ Script.complete();`;
         settings: { disabled_sections: "spark,work_schedule,taxes,school,assignments,vehicles,schedule,notes,safe_vault,passwords,disc_golf,wellness,running,credit,metrics", layout_mode: "simple", mode: "simple", default_start_view: "complete_overview" },
       },
     ];
-    let pickedPreset = "blank";
+    let pickedPreset = "keep";
     let pickedCatPack = "advanced";
     const CAT_PACKS_UI = [
       { id: "clean", title: "Clean Slate", desc: "4 core categories, 0 rules" },
@@ -16677,9 +16735,11 @@ Script.complete();`;
         await api("/api/data/clear", { method: "POST" });
         await api("/api/system/apply-category-pack", { method: "POST", body: JSON.stringify({ pack_id: pickedCatPack, replace: true }) });
         const presetObj = STARTER_PRESETS.find((p) => p.id === pickedPreset) || STARTER_PRESETS[0];
-        await api("/api/settings", { method: "PUT", body: JSON.stringify(presetObj.settings) });
-        if (presetObj.settings.layout_mode === "simple") state.simpleHome = true;
-        else state.simpleHome = false;
+        if (Object.keys(presetObj.settings).length) {
+          await api("/api/settings", { method: "PUT", body: JSON.stringify(presetObj.settings) });
+          if (presetObj.settings.layout_mode === "simple") state.simpleHome = true;
+          else state.simpleHome = false;
+        }
         await loadMeta();
         step1.style.display = "none";
         step2.classList.remove("hidden");
@@ -20955,8 +21015,11 @@ Script.complete();`;
     toast(`${getThemeDisplayName(cur.theme)} — ${nextMode === "light" ? "Light" : "Dark"} mode`);
   };
   bindLockdownUnlockForm();
-  document.getElementById("btn-clear-demo").onclick = () => {
-    openStartFreshModal();
+  document.getElementById("btn-clear-demo").onclick = () => openRemoveSampleModal();
+  document.getElementById("btn-sample-banner-fresh").onclick = () => openRemoveSampleModal();
+  document.getElementById("btn-sample-banner-keep").onclick = () => {
+    try { sessionStorage.setItem("ll_sample_banner_dismissed", "1"); } catch {}
+    updateChrome();
   };
   // Collapsible Sidebar Headers & Slide-In/Out Sidebar Toggle (Beta 2.1.A)
   function initSidebarControls() {
@@ -22188,6 +22251,36 @@ Script.complete();`;
     });
     return total;
   }
+  function _snapshotHasSampleRows(snap) {
+    const tables = (snap && snap.tables) || {};
+    return Object.keys(tables).some((tn) => tn !== "settings" && Array.isArray(tables[tn]) && tables[tn].some((r) => r && Number(r.is_demo || 0) === 1));
+  }
+  // Sample data is a local preview only. Before anything syncs, drop it (a backup is saved) so only the user's own records travel.
+  async function ensureSampleClearedForSync() {
+    try {
+      const st = (state.meta && state.meta.settings) || {};
+      if (st.is_demo_active !== "true") return false;
+      const res = await api("/api/data/remove-sample", { method: "POST", body: JSON.stringify({ backup: true }) });
+      await loadMeta();
+      if (state.view !== "settings") renderCurrentView();
+      toast(`Sample data removed so only your own info syncs${res && res.backup_file ? " (backup saved)" : ""}.`);
+      return true;
+    } catch (err) {
+      toast(`Could not remove sample data before syncing: ${err.message}`, true);
+      return false;
+    }
+  }
+  // True when the cloud copy that a smaller push would replace is only sample data on top of what this device already has.
+  async function _remoteLossIsSampleOnly(uid, localUserRows) {
+    try {
+      const latest = await syncRelay("GET", "/sync/v1/blobs/latest");
+      if (!latest.ok || !latest.data || !latest.data.blob) return false;
+      const dec = await window.PulseSyncCrypto.decryptBlob(latest.data.blob, { user_id: uid, blob_type: "snapshot", key_epoch: latest.data.blob.key_epoch });
+      return _snapshotHasSampleRows(dec) && localUserRows >= _countSnapshotUserRows(dec);
+    } catch {
+      return false; // can't prove it's sample-only: keep the protection
+    }
+  }
   function _summarizeSnapshotCounts(snap) {
     const t = (snap && snap.tables) || {};
     const c = (k) => (Array.isArray(t[k]) ? t[k].filter((r) => !r || Number(r.is_demo || 0) !== 1).length : 0);
@@ -22300,11 +22393,12 @@ Script.complete();`;
     }
   }
 
-  async function pushEncryptedSnapshot({ baseRevOverride = null, silent = false, allowBlankOverwrite = false } = {}) {
+  async function pushEncryptedSnapshot({ baseRevOverride = null, silent = false, allowBlankOverwrite = false, sampleShrinkOk = false } = {}) {
     if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) {
       if (!silent) toast("Unlock your sync encryption key first.", true);
       return;
     }
+    await ensureSampleClearedForSync();
     state.sync.busy = true;
     state.sync.lastError = "";
     updateSidebarSyncBtn();
@@ -22374,11 +22468,15 @@ Script.complete();`;
         aad: enc.aad,
         ciphertext: enc.ciphertext,
         ciphertext_sha256: enc.ciphertext_sha256,
-      }, null, allowBlankOverwrite ? { "X-LifeLedger-Allow-Shrink": "1" } : null);
+      }, null, (allowBlankOverwrite || sampleShrinkOk) ? { "X-LifeLedger-Allow-Shrink": "1" } : null);
       if (res.status === 409) {
         state.sync.busy = false;
         updateSidebarSyncBtn();
         if (res.data && res.data.code === "shrink_blocked") {
+          // The cloud copy was bigger only because it held sample data (older builds uploaded it): safe to replace.
+          if (!sampleShrinkOk && await _remoteLossIsSampleOnly(uid, localUserRows)) {
+            return pushEncryptedSnapshot({ baseRevOverride, silent, sampleShrinkOk: true });
+          }
           const msg = res.data.error || "Server blocked a drastic shrink overwrite to protect your cloud data.";
           state.sync.lastError = msg;
           if (!silent) toast(msg, true);
@@ -22615,6 +22713,7 @@ Script.complete();`;
       if (!silent) openQuickUnlockSyncModal();
       return;
     }
+    await ensureSampleClearedForSync();
     try {
       const latestRes = await syncRelay("GET", "/sync/v1/blobs/latest");
       if (!latestRes.ok) throw new Error((latestRes.data && latestRes.data.error) || "Could not check remote revision.");
@@ -23981,7 +24080,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.14.1";
+      s.src = "/ai_assistant.js?v=12.15.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

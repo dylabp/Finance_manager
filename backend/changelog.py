@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "12.15.0",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.15.0 — Sample data stays local",
+        "highlights": [
+            "Sample data is a local preview only and never syncs",
+            "Start fresh banner removes only sample records",
+        ],
+    },
+    {
         "version": "12.14.1",
         "date": "2026-12-28",
         "channel": "release",

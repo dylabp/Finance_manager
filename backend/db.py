@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "12.14.1"
+APP_VERSION = "12.15.0"
 SCHEMA_VERSION = 35
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -3071,6 +3071,118 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             )
         ensure_default_reminder_lists(conn)  # fixed ids, so devices never end up with doubled lists
         conn.commit()
+
+
+def _row_is_demo(row: Any) -> bool:
+    if not isinstance(row, dict):
+        return False
+    try:
+        return int(row.get("is_demo") or 0) == 1
+    except (TypeError, ValueError):
+        return False
+
+
+def strip_sample_rows_from_tables(tables: dict[str, Any]) -> int:
+    """Remove sample/demo rows from a snapshot ``tables`` dict in place; returns how many rows were dropped.
+
+    Sample data is a local preview only, so it never travels through sync. Rows flagged ``is_demo`` go,
+    plus the unflagged children the seed creates (subscription charges, demo price history) and the
+    device-local ``is_demo_active`` flag.
+    """
+    if not isinstance(tables, dict):
+        return 0
+    removed = 0
+    gone_sub_ids: set[Any] = set()
+    for name, rows in list(tables.items()):
+        if name == "settings" or not isinstance(rows, list):
+            continue
+        keep = [r for r in rows if not _row_is_demo(r)]
+        if len(keep) != len(rows):
+            if name == "subscriptions":
+                gone_sub_ids = {r.get("id") for r in rows if _row_is_demo(r)}
+            removed += len(rows) - len(keep)
+            tables[name] = keep
+    charges = tables.get("subscription_charges")
+    if isinstance(charges, list) and gone_sub_ids:
+        keep = [r for r in charges if not (isinstance(r, dict) and r.get("subscription_id") in gone_sub_ids)]
+        removed += len(charges) - len(keep)
+        tables["subscription_charges"] = keep
+    hist = tables.get("holding_price_history")
+    if isinstance(hist, list):
+        keep = [r for r in hist if not (isinstance(r, dict) and str(r.get("source") or "") == "demo")]
+        removed += len(hist) - len(keep)
+        tables["holding_price_history"] = keep
+    st = tables.get("settings")
+    if isinstance(st, list):
+        tables["settings"] = [r for r in st if not (isinstance(r, dict) and r.get("key") == "is_demo_active")]
+    return removed
+
+
+def has_sample_rows(conn: sqlite3.Connection | None = None) -> bool:
+    """True when any table still holds an ``is_demo`` row (the sample data is loaded)."""
+    def _check(c: sqlite3.Connection) -> bool:
+        for t in c.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
+            name = t["name"]
+            cols = {r["name"] for r in c.execute(f'PRAGMA table_info("{name}")').fetchall()}
+            if "is_demo" in cols and c.execute(f'SELECT 1 FROM "{name}" WHERE is_demo=1 LIMIT 1').fetchone():
+                return True
+        return False
+    if conn is not None:
+        return _check(conn)
+    with get_conn() as c:
+        return _check(c)
+
+
+def remove_sample_rows(backup: bool = True) -> dict[str, Any]:
+    """Delete only the sample/demo rows, keeping everything the user added themselves.
+
+    Unlike ``clear_all_data`` this is non-destructive for real records. It also flips the
+    sample-active flags so the Sample Data badge and banners go away.
+    """
+    backup_file = ""
+    if backup:
+        try:
+            from .auto_backup import run_auto_backup
+            backup_file = (run_auto_backup(reason="pre-sample-removal", force=True) or {}).get("filename") or ""
+        except Exception:
+            backup_file = ""
+    removed: dict[str, int] = {}
+    with get_conn() as conn:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        try:
+            demo_sub_ids: list[int] = []
+            names = [t["name"] for t in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+            if "subscriptions" in names:
+                cols = {r["name"] for r in conn.execute("PRAGMA table_info(subscriptions)").fetchall()}
+                if "is_demo" in cols:
+                    demo_sub_ids = [r["id"] for r in conn.execute("SELECT id FROM subscriptions WHERE is_demo=1").fetchall()]
+            for name in names:
+                if name == "settings" or name.startswith("sqlite_"):
+                    continue
+                cols = {r["name"] for r in conn.execute(f'PRAGMA table_info("{name}")').fetchall()}
+                if "is_demo" in cols:
+                    cur = conn.execute(f'DELETE FROM "{name}" WHERE is_demo=1')
+                    if cur.rowcount > 0:
+                        removed[name] = cur.rowcount
+            if demo_sub_ids and "subscription_charges" in names:
+                q = ",".join("?" * len(demo_sub_ids))
+                cur = conn.execute(f"DELETE FROM subscription_charges WHERE subscription_id IN ({q})", demo_sub_ids)
+                if cur.rowcount > 0:
+                    removed["subscription_charges"] = cur.rowcount
+            if "holding_price_history" in names:
+                cur = conn.execute("DELETE FROM holding_price_history WHERE source='demo'")
+                if cur.rowcount > 0:
+                    removed["holding_price_history"] = cur.rowcount
+            for key, val in (("is_demo_active", "false"), ("has_started_fresh", "true")):
+                conn.execute(
+                    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (key, val),
+                )
+            ensure_default_reminder_lists(conn)
+            conn.commit()
+        finally:
+            conn.execute("PRAGMA foreign_keys = ON")
+    return {"ok": True, "removed": removed, "total_removed": sum(removed.values()), "backup_file": backup_file}
 
 
 BACKUP_TABLES = [

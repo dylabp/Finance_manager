@@ -20,7 +20,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .auto_backup import run_auto_backup
-from .db import DATA_DIR, export_full_backup, restore_full_backup
+from .db import DATA_DIR, export_full_backup, restore_full_backup, strip_sample_rows_from_tables
 
 _CFG_LOCK = threading.Lock()
 _SYNC_PATH_RE = re.compile(r"^/sync/v1/[a-zA-Z0-9/._?&=%-]{1,220}$")
@@ -327,7 +327,10 @@ def export_sync_snapshot() -> dict[str, Any]:
     except Exception:
         inc_cab = False
         inc_blobs = False
-    return export_full_backup(include_cabinet=inc_cab, include_cabinet_blobs=inc_blobs)
+    snap = export_full_backup(include_cabinet=inc_cab, include_cabinet_blobs=inc_blobs)
+    # Sample data is a local preview only: it never leaves this device through sync.
+    strip_sample_rows_from_tables(snap.get("tables") or {})
+    return snap
 
 
 def apply_remote_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
@@ -357,6 +360,8 @@ def apply_remote_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
                 "Your data was applied safely and new settings used their defaults."
             )
     backup_info = run_auto_backup(reason="pre-sync", force=True)
+    # Older builds uploaded sample rows; never bring them back from the cloud.
+    strip_sample_rows_from_tables(payload["tables"])
     res = restore_full_backup(payload)
     _sk = res.get("skipped") or {}
     if _sk:
