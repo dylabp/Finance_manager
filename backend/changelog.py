@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "12.19.3",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.19.3 — Live round: keep the course's tees and pins, ignore GPS fixes when you're not at the hole",
+        "highlights": [
+            "Live round no longer drops the course's saved tee and pin when a round starts, so the pin distance and shot #1 tee distance are right",
+            "The 'Shot #1 missing Tee GPS distance' warning only appears for the first shot, and clears (filling the distance) once the tee is marked",
+            "When your GPS is miles from the hole the live card says how far away you are instead of a fake distance, shots keep their score but save no distance, and Mark Tee/Pin asks before changing the course",
+        ],
+    },
+    {
         "version": "12.19.2",
         "date": "2026-12-28",
         "channel": "release",

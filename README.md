@@ -1,9 +1,9 @@
-# LifeLedger (`v12.19.2`)
+# LifeLedger (`v12.19.3`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v12.19.2` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.19.2`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v12.19.3` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.19.3`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v12.19.2` (Current)** — Collab live round: the Card tab always shows every player's scores and the leaderboard, not just yours; Only the room owner can override hole pars in a collab round; the owner's changes reach everyone live, and the finished round uses them; Server: additive par_overrides_json on collab rooms; non-owner par changes are ignored (`Life_Ledger_Server v10.19.2`).
+- **`v12.19.3` (Current)** — Live round no longer drops the course's saved tee and pin when a round starts, so the pin distance and shot #1 tee distance are right; The 'Shot #1 missing Tee GPS distance' warning only appears for the first shot, and clears (filling the distance) once the tee is marked; When your GPS is miles from the hole the live card says how far away you are instead of a fake distance, shots keep their score but save no distance, and Mark Tee/Pin asks before changing the course (`Life_Ledger_Server v10.19.3`).
+- **`v12.19.2`** — Collab live round: the Card tab always shows every player's scores and the leaderboard, not just yours; Only the room owner can override hole pars in a collab round; the owner's changes reach everyone live, and the finished round uses them; Server: additive par_overrides_json on collab rooms; non-owner par changes are ignored (`Life_Ledger_Server v10.19.2`).
 - **`v12.19.1`** — Pins and tees you map (or move) on any course sync to the server automatically; every member's copy stays current, including tee-only changes and brand-new courses; Server copy is the latest: moved pins/tees are applied, logged and shown in Admin Console > Social Admin > Course changes with Keep / Revert; New 'Share my course pins & tees with the group' switch (on by default; off pauses sharing, deletes nothing) and admin alert toggle (`Life_Ledger_Server v10.19.1`).
 - **`v12.19.0`** — Every feed post (rounds, runs, workouts) now has a Kudos button and comments; kudos replace the old emoji row, and comments open in the post viewer on desktop and mobile; New lifetime kudos stat on My Profile, on each member profile and as a new Boards ranking; Privacy switches: let people give kudos, let people comment, and get notified; turning them off hides the buttons and your lifetime kudos from others and deletes nothing; Kudos notices are batched into one (for example Hunter and 2 others gave kudos to your round); comments notify the post owner; Server adds allow_kudos, allow_comments and notify_social profile columns (additive migration) and a kudos list endpoint (`Life_Ledger_Server v10.19.0`).
 - **`v12.18.0`** — Mobile now has a Social tab (Feed, People, Boards, Friends, Privacy, Me) that holds everyone else's rounds, runs and workouts; Disc Golf, Running and Workouts stay personal; Member profiles on mobile switch between Disc Golf, Running and Workouts as read-only views with Compare; Disc Golf People shows only players from your rounds, one You, with an @badge and a Social profile button for linked friends; Workouts appear in the mobile feed and open in the viewer; old DG Social and Run Social shortcuts now open Social; New Social on/off switch on mobile (synced with desktop); turning it off hides Social and never deletes data (`Life_Ledger_Server v10.18.0`).
