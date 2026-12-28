@@ -1,9 +1,9 @@
-# LifeLedger (`v12.15.0`)
+# LifeLedger (`v12.16.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v12.15.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.15.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v12.16.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.16.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v12.15.0` (Current)** — Sample data is a local preview only and never syncs; Start fresh banner removes only sample records (`Life_Ledger_Server v10.15.0`).
+- **`v12.16.0` (Current)** — Rounds auto-share to friends even when you type hunter, Hunter M or a misspelling, as long as only one person fits; Guesses show an Undo toast before anything is sent; two close matches ask Who is this player; One You: every spelling of your own name folds into a single person; Friends' rounds saved to your Disc Golf name the sender and link them; Workouts profile data (recent sessions) is shared with the existing Workouts opt-in (`Life_Ledger_Server v10.16.0`).
+- **`v12.15.0`** — Sample data is a local preview only and never syncs; Start fresh banner removes only sample records (`Life_Ledger_Server v10.15.0`).
 - **`v12.14.1`** — Gig deposit scan now matches desktop: Auto/daily/weekly mode, pay account, skips weeks you logged by hand; New Auto-recognize deposits card on the phone, and it runs after a bank import or Plaid sync; Fix double-counted earnings button removes auto-logged rows that overlap your own entries (`Life_Ledger_Server v10.14.1`).
 - **`v12.14.0`** — See every Spark/gig entry with desktop stats, mileage deduction, $/hr and charts; tap to edit or delete; Shifts, Jobs & Paystubs and Time Off on the phone, saved in the desktop format; Fix: shifts added on the phone could stop desktop sync; Tax Center gig pay showed $0; Transactions: Show more, search in every mode, month groups (`Life_Ledger_Server v10.14.0`).
 - **`v12.13.0`** — Emails open full screen and fit the phone width, with Text size A-/A+ controls; Cleaner inbox: bigger rows, sender names, short dates, compact toolbar, account options tucked away; Compose is full screen and always shows Subject and Message (they were hidden in Basic mode) (`Life_Ledger_Server v10.13.0`).

@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.15.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.16.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -441,6 +441,29 @@
     el.textContent = msg;
     document.getElementById("toast-container").appendChild(el);
     setTimeout(() => el.remove(), 3400);
+  }
+
+  // A toast with an Undo button. Resolves true when the wait runs out (go ahead) or false when Undo is tapped (cancel).
+  function undoToast(msg, ms = 10000) {
+    return new Promise((resolve) => {
+      const host = document.getElementById("toast-container");
+      if (!host) { resolve(true); return; }
+      const el = document.createElement("div");
+      el.className = "toast toast-has-undo";
+      const span = document.createElement("span");
+      span.textContent = msg;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "toast-undo-btn";
+      btn.textContent = "Undo";
+      let done = false;
+      const finish = (v) => { if (done) return; done = true; el.remove(); resolve(v); };
+      btn.onclick = () => finish(false);
+      el.appendChild(span);
+      el.appendChild(btn);
+      host.appendChild(el);
+      setTimeout(() => finish(true), ms);
+    });
   }
 
   /* ---------- Universal Temporary Form Draft Auto-Save (24h localStorage TTL, zero server upload) ---------- */
@@ -24080,7 +24103,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.15.0";
+      s.src = "/ai_assistant.js?v=12.16.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -28291,12 +28314,17 @@ Script.complete();`;
         try {
           const tid = Number(tag.id);
           const rawScs = Array.isArray(tag.scores) ? tag.scores : [];
-          const _myCands = new Set([myProf.display_name, myProf.username, tag.recipient_player_name].filter(Boolean).map((x) => String(x).trim().toLowerCase()));
-          const _recIdx = rawScs.findIndex((x) => x.is_recipient) >= 0
-            ? rawScs.findIndex((x) => x.is_recipient)
-            : rawScs.findIndex((x) => !x.is_me && _myCands.has(String(x.player_name || "").trim().toLowerCase()));
+          const CommIn = window.LifeLedgerCommunity;
+          const _meIn = deskMeContext({ my_profile: myProf, my_user_id: (state.lastData.community && state.lastData.community.my_user_id) || 0 });
+          const _recIdx = CommIn ? CommIn.findMyScoreIndex(rawScs, _meIn, tag.recipient_player_name) : rawScs.findIndex((x) => x.is_recipient);
+          // The sender is stored under their real Social name and linked to their account, so "their" scores stay theirs.
+          const _senderM = ((state.lastData.community && state.lastData.community.members) || []).find((m) => Number(m.user_id) === Number(tag.from_user_id)) || null;
+          const _senderName = (_senderM && (_senderM.display_name || _senderM.username)) || tag.from_username || "";
+          if (CommIn && tag.from_user_id && _senderName) {
+            try { CommIn.linkPlayer(_senderName, _senderM || { user_id: tag.from_user_id, username: tag.from_username || "", display_name: _senderName }); } catch (_) {}
+          }
           const scs = rawScs.map((sc, idx) => ({
-            player_name: idx === _recIdx ? (myProf.display_name || sc.player_name) : (sc.is_me ? (tag.from_username || sc.player_name) : sc.player_name),
+            player_name: idx === _recIdx ? (myProf.display_name || sc.player_name) : (sc.is_me ? (_senderName || sc.player_name) : sc.player_name),
             is_me: idx === _recIdx ? 1 : 0,
             total_score: Number(sc.total_score || 0),
             hole_scores: sc.hole_scores || "",
@@ -28359,7 +28387,48 @@ Script.complete();`;
   setInterval(() => autoReceiveRoundTags(), 5 * 60 * 1000);
   window.addEventListener("focus", () => { const n = Date.now(); if (n - (state._lastRoundPull || 0) > 60000) { state._lastRoundPull = n; autoReceiveRoundTags(); } });
 
-  // After a round is saved: send it to the friends on it (matched to members), then publish so the detail is up to date.
+  // Who am I, for name matching: account username / social display name + my saved "is me" people.
+  function deskMeContext(st) {
+    const Comm = window.LifeLedgerCommunity;
+    const prof = (st && st.my_profile) || (state.lastData.community && state.lastData.community.my_profile) || {};
+    const saved = ((state.lastData.disc_golf && state.lastData.disc_golf.saved_people) || []).filter((p) => p && Number(p.is_me || 0) === 1).map((p) => p.name);
+    return Comm.meContext({
+      username: prof.username || (state.sync && state.sync.me && state.sync.me.username) || "",
+      display_name: prof.display_name || "",
+      userId: Number((st && st.my_user_id) || (state.lastData.community && state.lastData.community.my_user_id) || 0),
+      extra: saved,
+    });
+  }
+
+  // "Who is this?": a typed player name fits two Social members, so ask once and remember the answer.
+  function askWhoIsThis(rd, ambiguous, deps) {
+    const Comm = window.LifeLedgerCommunity;
+    const list = (ambiguous || []).filter((a) => a && a.candidates && a.candidates.length);
+    if (!Comm || !list.length) return;
+    const a = list[0];
+    const html = `<div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:13px;line-height:1.5">You typed <strong>${V.esc(a.name)}</strong> on this round, and more than one person on Social fits. Pick the right one and the round goes straight to them. We'll remember it next time.</div>
+      ${a.candidates.map((m) => `<button type="button" class="btn btn-ghost" data-who-pick="${Number(m.user_id)}" style="justify-content:flex-start">${V.esc(m.avatar_emoji || "👤")} ${V.esc(m.display_name || m.username)} <span class="muted" style="margin-left:6px">@${V.esc(m.username)}</span></button>`).join("")}
+      <button type="button" class="btn btn-ghost" data-who-pick="0">Not on Social (keep it only on my account)</button>
+    </div>`;
+    openModal("Who is this player?", html, false, { skipAutoMode: true, skipDraft: true });
+    document.querySelectorAll("[data-who-pick]").forEach((b) => {
+      b.onclick = async () => {
+        const uid = Number(b.dataset.whoPick);
+        closeModal();
+        if (uid) {
+          const m = a.candidates.find((x) => Number(x.user_id) === uid);
+          const r = await Comm.shareRoundToMember(rd, a.name, m, deps);
+          toast(r.ok ? `🥏 Shared with @${m.username} and linked "${a.name}" to them` : "Couldn't send that round right now.", !r.ok);
+          if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
+        }
+        if (list.length > 1) setTimeout(() => askWhoIsThis(rd, list.slice(1), deps), 250);
+      };
+    });
+  }
+
+  // After a round is saved: send it to the friends on it (matched to members by name, typos and first names included),
+  // then publish so the detail is up to date. Guesses wait ~10s behind an Undo toast.
   async function autoShareSavedRound(payload) {
     try {
       const s = (state.meta && state.meta.settings) || {};
@@ -28370,9 +28439,15 @@ Script.complete();`;
       if (!st || !st.ok || !st.data || !st.data.enabled) return;
       const mr = await syncRelay("GET", "/sync/v1/community/members").catch(() => null);
       const members = (mr && mr.ok && mr.data && mr.data.members) || [];
-      const res = await Comm.autoShareRound(payload, { members, myUserId: Number(st.data.my_user_id || 0), send: (p) => syncRelay("POST", "/sync/v1/community/rounds/tag", p) });
+      const deps = {
+        members, myUserId: Number(st.data.my_user_id || 0), me: deskMeContext(st.data),
+        send: (p) => syncRelay("POST", "/sync/v1/community/rounds/tag", p),
+        onFuzzy: (i) => undoToast(`🥏 Linking "${i.name}" to @${i.member.username} (${i.how}) and sharing this round…`),
+      };
+      const res = await Comm.autoShareRound(payload, deps);
       const msg = Comm.autoShareSummary(res);
       if (msg) toast("🥏 " + msg);
+      if (res.ambiguous && res.ambiguous.length) askWhoIsThis(payload, res.ambiguous, { ...deps, onFuzzy: null });
       if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
       if (typeof window._llRefreshCommunity === "function") window._llRefreshCommunity(false);
     } catch (_) {}
@@ -28463,6 +28538,8 @@ Script.complete();`;
         members: comm.members || [],
         dummyPlayers: comm.dummyPlayers || [],
         myAliases,
+        me: deskMeContext({ my_profile: comm.my_profile, my_user_id: comm.my_user_id }),
+        myUserId: Number(comm.my_user_id || 0),
         rounds: dg.rounds || [],
         allowCreateDummies: true,
         force: Boolean(opts.force),

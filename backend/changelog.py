@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "12.16.0",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.16.0 — Smarter Social name matching",
+        "highlights": [
+            "Rounds auto-share to friends even when you type hunter, Hunter M or a misspelling, as long as only one person fits",
+            "Guesses show an Undo toast before anything is sent; two close matches ask Who is this player",
+            "One You: every spelling of your own name folds into a single person",
+            "Friends' rounds saved to your Disc Golf name the sender and link them",
+            "Workouts profile data (recent sessions) is shared with the existing Workouts opt-in",
+        ],
+    },
+    {
         "version": "12.15.0",
         "date": "2026-12-28",
         "channel": "release",
