@@ -397,6 +397,7 @@
       }
     };
 
+    let _lastRenderedStep = 0;
     const render = () => {
       const totCr = classes.reduce((a, c) => a + (Number(c.credits) || 0), 0);
       const totBooks = classes.reduce((a, c) => a + (Number(c.book_cost) || 0), 0);
@@ -555,7 +556,18 @@
               : `<button type="button" class="btn btn-primary" id="btn-swz-launch">🚀 Launch Semester</button>`}
           </div>
         </div>`;
+      // Keep the scroll position when a click only changes something inside the current step (weekday pills, toggles, ...).
+      const _root = () => document.getElementById("modal-body") && (document.getElementById("modal-body").closest(".modal, #modal, .modal-overlay") || document.getElementById("modal-body").parentElement);
+      const _r0 = _root();
+      const _saved = [];
+      if (_r0 && _lastRenderedStep === step) _r0.querySelectorAll("*").forEach((el, n) => { if (el.scrollTop > 0) _saved.push([n, el.scrollTop]); });
+      const _mb0 = document.getElementById("modal-body");
+      const _mbTop = _mb0 && _lastRenderedStep === step ? _mb0.scrollTop : 0;
+      _lastRenderedStep = step;
       openModal("🎓 Semester Setup Wizard", html, true, { skipAutoMode: true, skipDraft: true });
+      const _r1 = _root();
+      if (_r1) { const all = _r1.querySelectorAll("*"); _saved.forEach(([n, top]) => { if (all[n]) all[n].scrollTop = top; }); }
+      if (_mbTop > 0) { const mb2 = document.getElementById("modal-body"); if (mb2) mb2.scrollTop = _mbTop; }
 
       document.querySelectorAll("[data-swz-jump]").forEach((b) => {
         b.onclick = () => { step = Number(b.dataset.swzJump); render(); };

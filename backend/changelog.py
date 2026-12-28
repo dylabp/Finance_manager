@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "12.3.1",
+        "date": "2026-12-27",
+        "channel": "release",
+        "title": "Release v12.3.1 — Semester Setup Wizard no longer jumps to the top when you tap a weekday",
+        "highlights": [
+            "Tapping a weekday (or a toggle) while adding classes in the setup wizard keeps your scroll position, on desktop and mobile",
+        ],
+    },
+    {
         "version": "12.3.0",
         "date": "2026-12-27",
         "channel": "release",
