@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "12.16.0"
+APP_VERSION = "12.17.0"
 SCHEMA_VERSION = 35
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -377,6 +377,7 @@ DEFAULT_SETTINGS = {
     "feature_joint_enabled": "false",
     "household_mode": "local",
     "feature_mail_enabled": "false",
+    "feature_social_enabled": "true",
     "feature_hub_viewer_enabled": "false",
     "feature_lockdown_enabled": "false",
     "feature_notifications_enabled": "true",

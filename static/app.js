@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.16.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.17.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -1251,6 +1251,7 @@
     const base = (V.SIMPLE_APPS || []).filter((a) => {
       if (a.view === "email" && s.feature_mail_enabled === "false") return false;
       if (a.view === "household" && s.feature_joint_enabled === "false") return false;
+      if (a.view === "social" && s.feature_social_enabled === "false") return false;
       if (a.sec && dis && dis.has(a.sec)) return false;
       if (a.view === "server_admin") return isSrvStaff;
       if (a.view === "cycle_tracker") return s.feature_cycle_tracker_enabled === "true";
@@ -2531,6 +2532,8 @@
     maybeSocialAutoV6(stAll);
     const trNavBtn = document.getElementById("nav-trends-btn");
     if (trNavBtn) trNavBtn.classList.toggle("hidden", stAll.feature_trends_enabled !== "true");
+    const socNavBtn = document.getElementById("nav-social-btn");
+    if (socNavBtn) socNavBtn.classList.toggle("hidden", stAll.feature_social_enabled === "false");
     // Hide/show section-gated nav buttons & footer calendar button
     document.querySelectorAll("[data-section-key]").forEach((el) => {
       el.classList.toggle("hidden", disabled.has(el.dataset.sectionKey));
@@ -3062,7 +3065,7 @@
         const _host = document.getElementById("social-page");
         const _uid = state.socialUid || null;
         state.socialUid = null;
-        await openCommunityModal(_uid, state.socialTab || "profile", state.socialSub || "rounds", { host: _host });
+        await openCommunityModal(_uid, state.socialTab || "feed", state.socialSub || "overview", { host: _host });
       } else if (state.view === "ai_assistant") {
         const c = document.getElementById("content");
         if (state.meta.settings.dev_ai_integration_enabled !== "true") {
@@ -11717,7 +11720,7 @@
         const allFeatOn = {
           feature_sync_enabled: "true", feature_lockdown_enabled: "true", feature_vault_enabled: "true",
           feature_joint_enabled: "true", feature_mail_enabled: "true", feature_hub_viewer_enabled: "true",
-          feature_notifications_enabled: "true", feature_dev_mode_enabled: "true",
+          feature_notifications_enabled: "true", feature_dev_mode_enabled: "true", feature_social_enabled: "true",
         };
         let keep = new Set(ALL_MASTER_SEC_KEYS);
         let feat = { ...allFeatOn };
@@ -11728,7 +11731,7 @@
             feature_sync_enabled: "true", feature_notifications_enabled: "true",
             feature_lockdown_enabled: "false", feature_vault_enabled: "false",
             feature_joint_enabled: "false", feature_mail_enabled: "false",
-            feature_hub_viewer_enabled: "false", feature_dev_mode_enabled: "false",
+            feature_hub_viewer_enabled: "false", feature_dev_mode_enabled: "false", feature_social_enabled: "false",
           };
           label = "Minimal preset applied — only core basics shown 🌱";
         } else if (p === "finance") {
@@ -11744,7 +11747,7 @@
           feat = { ...allFeatOn, feature_hub_viewer_enabled: "false", feature_dev_mode_enabled: "false" };
           label = "Student + Finance preset applied 🎓";
         } else if (p === "private_local") {
-          feat = { ...allFeatOn, feature_sync_enabled: "false", feature_mail_enabled: "false", feature_hub_viewer_enabled: "false", feature_dev_mode_enabled: "false" };
+          feat = { ...allFeatOn, feature_sync_enabled: "false", feature_social_enabled: "false", feature_mail_enabled: "false", feature_hub_viewer_enabled: "false", feature_dev_mode_enabled: "false" };
           label = "Private Local Only preset applied 🛡";
         }
         const disabled = ALL_MASTER_SEC_KEYS.filter((k) => !keep.has(k));
@@ -19727,6 +19730,8 @@ Script.complete();`;
     if (openCommBtn) {
       const raw = openCommBtn.dataset.openCommunity;
       if (raw === "privacy") openCommunityModal(null, "privacy");
+      else if (raw === "feed") openCommunityModal(null, "feed");
+      else if (raw === "people") openCommunityModal(null, "members");
       else if (raw === "link") openBulkLinkPlayersModal();
       else openCommunityModal(raw ? Number(raw) : null, "members", "compare");
       return;
@@ -21342,8 +21347,8 @@ Script.complete();`;
   function openSharedItemModal(item, backFn) {
     const Comm = window.LifeLedgerCommunity;
     if (!Comm || !item) return;
-    const kindLbl = item.kind === "run" ? "🏃 Run" : "🥏 Round";
-    const isOwnRound = !!(item.author && item.author.is_self) && item.kind !== "run";
+    const kindLbl = item.kind === "run" ? "🏃 Run" : (item.kind === "workout" ? "💪 Workout" : "🥏 Round");
+    const isOwnRound = !!(item.author && item.author.is_self) && item.kind !== "run" && item.kind !== "workout";
     openModal(`${kindLbl} • ${item.title || ""}`, `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">${backFn ? `<button type="button" class="btn btn-ghost btn-sm" id="ssi-back">‹ Back</button>` : ""}${isOwnRound ? `<button type="button" class="btn btn-primary btn-sm" id="ssi-open-full" title="Open this round in Disc Golf with notes, analytics and editing">Open full round ›</button>` : ""}</div>${Comm.sharedItemDetailHtml(item)}`, true, { skipAutoMode: true });
     const root = document.querySelector(".ll-srd");
     const back = document.getElementById("ssi-back");
@@ -24103,7 +24108,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.16.0";
+      s.src = "/ai_assistant.js?v=12.17.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27529,7 +27534,7 @@ Script.complete();`;
     const pageHost = (pageOpts && pageOpts.host) || null;
     if (!pageHost) {
       // Desktop: Social is a full page now. Every old popup entry point lands here.
-      state.socialTab = (initialTab === "members" && !preselectUserId) ? "profile" : initialTab;
+      state.socialTab = (initialTab === "members" && !preselectUserId) ? "feed" : initialTab;
       state.socialUid = preselectUserId || null;
       state.socialSub = initialProfileSub;
       state.simpleHome = false;
@@ -27598,8 +27603,8 @@ Script.complete();`;
 
     const myUserId = Number(sData.user_id || myProf.user_id || (state.sync && state.sync.me && state.sync.me.user_id) || 0);
     const validTabs = ["profile", "feed", "members", "compare", "boards", "friends", "privacy"];
-    const normInit = initialTab === "members" && !preselectUserId ? "profile" : initialTab;
-    let activeTab = validTabs.includes(normInit) ? normInit : (preselectUserId ? "members" : "profile");
+    const normInit = initialTab === "members" && !preselectUserId ? "feed" : initialTab;
+    let activeTab = validTabs.includes(normInit) ? normInit : (preselectUserId ? "members" : "feed");
     let members = [];
     let feedItems = [];
     let feedFilter = "all";
@@ -27611,7 +27616,9 @@ Script.complete();`;
     let memberSort = "rounds";
     let selectedDetail = null;
     let profRoundsRef = { rows: [], author: null };
-    let profileSubTab = ["rounds", "bag", "runs", "compare"].includes(initialProfileSub) ? initialProfileSub : "rounds";
+    // A profile is a read-only copy of that person's personal tabs: pick a sport, then a section inside it.
+    let profileSport = ["runs", "shoes"].includes(initialProfileSub) ? "running" : "";
+    let profileSubTab = ["overview", "rounds", "courses", "bag", "runs", "shoes", "recent", "compare"].includes(initialProfileSub) ? initialProfileSub : "overview";
     let roundSearch = "";
     let openCommentsKey = "";
     let openCommentsList = [];
@@ -27621,7 +27628,7 @@ Script.complete();`;
     const loadTabData = async (t) => {
       if (!enabled) return;
       try {
-        if (t === "profile" || t === "members" || t === "compare" || t === "privacy") {
+        if (t === "feed" || t === "profile" || t === "members" || t === "compare" || t === "privacy") {
           const [mr, flr] = await Promise.all([
             syncRelay("GET", "/sync/v1/community/members").catch(() => null),
             t === "profile" ? syncRelay("GET", "/sync/v1/community/follows").catch(() => null) : Promise.resolve(null),
@@ -27694,17 +27701,19 @@ Script.complete();`;
       }
 
       const pendCnt = Number(sData.pending_follow_requests || (followsData.pending_requests || []).length || 0);
-      const otherMembers = members.filter((m) => !isSelfMember(m));
+      const _meCtxSoc = deskMeContext({ my_profile: myProf, my_user_id: myUserId });
+      // A placeholder that's really me ("Dylan", "You") is not another player.
+      const otherMembers = members.filter((m) => !isSelfMember(m) && !(isDummyMember(m) && Comm.isMe(m.display_name || m.username, _meCtxSoc)));
       const tabBar = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
           <div class="subtabs" style="flex-wrap:wrap">
-            <button type="button" class="subtab-btn ${activeTab === "profile" ? "active" : ""}" data-comm-nav="profile">👤 My Profile</button>
-            <button type="button" class="subtab-btn ${activeTab === "members" ? "active" : ""}" data-comm-nav="members">🌐 Players (${otherMembers.length})</button>
-            <button type="button" class="subtab-btn ${activeTab === "compare" ? "active" : ""}" data-comm-nav="compare">⚔ Compare</button>
             <button type="button" class="subtab-btn ${activeTab === "feed" ? "active" : ""}" data-comm-nav="feed">📰 Feed</button>
+            <button type="button" class="subtab-btn ${activeTab === "members" ? "active" : ""}" data-comm-nav="members">🌐 People (${otherMembers.length})</button>
+            <button type="button" class="subtab-btn ${activeTab === "compare" ? "active" : ""}" data-comm-nav="compare">⚔ Compare</button>
             <button type="button" class="subtab-btn ${activeTab === "boards" ? "active" : ""}" data-comm-nav="boards">🏆 Boards</button>
             <button type="button" class="subtab-btn ${activeTab === "friends" ? "active" : ""}" data-comm-nav="friends">👥 Friends${pendCnt ? ` (${pendCnt})` : ""}</button>
             <button type="button" class="subtab-btn ${activeTab === "privacy" ? "active" : ""}" data-comm-nav="privacy">🔒 Privacy</button>
+            <button type="button" class="subtab-btn ${activeTab === "profile" ? "active" : ""}" data-comm-nav="profile">👤 My Profile</button>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn btn-ghost btn-sm" id="comm-open-bulk-link">🔗 Link Names</button>
@@ -27717,7 +27726,7 @@ Script.complete();`;
       if (activeTab === "feed") {
         mainHtml = `
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
-            ${[["all", "All Activity"], ["following", "Following"], ["disc_golf", "🥏 Disc Golf"], ["running", "🏃 Running"], ["aces", "★ Aces"]].map(([k, l]) => `<button type="button" class="btn ${feedFilter === k ? "btn-primary" : "btn-ghost"} btn-sm" data-comm-ff="${k}">${l}</button>`).join("")}
+            ${[["all", "All Activity"], ["following", "Following"], ["disc_golf", "🥏 Disc Golf"], ["running", "🏃 Running"], ["workouts", "💪 Workouts"], ["aces", "★ Aces"]].map(([k, l]) => `<button type="button" class="btn ${feedFilter === k ? "btn-primary" : "btn-ghost"} btn-sm" data-comm-ff="${k}">${l}</button>`).join("")}
           </div>
           <div style="display:flex;flex-direction:column;gap:10px;max-height:56vh;overflow-y:auto">
             ${feedItems.length ? feedItems.map((it, fi) => {
@@ -27734,12 +27743,14 @@ Script.complete();`;
                       <span class="muted" style="font-size:11px"> • ${V.esc(it.date || "")}</span>
                     </div>
                   </div>
-                  <span style="display:flex;gap:6px;align-items:center"><span class="badge ${it.kind === "ace" ? "badge-amber" : (isDG ? "badge-green" : "badge-blue")}">${it.kind === "ace" ? "★ ACE" : (isDG ? "🥏 Round" : "🏃 Run")}</span>${it.detail ? `<span class="badge badge-blue" title="Scorecard & GPS map shared">🗺 Map</span>` : ""}<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 9px;font-size:11px" data-comm-open="${fi}">Open ›</button></span>
+                  <span style="display:flex;gap:6px;align-items:center"><span class="badge ${it.kind === "ace" ? "badge-amber" : (isDG ? "badge-green" : "badge-blue")}">${it.kind === "ace" ? "★ ACE" : (isDG ? "🥏 Round" : (it.kind === "workout" ? "💪 Workout" : "🏃 Run"))}</span>${it.detail ? `<span class="badge badge-blue" title="Scorecard & GPS map shared">🗺 Map</span>` : ""}<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 9px;font-size:11px" data-comm-open="${fi}">Open ›</button></span>
                 </div>
                 <div style="font-weight:700;font-size:14px;margin-top:6px">${V.esc(it.title)}${it.subtitle ? ` <span class="muted" style="font-weight:400;font-size:12px">• ${V.esc(it.subtitle)}</span>` : ""}</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:5px;font-size:12px">
                   ${isDG
                     ? `<span><strong>${Comm.fmtDiff(st.diff)}</strong> (${st.score || "—"} / par ${st.par || "—"})</span><span class="muted">${st.holes || 18}H</span>${st.birdies ? `<span class="badge badge-green" style="font-size:10px">${st.birdies} birdie${st.birdies === 1 ? "" : "s"}</span>` : ""}${st.aces ? `<span class="badge badge-amber" style="font-size:10px">★ ${st.aces} ace${st.aces === 1 ? "" : "s"}</span>` : ""}${(it.players || []).length ? `<span class="muted">w/ ${V.esc(it.players.slice(0, 4).join(", "))}</span>` : ""}`
+                    : it.kind === "workout"
+                    ? `${st.duration_min ? `<span><strong>${st.duration_min} min</strong></span>` : ""}${st.effort ? `<span class="badge badge-blue" style="font-size:10px">Effort ${st.effort}/10</span>` : ""}`
                     : `<span><strong>${st.distance_mi ?? 0} mi</strong></span><span class="muted">${st.duration_min ?? 0} min</span><span class="badge badge-blue" style="font-size:10px">${V.esc(st.pace_str || "—")}</span>${st.elevation_ft ? `<span class="muted">↗ ${st.elevation_ft} ft</span>` : ""}`}
                 </div>
                 ${renderReactions(a.user_id, it.item_key, it.reactions, it.comments_count)}
@@ -27752,7 +27763,7 @@ Script.complete();`;
                     </form>
                   </div>` : ""}
               </div>`;
-            }).join("") : `<div class="muted" style="padding:18px;text-align:center">No activity yet! Enable sharing in <strong>🔒 My Privacy</strong> or follow friends on this server.</div>`}
+            }).join("") : `<div class="muted" style="padding:18px;text-align:center">Nothing here yet. This is where friends&apos; rounds, runs and workouts show up. Your own stay in Disc Golf, Running and Workouts. Turn on sharing in <strong>🔒 Privacy</strong> or follow friends on this server.</div>`}
           </div>`;
       } else if (activeTab === "boards") {
         const metrics = [
@@ -28000,44 +28011,77 @@ Script.complete();`;
                   ${(!dSelf && !dDummy) ? `<button type="button" class="btn ${d.is_following ? "btn-ghost" : "btn-primary"} btn-sm" id="btn-comm-follow-det" data-uid="${d.user_id}" data-status="${V.esc(d.follow_status || "")}">${d.is_following ? "✓ Following" : (d.follow_status === "pending" ? "Requested" : "+ Follow")}</button>` : ""}
                 </div>
               </div>
-              <div class="subtabs mb-12" style="flex-wrap:wrap">
-                <button type="button" class="subtab-btn ${profileSubTab === "rounds" ? "active" : ""}" data-comm-psub="rounds">🥏 Rounds (${theirRounds.length})</button>
-                <button type="button" class="subtab-btn ${profileSubTab === "bag" ? "active" : ""}" data-comm-psub="bag">🎒 Bag${bag ? ` (${bag.discs.length})` : ""}</button>
-                <button type="button" class="subtab-btn ${profileSubTab === "runs" ? "active" : ""}" data-comm-psub="runs">🏃 Runs (${theirRuns.length})</button>
-                <button type="button" class="subtab-btn ${profileSubTab === "compare" ? "active" : ""}" data-comm-psub="compare">⚖ Compare</button>
-              </div>
-              ${profileSubTab === "compare" ? `
-                ${dgCmp ? `<div class="table-wrap mb-12"><table><thead><tr><th>Disc Golf</th><th class="right">You</th><th class="right">${V.esc(nameLbl)}</th></tr></thead><tbody>${dgCmp.rows.map((r) => `<tr><td>${V.esc(r.label)}</td><td class="right num"><strong>${V.esc(r.me)}</strong></td><td class="right num"><strong>${V.esc(r.them)}</strong></td></tr>`).join("")}</tbody></table></div>` : `<div class="muted mb-12" style="font-size:12px">Disc Golf stats are private.</div>`}
-                ${dgCmp && dgCmp.shared_courses.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">Shared Courses Head-to-Head</div><div class="table-wrap mb-12"><table><thead><tr><th>Course</th><th class="right">You (Avg/Best)</th><th class="right">${V.esc(nameLbl)} (Avg/Best)</th></tr></thead><tbody>${dgCmp.shared_courses.map((c) => `<tr><td>${V.esc(c.course_name)}</td><td class="right num">${Comm.fmtDiff(c.my_avg_diff)} / ${Comm.fmtDiff(c.my_best)}</td><td class="right num">${Comm.fmtDiff(c.their_avg_diff)} / ${Comm.fmtDiff(c.their_best)}</td></tr>`).join("")}</tbody></table></div>` : ""}
-                ${rnCmp ? `<div class="table-wrap mb-12"><table><thead><tr><th>Running</th><th class="right">You</th><th class="right">${V.esc(nameLbl)}</th></tr></thead><tbody>${rnCmp.map((r) => `<tr><td>${V.esc(r.label)}</td><td class="right num"><strong>${V.esc(r.me)}</strong></td><td class="right num"><strong>${V.esc(r.them)}</strong></td></tr>`).join("")}</tbody></table></div>` : ""}
-                ${d.summary && d.summary.wellness ? `<div class="muted" style="font-size:12px">💪 Workouts: <strong>${d.summary.wellness.workouts_30d || 0}</strong> (30d) • <strong>${d.summary.wellness.workouts_total || 0}</strong> total • <strong>${d.summary.wellness.active_streak_days || 0}d</strong> streak</div>` : ""}
-              ` : profileSubTab === "bag" ? (bag ? `
-                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+              ${(() => {
+                const sports = Comm.memberSports(d);
+                if (!sports.length) return `<div class="card empty-state" style="padding:18px"><p class="muted">${V.esc(nameLbl)} hasn&apos;t shared any Disc Golf, Running or Workout details.</p></div>`;
+                const sp = sports.find((x) => x.key === profileSport) || sports[0];
+                const tabs = Comm.memberSportTabs(sp.key, d);
+                const sub = tabs.find((x) => x.key === profileSubTab) ? profileSubTab : "overview";
+                const kp = Comm.memberSportKpis(sp.key, d);
+                const kpiGrid = `<div class="mb-12" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">${kp.map((k) => `<div class="card" style="padding:10px"><div class="muted" style="font-size:10.5px">${V.esc(k.label)}</div><div class="num" style="font-weight:800;font-size:16px">${V.esc(k.value)}</div></div>`).join("")}</div>`;
+                const cmpTable = (title, rows) => `<div class="table-wrap mb-12"><table><thead><tr><th>${V.esc(title)}</th><th class="right">You</th><th class="right">${V.esc(nameLbl)}</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${V.esc(r.label)}</td><td class="right num"><strong>${V.esc(r.me)}</strong></td><td class="right num"><strong>${V.esc(r.them)}</strong></td></tr>`).join("")}</tbody></table></div>`;
+                let body = "";
+                if (sp.key === "disc_golf") {
+                  if (sub === "overview") {
+                    const together = Comm.roundsWithMember(d.user_id, dgData.rounds || []);
+                    body = `${kpiGrid}${together.length ? `<div class="muted" style="font-size:12px">🤝 You've played <strong>${together.length}</strong> round${together.length === 1 ? "" : "s"} together. Open <strong>Compare</strong> to see them.</div>` : ""}`;
+                  } else if (sub === "rounds") {
+                    body = `<input type="search" id="comm-round-search" value="${V.esc(roundSearch)}" placeholder="Search rounds by course or date…" style="width:100%;margin-bottom:8px;padding:6px 10px;font-size:12px" />
+                ${Comm.memberRoundsNote ? Comm.memberRoundsNote(theirRounds, d) : ""}<div class="table-wrap" style="max-height:320px;overflow:auto"><table><thead><tr><th>Date</th><th>Course</th><th class="right">Score</th><th class="right">vs Par</th></tr></thead><tbody>${fRounds.length ? fRounds.map((rd, ri) => `<tr data-comm-prof-rd="${ri}" style="cursor:pointer" title="Open this round"><td class="muted num">${V.esc(rd.date)}</td><td>${V.esc(rd.course_name)}${rd.layout ? ` <span class="muted">(${V.esc(rd.layout)})</span>` : ""}${rd.is_scramble ? ` <span class="badge badge-blue" style="font-size:9px">Scramble</span>` : ""}${rd.is_partial ? ` <span class="badge badge-amber" style="font-size:9px">Partial</span>` : ""}</td><td class="right num">${rd.total_score || "—"}</td><td class="right num"><strong>${rd.is_partial ? "—" : Comm.fmtDiff(rd.diff)}</strong></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shared rounds yet.</td></tr>`}</tbody></table></div>`;
+                  } else if (sub === "courses") {
+                    body = `<div class="table-wrap" style="max-height:340px;overflow:auto"><table><thead><tr><th>Course</th><th class="right">Rounds</th><th class="right">Avg</th><th class="right">Best</th></tr></thead><tbody>${theirCourses.map((c) => `<tr><td>${V.esc(c.course_name)}</td><td class="right num">${c.rounds}</td><td class="right num">${Comm.fmtDiff(c.avg_diff)}</td><td class="right num"><strong>${Comm.fmtDiff(c.best_diff)}</strong></td></tr>`).join("")}</tbody></table></div>`;
+                  } else if (sub === "bag") {
+                    body = bag ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
                   <span class="badge badge-green">In Bag: ${bag.in_bag_count || 0}</span>
                   ${bag.extras_count ? `<span class="badge badge-neutral">Extras: ${bag.extras_count}</span>` : ""}
                   ${bagCmp && bagCmp.shared_molds.length ? `<span class="badge badge-blue">Shared Molds (${bagCmp.shared_molds.length}): ${V.esc(bagCmp.shared_molds.slice(0, 6).join(", "))}</span>` : ""}
                 </div>
-                <div class="grid g-3" style="gap:8px;max-height:300px;overflow-y:auto">
+                <div class="grid g-3" style="gap:8px;max-height:340px;overflow-y:auto">
                   ${bag.discs.map((dc) => `<div style="padding:10px;border:1px solid var(--border-subtle);border-left:4px solid ${V.esc(dc.color_hex || "#3b82f6")};border-radius:8px;background:var(--surface-2)">
                     <div style="font-weight:700;font-size:13px">${V.esc(dc.name)}${dc.status === "backup" ? ` <span class="badge badge-neutral" style="font-size:9px">Extras</span>` : ""}</div>
                     <div class="muted" style="font-size:11px">${V.esc([dc.brand, dc.plastic, dc.weight_g ? `${dc.weight_g}g` : ""].filter(Boolean).join(" • "))}</div>
                     <div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap">
-                      ${[dc.speed, dc.glide, dc.turn, dc.fade].some((v) => v != null) ? `<span class="flight-pill" style="font-size:10px">${dc.speed ?? "—"}|${dc.glide ?? "—"}|${dc.turn ?? "—"}|${dc.fade ?? "—"}${dc.stability_num != null ? `|${dc.stability_num}` : ""}</span>` : ""}
+                      ${[dc.speed, dc.glide, dc.turn, dc.fade].some((v) => v != null) ? `<span class="flight-pill" style="font-size:10px">${dc.speed ?? "—"}|${dc.glide ?? "—"}|${dc.turn ?? "—"}|${dc.fade ?? "—"}</span>` : ""}
                       ${dc.stability && dc.stability !== "Unlisted" ? `<span class="badge badge-neutral" style="font-size:9.5px">${V.esc(dc.stability)}</span>` : ""}
                       ${dc.aces > 0 ? `<span class="badge badge-amber" style="font-size:9.5px">★ ${dc.aces}</span>` : ""}
                     </div>
                   </div>`).join("")}
-                </div>
-              ` : `<div class="muted" style="padding:12px">This member hasn&apos;t shared their Disc Golf bag.</div>`)
-              : profileSubTab === "rounds" ? `
-                ${theirCourses.length ? `<div class="table-wrap mb-12" style="max-height:140px;overflow:auto"><table><thead><tr><th>Course</th><th class="right">Rounds</th><th class="right">Avg</th><th class="right">Best</th></tr></thead><tbody>${theirCourses.map((c) => `<tr><td>${V.esc(c.course_name)}</td><td class="right num">${c.rounds}</td><td class="right num">${Comm.fmtDiff(c.avg_diff)}</td><td class="right num"><strong>${Comm.fmtDiff(c.best_diff)}</strong></td></tr>`).join("")}</tbody></table></div>` : ""}
-                <input type="search" id="comm-round-search" value="${V.esc(roundSearch)}" placeholder="Search rounds by course or date…" style="width:100%;margin-bottom:8px;padding:6px 10px;font-size:12px" />
-                ${Comm.memberRoundsNote ? Comm.memberRoundsNote(theirRounds, d) : ""}<div class="table-wrap" style="max-height:220px;overflow:auto"><table><thead><tr><th>Date</th><th>Course</th><th class="right">Score</th><th class="right">vs Par</th></tr></thead><tbody>${fRounds.length ? fRounds.map((rd, ri) => `<tr data-comm-prof-rd="${ri}" style="cursor:pointer" title="Open this round"><td class="muted num">${V.esc(rd.date)}</td><td>${V.esc(rd.course_name)}${rd.layout ? ` <span class="muted">(${V.esc(rd.layout)})</span>` : ""}${rd.is_scramble ? ` <span class="badge badge-blue" style="font-size:9px">Scramble</span>` : ""}${rd.is_partial ? ` <span class="badge badge-amber" style="font-size:9px">Partial</span>` : ""}</td><td class="right num">${rd.total_score || "—"}</td><td class="right num"><strong>${rd.is_partial ? "—" : Comm.fmtDiff(rd.diff)}</strong></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shared rounds yet.</td></tr>`}</tbody></table></div>
-              ` : `
-                ${rn.prs ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${rn.prs.longest_run_mi ? `<span class="badge badge-blue">Longest: ${rn.prs.longest_run_mi} mi</span>` : ""}${rn.prs.fastest_pace_str ? `<span class="badge badge-green">Fastest Pace: ${V.esc(rn.prs.fastest_pace_str)}</span>` : ""}${rn.prs.fastest_5k_str ? `<span class="badge badge-amber">5K: ${V.esc(rn.prs.fastest_5k_str)}</span>` : ""}${rn.prs.fastest_10k_str ? `<span class="badge badge-amber">10K: ${V.esc(rn.prs.fastest_10k_str)}</span>` : ""}</div>` : ""}
-                ${theirShoes.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">Running Shoe Rotation</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${theirShoes.map((s) => `<span class="badge badge-neutral">👟 ${V.esc(s.brand)} ${V.esc(s.model)} • ${s.miles} mi</span>`).join("")}</div>` : ""}
-                <div class="table-wrap" style="max-height:220px;overflow:auto"><table><thead><tr><th>Date</th><th>Run</th><th class="right">Dist</th><th class="right">Pace</th></tr></thead><tbody>${theirRuns.length ? theirRuns.map((r) => `<tr><td class="muted num">${V.esc(r.date)}</td><td>${V.esc(r.title || "Run")}${r.shoe ? ` <span class="muted">• ${V.esc(r.shoe)}</span>` : ""}</td><td class="right num">${r.distance_mi} mi</td><td class="right num"><strong>${V.esc(r.pace_str || "—")}</strong></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shared runs yet.</td></tr>`}</tbody></table></div>
-              `}
+                </div>` : `<div class="muted" style="padding:12px">This member hasn&apos;t shared their Disc Golf bag.</div>`;
+                  } else {
+                    const together = Comm.roundsWithMember(d.user_id, dgData.rounds || []);
+                    body = `${dgCmp ? cmpTable("Disc Golf", dgCmp.rows) : `<div class="muted mb-12" style="font-size:12px">Disc Golf stats are private.</div>`}
+                ${dgCmp && dgCmp.shared_courses.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">Shared Courses Head-to-Head</div><div class="table-wrap mb-12"><table><thead><tr><th>Course</th><th class="right">You (Avg/Best)</th><th class="right">${V.esc(nameLbl)} (Avg/Best)</th></tr></thead><tbody>${dgCmp.shared_courses.map((c) => `<tr><td>${V.esc(c.course_name)}</td><td class="right num">${Comm.fmtDiff(c.my_avg_diff)} / ${Comm.fmtDiff(c.my_best)}</td><td class="right num">${Comm.fmtDiff(c.their_avg_diff)} / ${Comm.fmtDiff(c.their_best)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+                ${bagCmp ? `<div class="muted mb-12" style="font-size:12px">🎒 Bag overlap: <strong>${bagCmp.shared_molds.length}</strong> shared mold(s)${bagCmp.shared_molds.length ? ` (${V.esc(bagCmp.shared_molds.slice(0, 8).join(", "))})` : ""}</div>` : ""}
+                ${together.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">Rounds you played together (from your own records)</div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Course</th><th class="right">You</th><th class="right">${V.esc(nameLbl)}</th></tr></thead><tbody>${together.slice(0, 20).map((t) => `<tr><td class="muted num">${V.esc(t.round.date)}</td><td>${V.esc(t.round.course_name)}</td><td class="right num">${t.myRow ? V.esc(String(t.myRow.total_score || "—")) : "—"}</td><td class="right num"><strong>${V.esc(String(t.theirRow.total_score || "—"))}</strong></td></tr>`).join("")}</tbody></table></div>` : ""}`;
+                  }
+                } else if (sp.key === "running") {
+                  if (sub === "overview") {
+                    body = `${kpiGrid}${rn.prs ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${rn.prs.fastest_pace_str ? `<span class="badge badge-green">Fastest Pace: ${V.esc(rn.prs.fastest_pace_str)}</span>` : ""}</div>` : ""}`;
+                  } else if (sub === "runs") {
+                    body = `<div class="table-wrap" style="max-height:340px;overflow:auto"><table><thead><tr><th>Date</th><th>Run</th><th class="right">Dist</th><th class="right">Pace</th></tr></thead><tbody>${theirRuns.length ? theirRuns.map((r) => `<tr><td class="muted num">${V.esc(r.date)}</td><td>${V.esc(r.title || "Run")}${r.shoe ? ` <span class="muted">• ${V.esc(r.shoe)}</span>` : ""}</td><td class="right num">${r.distance_mi} mi</td><td class="right num"><strong>${V.esc(r.pace_str || "—")}</strong></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shared runs yet.</td></tr>`}</tbody></table></div>`;
+                  } else if (sub === "shoes") {
+                    body = `<div style="display:flex;gap:6px;flex-wrap:wrap">${theirShoes.map((sh) => `<span class="badge badge-neutral">👟 ${V.esc(sh.brand)} ${V.esc(sh.model)} • ${sh.miles} mi</span>`).join("")}</div>`;
+                  } else {
+                    body = rnCmp ? cmpTable("Running", rnCmp) : `<div class="muted" style="font-size:12px">Running stats are private.</div>`;
+                  }
+                } else {
+                  const wl = (d.summary && d.summary.wellness) || {};
+                  if (sub === "overview") {
+                    const types = Object.entries(wl.workout_types || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
+                    body = `${kpiGrid}${types.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${types.map(([t, n]) => `<span class="badge badge-neutral">${V.esc(t)} × ${n}</span>`).join("")}</div>` : ""}`;
+                  } else if (sub === "recent") {
+                    const wr = Array.isArray(wl.recent_workouts) ? wl.recent_workouts : [];
+                    body = `<div class="table-wrap" style="max-height:340px;overflow:auto"><table><thead><tr><th>Date</th><th>Workout</th><th class="right">Time</th><th class="right">Effort</th></tr></thead><tbody>${wr.length ? wr.map((w) => `<tr><td class="muted num">${V.esc(w.date)}</td><td>${V.esc(w.title || w.type || "Workout")}${w.title && w.type && w.title !== w.type ? ` <span class="muted">• ${V.esc(w.type)}</span>` : ""}</td><td class="right num">${w.duration_min ? `${w.duration_min} min` : "—"}</td><td class="right num">${w.effort ? `${w.effort}/10` : "—"}</td></tr>`).join("") : `<tr><td colspan="4" class="muted">No recent workouts shared yet.</td></tr>`}</tbody></table></div>`;
+                  } else {
+                    body = cmpTable("Workouts", Comm.compareWorkouts(myLiveSum, d.summary));
+                  }
+                }
+                return `
+              ${sports.length > 1 ? `<div class="subtabs mb-8" style="flex-wrap:wrap">${sports.map((x) => `<button type="button" class="subtab-btn ${x.key === sp.key ? "active" : ""}" data-comm-sport="${x.key}">${x.label}</button>`).join("")}</div>` : ""}
+              <div class="muted mb-8" style="font-size:11.5px">👀 Viewing ${V.esc(nameLbl)}&apos;s ${V.esc(sp.label.replace(/^\S+\s/, ""))} — read-only, only what they chose to share.</div>
+              <div class="subtabs mb-12" style="flex-wrap:wrap">${tabs.map((x) => `<button type="button" class="subtab-btn ${x.key === sub ? "active" : ""}" data-comm-psub="${x.key}">${x.label}</button>`).join("")}</div>
+              ${body}`;
+              })()}
             </div>`;
         })() : "";
 
@@ -28091,11 +28135,14 @@ Script.complete();`;
       document.querySelectorAll("[data-comm-psub]").forEach((b) => {
         b.onclick = () => { profileSubTab = b.dataset.commPsub; renderBody(undefined); };
       });
+      document.querySelectorAll("[data-comm-sport]").forEach((b) => {
+        b.onclick = () => { profileSport = b.dataset.commSport; profileSubTab = "overview"; renderBody(undefined); };
+      });
       document.querySelectorAll("[data-comm-row]").forEach((r) => {
-        r.onclick = (ev) => { if (ev.target.closest("button, a, input, select")) return; profileSubTab = "rounds"; renderBody(Number(r.dataset.commRow)); };
+        r.onclick = (ev) => { if (ev.target.closest("button, a, input, select")) return; profileSport = ""; profileSubTab = "overview"; renderBody(Number(r.dataset.commRow)); };
       });
       document.querySelectorAll("[data-comm-view-profile]").forEach((b) => {
-        b.onclick = () => { profileSubTab = "rounds"; renderBody(Number(b.dataset.commViewProfile)); };
+        b.onclick = () => { profileSport = ""; profileSubTab = "overview"; renderBody(Number(b.dataset.commViewProfile)); };
       });
       document.querySelectorAll("[data-comm-view]").forEach((b) => {
         b.onclick = () => { profileSubTab = "compare"; renderBody(Number(b.dataset.commView)); };
@@ -28555,7 +28602,8 @@ Script.complete();`;
         if (state.view === "disc_golf") renderCurrentView();
       }
       return res;
-    } catch {
+    } catch (err) {
+      console.warn("Social auto-link skipped:", err);
       return null;
     } finally {
       state._autoLinkRunning = false;

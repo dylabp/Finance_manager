@@ -2645,7 +2645,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.16.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.17.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6269,6 +6269,7 @@ window.PulseViews = (function () {
                   ["dev_legacy_vault_enabled", "🔐 Legacy Safe & Vault (Dev)", "Disabled by default — legacy data stays preserved. Use File Cabinet instead."],
                   ["feature_joint_enabled", "👥 Household & Joint", "Household members, shared accounts, job assignment & split tracking."],
                   ["feature_mail_enabled", "✉ Built-in Mail Client", "Optional live IMAP/SMTP email client inside LifeLedger."],
+                  ["feature_social_enabled", "🌐 Social (friends & feed)", "See friends' rounds, runs and workouts on your sync server. Off hides Social and the profile links; your own data and links are kept."],
                   ["feature_hub_viewer_enabled", "🌐 Personal Hub Viewer", "In-app launcher for custom sites & world maps."],
                   ["feature_notifications_enabled", "🔔 Notifications & Autostart", "Desktop reminders & silent login background service."],
                   ["feature_dev_mode_enabled", "🧪 Developer Mode", "SQLite inspector, diagnostics & indicator test tools."],
@@ -6441,7 +6442,7 @@ window.PulseViews = (function () {
                 <div style="font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;opacity:0.78;margin-bottom:8px">${esc(grp.title)}</div>
         <div class="grid g-2">
                   ${grp.items.map(([k, title, desc]) => {
-                    const defaultOnFeat = new Set(["feature_sync_enabled", "feature_notifications_enabled"]);
+                    const defaultOnFeat = new Set(["feature_sync_enabled", "feature_notifications_enabled", "feature_social_enabled"]);
                     const enabled = grp.kind === "feature"
                       ? (defaultOnFeat.has(k) ? settings[k] !== "false" : settings[k] === "true")
                       : !disabledSet.has(k);
@@ -7840,7 +7841,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.16.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.17.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -7952,7 +7953,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.16.0")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.17.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8592,7 +8593,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.16.0",
+                  appVersion: diag.app_version || "10.17.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -10672,7 +10673,8 @@ window.PulseViews = (function () {
   function renderDiscGolf(data, state) {
     const s = data.summary;
     const bag = data.bag_analytics;
-    const tab = state.dgTab || "metrics";
+    // The old "Social" sub-tab is gone (Social has its own page now): anything that still points at it lands on People.
+    const tab = state.dgTab === "social" ? "people" : (state.dgTab || "metrics");
     const bagFilter = state.dgBagFilter || "in_bag";
     const filteredDiscs = bagFilter === "all"
       ? data.discs
@@ -10725,68 +10727,6 @@ window.PulseViews = (function () {
         }).join("")}
       </div>`;
     };
-    const renderSocialPanel = (sport) => {
-      const isDG = sport === "disc_golf";
-      const comm = (state.lastData && state.lastData.community) || null;
-      const Comm = window.LifeLedgerCommunity;
-      const members = (comm && Array.isArray(comm.members)) ? comm.members.filter((m) => isDG ? m.share_disc_golf : m.share_running) : [];
-      const myProf = (comm && comm.my_profile) || {};
-      const statusBadge = !comm
-        ? `<span class="badge badge-neutral">Not Loaded</span>`
-        : comm.error
-          ? `<span class="badge badge-neutral">Offline / Sign In</span>`
-          : !comm.enabled
-            ? `<span class="badge badge-amber">Disabled on Server</span>`
-            : myProf.is_public
-              ? `<span class="badge badge-green">Your Profile: Public</span>`
-              : `<span class="badge badge-neutral">Your Profile: Private</span>`;
-      return `
-        <div class="card mb-16">
-          <div class="card-header" style="flex-wrap:wrap;gap:10px">
-            <div>
-              <div class="card-title">🌐 ${isDG ? "Disc Golf" : "Running"} Social &amp; Compare ${statusBadge}</div>
-              <div class="card-subtitle">See opted-in members on your same sync server, assign them to saved teammates, and compare ${isDG ? "rounds, avg scores &amp; shared courses" : "miles, runs &amp; paces"}.</div>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-ghost btn-sm" data-social-refresh="${sport}">↻ Refresh</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-action="${isDG ? "manage-dg-people" : "manage-run-people"}">👥 ${isDG ? "Teammates" : "Buddies"}</button>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button type="button" class="btn btn-ghost btn-sm" data-open-community="link">🔗 Link Players</button>
-                <button type="button" class="btn btn-primary btn-sm" data-open-community="privacy">🔒 My Privacy</button>
-              </div>
-            </div>
-          </div>
-          ${!comm ? `<div class="muted" style="padding:10px 0;font-size:12.5px">Loading server members…</div>`
-            : comm.error ? (comm.is_signed_in && !comm.needs_auth
-              ? `<div class="vault-security-banner warn" style="margin-top:0"><span>⚠️</span><div style="flex:1">Could not load member profiles from your sync server${comm.error_msg ? `: <strong>${esc(comm.error_msg)}</strong>` : ""}${comm.status ? ` (HTTP ${comm.status})` : ""}. You are signed in — tap <strong>Refresh</strong> to retry or check that the Sync Server is running the latest version.</div><button type="button" class="btn btn-ghost btn-sm" data-social-refresh="${sport}">↻ Refresh</button></div>`
-              : `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div style="flex:1">${comm.status === 401 ? "Your Sync Server session expired — sign in again in" : "Sign in to a <strong>LifeLedger Sync Server</strong> in"} <strong>Settings → Cloud Sync</strong> to view and compare with other members.</div><button type="button" class="btn btn-ghost btn-sm" data-social-refresh="${sport}">↻ Retry</button></div>`)
-            : !comm.enabled ? `<div class="vault-security-banner warn" style="margin-top:0"><span>🔒</span><div><strong>Member Profiles are disabled on this sync server.</strong> Ask your server admin to turn on <strong>Allow opt-in Member Profiles &amp; Compare</strong> in the Admin Console.</div></div>`
-            : members.length ? `<div class="grid g-2" style="gap:10px">
-                ${members.map((m) => {
-                  const dg = (m.summary && m.summary.disc_golf) || {};
-                  const rn = (m.summary && m.summary.running) || {};
-                  const lk = Comm ? Comm.getLinkedPlayersForUser(m.user_id) : [];
-                  return `<div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:12px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-                    <div>
-                      <div style="font-weight:700;font-size:14px">${esc(m.avatar_emoji || "👤")} ${esc(m.display_name || m.username)} <span class="muted" style="font-size:11.5px">@${esc(m.username)}</span></div>
-                      <div class="muted" style="font-size:11.5px;margin-top:2px">
-                        ${isDG
-                          ? `🥏 ${dg.rounds_count || 0} rds • Avg ${dg.avg_diff != null ? (dg.avg_diff === 0 ? "E" : (dg.avg_diff > 0 ? `+${dg.avg_diff}` : dg.avg_diff)) : "—"} • ${dg.aces || 0} ace${(dg.aces || 0) === 1 ? "" : "s"}${dg.favorite_course ? ` • ${esc(dg.favorite_course)}` : ""}`
-                          : `🏃 ${rn.total_miles || 0} mi • ${rn.runs_count || 0} runs • Avg ${esc(rn.avg_pace_str || "—")}`}
-                        ${lk.length ? ` • <span class="badge badge-blue" style="font-size:9.5px">Linked: ${esc(lk.join(", "))}</span>` : ""}
-                      </div>
-                    </div>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap">
-                      <button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${m.user_id}">👤 View Profile</button>
-                      <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">⚖ Compare</button>
-                    </div>
-                  </div>`;
-                }).join("")}
-              </div>`
-            : `<div class="empty-state" style="padding:18px">No public members have shared ${isDG ? "Disc Golf" : "Running"} yet. Click <strong>🔒 Privacy &amp; Members</strong> to opt in or invite friends on your server!</div>`}
-        </div>`;
-    };
-
       const renderPendingRoundTags = () => {
         const comm = (state.lastData && state.lastData.community) || null;
         const pending = (comm && Array.isArray(comm.pendingRounds)) ? comm.pendingRounds : [];
@@ -10839,7 +10779,7 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-dg-tab="metrics">Overview</button>
             <button class="subtab-btn ${tab === "rounds" ? "active" : ""}" data-dg-tab="rounds">Rounds (${s.rounds_played})</button>
             <button class="subtab-btn ${tab === "courses" ? "active" : ""}" data-dg-tab="courses">Courses (${(data.course_presets || []).length})</button>
-            <button class="subtab-btn ${tab === "people" || tab === "social" ? "active" : ""}" data-dg-tab="people">People &amp; Social${pendingTagCount ? ` <span class="badge badge-green" style="font-size:9px;margin-left:3px">${pendingTagCount}</span>` : ""}</button>
+            <button class="subtab-btn ${tab === "people" || tab === "social" ? "active" : ""}" data-dg-tab="people">People${pendingTagCount ? ` <span class="badge badge-green" style="font-size:9px;margin-left:3px">${pendingTagCount}</span>` : ""}</button>
             <button class="subtab-btn ${tab === "analytics" ? "active" : ""}" data-dg-tab="analytics">Analytics</button>
             <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-dg-tab="pbs">PBs</button>
             <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">Bag (${bag.in_bag_count})</button>
@@ -11444,119 +11384,51 @@ window.PulseViews = (function () {
                 const lk = Comm ? Comm.getLinkedMember(p.name) : null;
                 if (lk && Array.isArray(lk.aliases)) lk.aliases.forEach((a) => seenNames.add(norm(a)));
               });
+              // Every spelling of me ("You", my username, "Dylan P", a typo) is ONE person, never a second card.
+              const _commMe = (state.lastData.community && state.lastData.community.my_profile) || {};
+              const meCtxP = Comm && Comm.meContext ? Comm.meContext({
+                username: _commMe.username || (state.sync && state.sync.me && state.sync.me.username) || "",
+                display_name: _commMe.display_name || "",
+                userId: Number(_commMe.user_id || (state.lastData.community && state.lastData.community.my_user_id) || 0),
+                extra: savedPeople.filter((p) => Number(p.is_me || 0) === 1).map((p) => p.name),
+              }) : null;
+              const isMeP = (n) => Boolean(Comm && Comm.isMe && Comm.isMe(n, meCtxP));
+              const hasSavedMeP = savedPeople.some((p) => Number(p.is_me || 0) === 1);
+              let meHistoryDone = hasSavedMeP;
               const historyOnly = [];
               allRounds.forEach((r) => (r.scores || []).forEach((sc) => {
                 const parts = Comm && Comm.splitTeamNames ? Comm.splitTeamNames(sc.player_name) : [sc.player_name];
                 parts.forEach((pt) => {
                   const k = norm(pt);
-                  if (k && !seenNames.has(k)) { seenNames.add(k); historyOnly.push({ name: pt, is_me: sc.is_me && parts.length === 1 }); }
+                  if (!k || seenNames.has(k)) return;
+                  if (isMeP(pt) || (sc.is_me && parts.length === 1)) {
+                    seenNames.add(k);
+                    if (!meHistoryDone) { meHistoryDone = true; historyOnly.push({ name: pt, is_me: true }); }
+                    return;
+                  }
+                  seenNames.add(k);
+                  historyOnly.push({ name: pt, is_me: false });
                 });
               }));
-              const commStateD = state.lastData.community || null;
-              const myUidDir = Number(((commStateD && commStateD.my_profile) || {}).user_id || 0);
-              const coveredUids = new Set();
-              [...savedPeople, ...historyOnly].forEach((x) => {
-                const lk = Comm ? Comm.getLinkedMember(x.name) : null;
-                if (lk && lk.user_id) coveredUids.add(Number(lk.user_id));
-              });
-              const socialOnly = ((commStateD && Array.isArray(commStateD.members)) ? commStateD.members : []).filter((m) => {
-                if (!m || !m.user_id) return false;
-                if (m.is_self || (myUidDir > 0 && Number(m.user_id) === myUidDir)) return false;
-                if (coveredUids.has(Number(m.user_id))) return false;
-                return Boolean(m.share_disc_golf || m.share_running || m.is_dummy || (m.summary && m.summary.disc_golf));
-              });
-              const allSocialMembers = ((commStateD && Array.isArray(commStateD.members)) ? commStateD.members : []).filter((m) => {
-                if (!m || !m.user_id) return false;
-                if (m.is_self || (myUidDir > 0 && Number(m.user_id) === myUidDir)) return false;
-                return Boolean(m.share_disc_golf || m.share_running || m.is_dummy || (m.summary && m.summary.disc_golf));
-              });
-              const socialRealMembers = allSocialMembers.filter((m) => !m.is_dummy && Number(m.user_id) > 0);
-              const myProfD = (commStateD && commStateD.my_profile) || {};
-              const socStatusBadge = !commStateD
-                ? `<span class="badge badge-neutral">Loading…</span>`
-                : commStateD.error
-                  ? `<span class="badge badge-amber">${commStateD.is_signed_in && !commStateD.needs_auth ? "Server Error" : "Sign In Needed"}</span>`
-                  : !commStateD.enabled
-                    ? `<span class="badge badge-amber">Disabled on Server</span>`
-                    : myProfD.is_public
-                      ? `<span class="badge badge-green">Public Profile</span>`
-                      : `<span class="badge badge-neutral">Private Profile</span>`;
-              const extraSavedPeople = savedPeople.filter((p) => {
-                const lk = Comm ? Comm.getLinkedMember(p.name) : null;
-                return !(Comm && Comm.isOtherRealSocial ? Comm.isOtherRealSocial(lk, myUidDir) : (lk && !lk.is_dummy && Number(lk.user_id) > 0 && (myUidDir <= 0 || Number(lk.user_id) !== myUidDir)));
-              });
-              const extraHistoryOnly = historyOnly.filter((h) => {
-                const lk = Comm ? Comm.getLinkedMember(h.name) : null;
-                return !(Comm && Comm.isOtherRealSocial ? Comm.isOtherRealSocial(lk, myUidDir) : (lk && !lk.is_dummy && Number(lk.user_id) > 0 && (myUidDir <= 0 || Number(lk.user_id) !== myUidDir)));
-              });
+              const extraSavedPeople = savedPeople;
+              const extraHistoryOnly = historyOnly;
+              const s_socialOn = (state.meta && state.meta.settings && state.meta.settings.feature_social_enabled) !== "false";
               return `
                 ${renderPendingRoundTags()}
                 <div class="card mb-16">
                   <div class="card-header" style="flex-wrap:wrap;gap:10px;margin-bottom:0">
                     <div>
-                      <div class="card-title">👥 People &amp; Social ${socStatusBadge}</div>
-                      <div class="card-subtitle">Social accounts auto-link by name (with manual overrides). Add <strong>Extra Players</strong> only for guests without a sync account.</div>
+                      <div class="card-title">👥 People</div>
+                      <div class="card-subtitle">Everyone you've played with, and how you stack up against them. If a name matches someone on Social (spelling doesn't have to be perfect), it links automatically and their profile is one tap away.</div>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
-                      <button type="button" class="btn btn-ghost btn-sm" data-social-refresh="disc_golf">↻ Refresh</button>
-                      <button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="">🔗 Link / Override</button>
-                      <button type="button" class="btn btn-ghost btn-sm" data-open-community="privacy">🔒 My Privacy</button>
-                      <button type="button" class="btn btn-primary btn-sm" data-dg-person-new="1">+ Extra Player</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="">🔗 Link names</button>
+                      ${s_socialOn ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community="feed">🌐 Open Social</button>` : ""}
+                      <button type="button" class="btn btn-primary btn-sm" data-dg-person-new="1">+ Add person</button>
                     </div>
                   </div>
-                  ${!commStateD ? `<div class="muted" style="padding:10px 0 0;font-size:12.5px">Loading sync server members…</div>`
-                    : commStateD.error ? (commStateD.is_signed_in && !commStateD.needs_auth
-                      ? `<div class="vault-security-banner warn" style="margin-top:10px"><span>⚠️</span><div style="flex:1">Could not load member profiles from your sync server${commStateD.error_msg ? `: <strong>${esc(commStateD.error_msg)}</strong>` : ""}${commStateD.status ? ` (HTTP ${commStateD.status})` : ""}. You are signed in — tap <strong>Refresh</strong> to retry.</div></div>`
-                      : `<div class="vault-security-banner warn" style="margin-top:10px"><span>ℹ️</span><div style="flex:1">${commStateD.status === 401 ? "Your Sync Server session expired — sign in again in" : "Sign in to a <strong>LifeLedger Sync Server</strong> in"} <strong>Settings → Cloud Sync</strong> to auto-sync people &amp; compare stats.</div></div>`)
-                    : !commStateD.enabled ? `<div class="vault-security-banner warn" style="margin-top:10px"><span>🔒</span><div><strong>Member Profiles are disabled on this sync server.</strong> Ask your server admin to enable them.</div></div>`
-                    : ""}
                 </div>
-                ${socialRealMembers.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin:4px 0 8px">🌐 Social Accounts (${socialRealMembers.length})</div>
-                <div class="grid g-2 mb-16">
-                  ${socialRealMembers.map((m) => {
-                    const dg = (m.summary && m.summary.disc_golf) || {};
-                    const linkedNames = Comm && Comm.getLinkedPlayersForUser ? Comm.getLinkedPlayersForUser(m.user_id) : [];
-                    const localMatch = [...savedPeople, ...historyOnly].find((x) => {
-                      const lk = Comm ? Comm.getLinkedMember(x.name) : null;
-                      return lk && Number(lk.user_id) === Number(m.user_id);
-                    }) || null;
-                    const localSt = localMatch ? buildPersonStats(localMatch.name) : null;
-                    const h2hTot = localSt ? (localSt.wins + localSt.losses + localSt.ties) : 0;
-                    const rCnt = Math.max(Number(dg.rounds_count || 0), localSt ? localSt.count : 0);
-                    const bDiff = dg.best_diff != null ? parTxt(dg.best_diff) : (localSt && localSt.bestDiff != null ? parTxt(localSt.bestDiff) : "—");
-                    const aDiff = dg.avg_diff != null ? parTxt(dg.avg_diff) : (localSt && localSt.avgDiff != null ? parTxt(localSt.avgDiff) : "—");
-                    return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
-                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
-                        <div style="min-width:0">
-                          <div style="font-weight:800;font-size:16px;display:flex;align-items:center;gap:7px;flex-wrap:wrap">
-                            <span>${esc(m.avatar_emoji || "👤")}</span>
-                            ${esc(m.display_name || m.username || "Member")}
-                            <span class="badge badge-blue" style="font-size:9.5px">@${esc(m.username || "")}</span>
-                          </div>
-                          ${linkedNames.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px"><span class="muted" style="font-size:10.5px">Linked:</span>${linkedNames.map((ln) => `<span class="badge badge-neutral" style="display:inline-flex;align-items:center;gap:3px;font-size:10px;padding:2px 6px">${esc(ln)}<button type="button" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:800;padding:0 1px;font-size:11px;line-height:1" title="Remove link for ${esc(ln)}" data-dg-unlink-name="${esc(ln)}">×</button></span>`).join("")}${linkedNames.length >= 3 ? `<button type="button" class="btn btn-ghost btn-sm" style="font-size:10px;padding:2px 6px;color:#fbbf24" data-dg-bulk-link="">Manage / Fix</button>` : ""}</div>` : ""}
-                        </div>
-                      </div>
-                      ${h2hTot > 0 ? `<div style="background:var(--surface-2);border-radius:10px;padding:7px 10px">
-                        <div style="display:flex;justify-content:space-between;font-size:10.5px;margin-bottom:4px"><span class="muted">Head-to-Head (Them vs You)</span><strong class="num">${localSt.wins}W – ${localSt.losses}L – ${localSt.ties}T</strong></div>
-                        <div style="display:flex;height:7px;border-radius:99px;overflow:hidden;gap:1px">
-                          ${localSt.wins ? `<div style="flex:${localSt.wins};background:#ef4444" title="They won ${localSt.wins}"></div>` : ""}
-                          ${localSt.ties ? `<div style="flex:${localSt.ties};background:#64748b" title="Tied ${localSt.ties}"></div>` : ""}
-                          ${localSt.losses ? `<div style="flex:${localSt.losses};background:#00c805" title="You won ${localSt.losses}"></div>` : ""}
-                        </div>
-                      </div>` : ""}
-                      <div class="grid g-3" style="gap:8px">
-                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Rounds</div><div class="num" style="font-weight:800;font-size:15px">${rCnt}</div></div>
-                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">${h2hTot > 0 ? "Them vs You" : "Best vs Par"}</div><div class="num" style="font-weight:800;font-size:14px">${h2hTot > 0 ? `${localSt.wins}-${localSt.losses}-${localSt.ties}` : bDiff}</div></div>
-                        <div style="background:var(--surface-2);border-radius:10px;padding:8px 10px"><div class="muted" style="font-size:10.5px">Avg vs Par</div><div class="num" style="font-weight:800;font-size:15px">${aDiff}</div></div>
-                      </div>
-                      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle);align-items:center">
-                        <button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${m.user_id}">👤 View Profile</button>
-                        <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">⚖ Compare</button>
-                      </div>
-                    </div>`;
-                  }).join("")}
-                </div>` : ""}
-                <div class="muted" style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin:4px 0 8px">👥 Extra / Guest Players (${extraSavedPeople.length + extraHistoryOnly.length})</div>
+                <div class="muted" style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin:4px 0 8px">👥 Players from your rounds (${extraSavedPeople.length + extraHistoryOnly.length})</div>
                 <div class="grid g-2">
                   ${extraSavedPeople.length ? extraSavedPeople.map((p) => {
                     const st = buildPersonStats(p.name);
@@ -11607,11 +11479,11 @@ window.PulseViews = (function () {
                         }).join("")}
                       </div>` : `<div class="muted" style="font-size:12px">No rounds logged yet.</div>`}
                       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle);align-items:center">
-                        ${isOtherSoc ? `
-                          <button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${lk.user_id}">👤 View Profile</button>
-                          <button type="button" class="btn btn-primary btn-sm" data-open-community="${lk.user_id}">⚖ Compare</button>
-                        ` : `
-                          <button type="button" class="btn btn-primary btn-sm" data-dg-person-edit="${p.id}">Edit</button>
+                        ${isOtherSoc && s_socialOn ? `
+                          <button type="button" class="btn btn-primary btn-sm" data-open-community-profile="${lk.user_id}">🌐 Social profile →</button>
+                        ` : ""}
+                        ${`
+                          <button type="button" class="btn btn-ghost btn-sm" data-dg-person-edit="${p.id}">Edit</button>
                           ${p.is_me
                             ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-unme="${esc(p.name)}" title="Remove You/Me flag from this name">✓ You (Remove)</button>`
                             : `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-add-me="${esc(p.name)}" title="Add this name as ALSO you (supports multiple names)">+ Also Me</button><button type="button" class="btn btn-ghost btn-sm" data-dg-person-set-me="${esc(p.name)}" title="Make ONLY this player You across all solo rounds">Only Me</button>`}
@@ -11622,13 +11494,13 @@ window.PulseViews = (function () {
                             return dup ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-merge-from="${esc(p.name)}" data-dg-person-merge-into="${esc(dup.name)}" title="Merge all rounds from ${esc(p.name)} into ${esc(dup.name)}">⇄ Merge → ${esc(dup.name)}</button>` : "";
                           })() : ""}
                           ${!p.is_me ? (lk
-                            ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${lk.user_id}">👤 Profile</button><button type="button" class="btn btn-ghost btn-sm" data-open-community="${lk.user_id}">⚖ Compare</button><button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Aliases (${(lk.aliases || [p.name]).length})</button>`
+                            ? `${s_socialOn && !isOtherSoc ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${lk.user_id}">👤 Profile</button>` : ""}${s_socialOn ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community="${lk.user_id}">⚖ Compare</button>` : ""}<button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Aliases (${(lk.aliases || [p.name]).length})</button>`
                             : `<button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Link Social</button>`) : ""}
                           <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);margin-left:auto" data-dg-person-del="${p.id}">Delete</button>
                         `}
                       </div>
                     </div>`;
-                  }).join("") : (extraHistoryOnly.length ? `` : `<div class="card empty-state" style="grid-column:1/-1"><p>No extra guest players — all active players are synced via social accounts!</p><button type="button" class="btn btn-ghost btn-sm" data-dg-person-new="1">+ Add Extra Guest Player</button></div>`)}
+                  }).join("") : (extraHistoryOnly.length ? `` : `<div class="card empty-state" style="grid-column:1/-1"><p>No other players yet. Log a round with friends and they show up here automatically.</p><button type="button" class="btn btn-ghost btn-sm" data-dg-person-new="1">+ Add Extra Guest Player</button></div>`)}
                   ${extraHistoryOnly.map((h) => {
                     const st = buildPersonStats(h.name);
                     const hLk = Comm ? Comm.getLinkedMember(h.name) : null;
@@ -11639,11 +11511,10 @@ window.PulseViews = (function () {
                     return `<div class="card" style="opacity:0.92;border-style:dashed;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                       <div><strong>${esc(h.name)}</strong> ${hLk ? `<span class="badge ${hLk.is_dummy ? "badge-amber" : "badge-blue"}" style="font-size:9.5px">${hLk.is_dummy ? "👻 " : ""}@${esc(hLk.username)}</span>` : `<span class="badge badge-neutral" style="font-size:9.5px">From History</span>`}${dup && !hOtherSoc ? ` <span class="badge badge-amber" style="font-size:9.5px">Match: ${esc(dup.name)}?</span>` : ""}<div class="muted" style="font-size:11.5px">${st.count} round${st.count === 1 ? "" : "s"} • Avg ${st.avgDiff !== null ? parTxt(st.avgDiff) : "—"}</div></div>
                       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                        ${hOtherSoc ? `
-                          <button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${hLk.user_id}">👤 Profile</button>
-                          <button type="button" class="btn btn-primary btn-sm" data-open-community="${hLk.user_id}">⚖ Compare</button>
-                          <button type="button" class="btn btn-ghost btn-sm" data-dg-person-save-from="${esc(h.name)}">+ Save</button>
-                        ` : `
+                        ${hOtherSoc && s_socialOn ? `
+                          <button type="button" class="btn btn-primary btn-sm" data-open-community-profile="${hLk.user_id}">🌐 Social profile →</button>
+                        ` : ""}
+                        ${`
                           ${dup ? `<button type="button" class="btn btn-primary btn-sm" data-dg-person-merge-from="${esc(h.name)}" data-dg-person-merge-into="${esc(dup.name)}">⇄ Merge → ${esc(dup.name)}</button>` : ""}
                           <button type="button" class="btn btn-ghost btn-sm" data-dg-person-set-me="${esc(h.name)}">👤 Mark as Me</button>
                           <button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(h.name)}">${hLk ? "Aliases" : "🔗 Link Social"}</button>
@@ -11881,8 +11752,6 @@ window.PulseViews = (function () {
                 </div>
               </div>`;
             })()
-          : tab === "social"
-            ? `${renderPendingRoundTags()}${renderSocialPanel("disc_golf")}`
           : `
         <div class="card">
           <div class="filter-bar">
@@ -12207,7 +12076,8 @@ window.PulseViews = (function () {
 
   function renderRunning(data, state) {
     const s = data.summary || {};
-    const tab = state.runTab || "metrics";
+    // The old "Social" sub-tab is gone (Social has its own page now): old links land on the overview.
+    const tab = state.runTab === "social" ? "metrics" : (state.runTab || "metrics");
     const tf = state.runTypeFilter || "";
     const prs = data.prs || {};
     const shoes = data.shoes || [];
@@ -12234,7 +12104,6 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "activities" ? "active" : ""}" data-run-tab="activities">Activities (${s.total_runs || 0})</button>
             <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-run-tab="pbs">Personal Bests</button>
             <button class="subtab-btn ${tab === "shoes" ? "active" : ""}" data-run-tab="shoes">My Shoes (${shoes.length})</button>
-            <button class="subtab-btn ${tab === "social" ? "active" : ""}" data-run-tab="social">🌐 Social</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             ${data.garmin && data.garmin.connected ? `<button class="btn btn-ghost btn-sm" id="btn-garmin-sync-top">⟳ Sync Garmin</button>` : ""}
@@ -12743,62 +12612,6 @@ window.PulseViews = (function () {
             : ""
         }
         `
-          : tab === "social"
-            ? (() => {
-                const comm = (state.lastData && state.lastData.community) || null;
-                const Comm = window.LifeLedgerCommunity;
-                const members = (comm && Array.isArray(comm.members)) ? comm.members.filter((m) => m.share_running) : [];
-                const myProf = (comm && comm.my_profile) || {};
-                const statusBadge = !comm ? `<span class="badge badge-neutral">Not Loaded</span>` : comm.error ? `<span class="badge badge-neutral">Offline / Sign In</span>` : !comm.enabled ? `<span class="badge badge-amber">Disabled on Server</span>` : myProf.is_public ? `<span class="badge badge-green">Your Profile: Public</span>` : `<span class="badge badge-neutral">Your Profile: Private</span>`;
-                const pendingMatches = (comm && Array.isArray(comm.pendingRounds)) ? comm.pendingRounds : [];
-                const autoApprOn = Boolean(state.meta && state.meta.settings && (state.meta.settings.social_auto_approve_matches === "true" || state.meta.settings.social_auto_approve_matches === "1"));
-                const pendingBanner = pendingMatches.length ? `<div class="card mb-16" style="border:1px solid var(--green);background:rgba(0,200,5,0.06)">
-                  <div class="card-header" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
-                    <div><div class="card-title">📥 Pending Incoming Matches <span class="badge badge-green">${pendingMatches.length}</span></div><div class="card-subtitle">Approve tagged rounds/matches from friends on your server to sync them into your history.</div></div>
-                    ${pendingMatches.length >= 2 ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-primary btn-sm" data-dg-approve-all-tags="1">✓ Approve All (${pendingMatches.length})</button><button type="button" class="btn btn-ghost btn-sm" data-dg-decline-all-tags="1">Decline All</button></div>` : ""}
-                  </div>
-                  <div style="display:flex;flex-direction:column;gap:6px">${pendingMatches.map((tg) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:9px;background:var(--surface-2);font-size:12.5px"><div><strong>${esc(tg.course_name || "Match")}</strong> • From <strong>@${esc(tg.from_username || "friend")}</strong> • ${esc(tg.date || "")}</div><div style="display:flex;gap:6px"><button type="button" class="btn btn-primary btn-sm" data-dg-approve-tag="${tg.id}">✓ Approve</button><button type="button" class="btn btn-ghost btn-sm" data-dg-decline-tag="${tg.id}">Decline</button></div></div>`).join("")}</div>
-                </div>` : "";
-                return `${pendingBanner}<div class="card mb-16">
-                  <div class="card-header" style="flex-wrap:wrap;gap:10px">
-                    <div>
-                      <div class="card-title">🌐 Running Social &amp; Compare ${statusBadge}</div>
-                      <div class="card-subtitle">See opted-in members on your same sync server, link running buddies, and compare miles, runs &amp; pace.</div>
-                    </div>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                      <label class="checkbox-row" style="font-size:11.5px;margin:0" title="ON by default — friends' rounds tagged to you are added automatically"><input type="checkbox" data-dg-set-key="social_auto_approve_matches" ${autoApprOn ? "checked" : ""} /> ⚡ Auto-Approve Matches</label>
-                      <button type="button" class="btn btn-ghost btn-sm" data-social-refresh="running">↻ Refresh</button>
-                      <button type="button" class="btn btn-ghost btn-sm" data-action="manage-run-people">👥 Buddies</button>
-                      <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button type="button" class="btn btn-ghost btn-sm" data-open-community="link">🔗 Link Players</button>
-                <button type="button" class="btn btn-primary btn-sm" data-open-community="privacy">🔒 My Privacy</button>
-              </div>
-                    </div>
-                  </div>
-                  ${!comm ? `<div class="muted" style="padding:10px 0;font-size:12.5px">Loading server members…</div>`
-                    : comm.error ? (comm.is_signed_in && !comm.needs_auth
-                      ? `<div class="vault-security-banner warn" style="margin-top:0"><span>⚠️</span><div style="flex:1">Could not load member profiles from your sync server${comm.error_msg ? `: <strong>${esc(comm.error_msg)}</strong>` : ""}${comm.status ? ` (HTTP ${comm.status})` : ""}. You are signed in — tap <strong>Refresh</strong> to retry.</div><button type="button" class="btn btn-ghost btn-sm" data-social-refresh="running">↻ Refresh</button></div>`
-                      : `<div class="vault-security-banner warn" style="margin-top:0"><span>ℹ️</span><div style="flex:1">${comm.status === 401 ? "Your Sync Server session expired — sign in again in" : "Sign in to a <strong>LifeLedger Sync Server</strong> in"} <strong>Settings → Cloud Sync</strong> to view and compare with other members.</div><button type="button" class="btn btn-ghost btn-sm" data-social-refresh="running">↻ Retry</button></div>`)
-                    : !comm.enabled ? `<div class="vault-security-banner warn" style="margin-top:0"><span>🔒</span><div><strong>Member Profiles are disabled on this sync server.</strong> Ask your server admin to enable <strong>Allow opt-in Member Profiles &amp; Compare</strong> in the Admin Console.</div></div>`
-                    : members.length ? `<div class="grid g-2" style="gap:10px">
-                        ${members.map((m) => {
-                          const rn = (m.summary && m.summary.running) || {};
-                          const lk = Comm ? Comm.getLinkedPlayersForUser(m.user_id) : [];
-                          return `<div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:12px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-                            <div>
-                              <div style="font-weight:700;font-size:14px">${esc(m.avatar_emoji || "👤")} ${esc(m.display_name || m.username)} <span class="muted" style="font-size:11.5px">@${esc(m.username)}</span></div>
-                              <div class="muted" style="font-size:11.5px;margin-top:2px">🏃 ${rn.total_miles || 0} mi • ${rn.runs_count || 0} runs • Avg ${esc(rn.avg_pace_str || "—")}${lk.length ? ` • <span class="badge badge-blue" style="font-size:9.5px">Linked: ${esc(lk.join(", "))}</span>` : ""}</div>
-                            </div>
-                            <div style="display:flex;gap:6px;flex-wrap:wrap">
-                      <button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${m.user_id}">👤 View Profile</button>
-                      <button type="button" class="btn btn-primary btn-sm" data-open-community="${m.user_id}">⚖ Compare</button>
-                    </div>
-                          </div>`;
-                        }).join("")}
-                      </div>`
-                    : `<div class="empty-state" style="padding:18px">No public members have shared Running yet. Click <strong>🔒 Privacy &amp; Members</strong> to opt in!</div>`}
-                </div>`;
-              })()
           : `
         <div class="card">
           <div class="card-header">
@@ -16091,6 +15904,7 @@ window.PulseViews = (function () {
     const rawApps = SIMPLE_APPS.filter((a) => {
       if (a.view === "email" && s.feature_mail_enabled === "false") return false;
       if (a.view === "household" && s.feature_joint_enabled === "false") return false;
+      if (a.view === "social" && s.feature_social_enabled === "false") return false;
       if (a.sec && dis.has(a.sec)) return false;
       return isOptAllowed(a);
     });
@@ -17103,7 +16917,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.16.0";
+    const appVer = meta.app_version || "10.17.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
