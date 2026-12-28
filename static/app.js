@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.9.1"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.10.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -19207,7 +19207,14 @@ Script.complete();`;
           }, mp);
           const prevRds = Number((((mp.summary || {}).disc_golf) || {}).rounds_count || 0);
           const nextRds = Number((((summary || {}).disc_golf) || {}).rounds_count || 0);
-          await syncRelay("PUT", "/sync/v1/community/profile", { ...mp, summary }).catch(() => null);
+          const putRes = await syncRelay("PUT", "/sync/v1/community/profile", { ...mp, summary }).catch((e) => ({ ok: false, error: String((e && e.message) || e || "request failed") }));
+          if (!putRes || putRes.ok === false) {
+            // Never pretend it published: a rejected upload (size, auth, server down) would otherwise leave friends on stale data silently.
+            const why = String((putRes && ((putRes.data && putRes.data.error) || putRes.error)) || "upload failed");
+            console.warn("Social publish failed:", why);
+            if (force) toast(`Social sync failed: ${why}`, true);
+            return;
+          }
           if (state.lastData.community) {
             state.lastData.community.my_profile = { ...mp, summary };
           }
@@ -23972,7 +23979,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.9.1";
+      s.src = "/ai_assistant.js?v=12.10.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27453,6 +27460,13 @@ Script.complete();`;
       // One-time re-send after sharing became opt-out, so existing rounds go out with full detail.
       let needOptIn = false;
       try { needOptIn = localStorage.getItem("ll_social_autoopt_v5") !== "1"; if (needOptIn) localStorage.setItem("ll_social_autoopt_v5", "1"); } catch (_) {}
+      // Friends open rounds with the full scorecard + GPS map by default: re-send once (and once per session when the server
+      // still holds rounds without detail) so rounds published before that went out get their detail.
+      try { if (localStorage.getItem("ll_social_detail_v7") !== "1") { needOptIn = true; localStorage.setItem("ll_social_detail_v7", "1"); } } catch (_) {}
+      if (!needOptIn && myProf.share_dg_round_detail !== false && !window._llDetailRepubTried && Array.isArray(srvDg.recent_rounds) && srvDg.recent_rounds.some((x) => x && x.detail_state === "not_published")) {
+        needOptIn = true;
+      }
+      if (needOptIn) window._llDetailRepubTried = true;
       if (needOptIn || srvHasPart || srvDg.best_diff !== liveDg.best_diff || srvDg.avg_diff !== liveDg.avg_diff || srvDg.rounds_count !== liveDg.rounds_count) {
         window._llAutoPublishSocial(false);
       }
