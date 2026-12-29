@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "12.20.1",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.20.1 — Release pipeline fixes found in the first test run",
+        "highlights": [
+            "macOS Apple-silicon builds now use the macos-15 runner (the old macos-14 label is not available, which is why those jobs were always cancelled).",
+            "The release job now collects every file, checks that all the Windows, Linux and zip files exist, and writes the release notes on every branch; only main publishes.",
+        ],
+    },
+    {
         "version": "12.20.0",
         "date": "2026-12-28",
         "channel": "release",
