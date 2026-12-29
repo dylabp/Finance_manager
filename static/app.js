@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.20.8"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.20.9"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -20003,7 +20003,7 @@ Script.complete();`;
       try {
         const pre = await api("/api/spark/dedupe", { method: "POST", body: JSON.stringify({}) });
         if (!pre || !pre.count) toast("No double-counted earnings found.");
-        else if (confirm(`Found ${pre.count} auto-logged deposit row(s) totalling ${V.money(pre.total_amount)} that overlap weeks you entered by hand.\n\nRemove these duplicate rows? Your bank transactions and your manual entries are not touched.`)) {
+        else if (confirm(`Found ${pre.count} auto-logged deposit row(s) totalling ${V.money(pre.total_amount)} that are not new pay:\n${pre.transfer_count ? `\n• ${pre.transfer_count} (${V.money(pre.transfer_amount)}) are money you moved between your own accounts (e.g. a OnePay withdrawal into your bank), not earnings.` : ""}${pre.overlap_count ? `\n• ${pre.overlap_count} repeat weeks you entered by hand.` : ""}\n\nRemove these rows from your Spark earnings? Your bank transactions and your manual entries are not touched.`)) {
           await api("/api/spark/dedupe", { method: "POST", body: JSON.stringify({ confirm: true }) });
           toast(`✓ Removed ${pre.count} duplicate row(s) — ${V.money(pre.total_amount)} no longer double-counted.`);
         }
@@ -24427,7 +24427,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.20.8";
+      s.src = "/ai_assistant.js?v=12.20.9";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

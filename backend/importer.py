@@ -34,6 +34,24 @@ DEBIT_HEADERS = {"debit", "withdrawal", "withdrawals", "outflow", "charge", "spe
 CREDIT_HEADERS = {"credit", "deposit", "deposits", "inflow", "payment received", "amount credit", "cr"}
 CAT_HEADERS = {"category", "type", "group", "tag", "transaction type", "tran type"}
 STATUS_HEADERS = {"status", "state", "cleared", "posting status"}
+# Some exports (e.g. neobank / OnePay-style) list EVERY amount as a positive number and say the direction in a Type column.
+DIRECTION_HEADERS = {"type", "transaction type", "tran type", "direction", "transaction direction", "debit/credit", "credit/debit", "dr/cr", "cr/dr"}
+_DIRECTION_DEBIT_WORDS = ("withdraw", "debit", "purchase", "sent", "outgoing", "spent", "atm", "fee", "cash out", "payment out", "transfer out")
+_DIRECTION_CREDIT_WORDS = ("deposit", "credit", "received", "incoming", "refund", "cash in", "payout", "transfer in")
+
+
+def _direction_of(value: str) -> int:
+    """-1 = money out (debit-like), +1 = money in, 0 = unknown / ambiguous."""
+    v = (value or "").strip().lower()
+    if not v:
+        return 0
+    out = any(w in v for w in _DIRECTION_DEBIT_WORDS)
+    inn = any(w in v for w in _DIRECTION_CREDIT_WORDS)
+    if out and not inn:
+        return -1
+    if inn and not out:
+        return 1
+    return 0
 BALANCE_HEADERS = {"balance", "running balance", "available balance"}
 
 _KNOWN_HEADER_SETS = (
@@ -755,6 +773,8 @@ def preview_import(
                     full_desc = desc_val or memo_val
                 cat_val = row.get(mapping.get("category", ""), "") if mapping.get("category") else ""
                 stat_val = row.get(mapping.get("status", ""), "") if mapping.get("status") else "cleared"
+                dir_hdr = next((h for h in headers if _norm_header(h) in DIRECTION_HEADERS), "")
+                dir_val = _direction_of(row.get(dir_hdr, "")) if dir_hdr else 0
 
                 if _is_footer_row(full_desc, d_val):
                     continue
@@ -796,10 +816,18 @@ def preview_import(
                         "description": (full_desc or "Imported transaction").strip(),
                         "merchant": merch_candidate.strip(),
                         "signed_amount": signed,
+                        "direction": dir_val,
                         "raw_category": raw_cat_clean,
                         "status": "pending" if "pend" in (stat_val or "").lower() else "cleared",
                     }
                 )
+
+    # Unsigned file safeguard: when EVERY amount is positive and a Type/Direction column marks some rows as money out,
+    # those rows are withdrawals (expenses), not income. Files that carry real negative amounts are never changed.
+    if raw_rows and not any(r["signed_amount"] < 0 for r in raw_rows) and any(r.get("direction") == -1 for r in raw_rows):
+        for r in raw_rows:
+            if r.get("direction") == -1 and r["signed_amount"] > 0:
+                r["signed_amount"] = -r["signed_amount"]
 
     suggested = suggest_account_for_import(conn, filename, fmt, content)
     check_acc_id = account_id_hint if account_id_hint is not None else suggested.get("account_id")

@@ -268,6 +268,7 @@ def reconcile_gig_deposits(
            WHERE type IN ('income', 'deposit')
              AND amount > 0
              AND to_account_id IS NULL
+             AND COALESCE(is_transfer, 0) = 0
              AND COALESCE(source, '') NOT IN ('spark', 'paystub')
            ORDER BY date ASC, id ASC"""
     ).fetchall()
@@ -372,23 +373,81 @@ def reconcile_gig_deposits(
     }
 
 
-def find_duplicate_gig_entries(conn: sqlite3.Connection, *, remove: bool = False) -> dict[str, Any]:
-    """Auto-recognized Spark/gig rows that sit inside a week the user also logged by hand (double counted).
+def _is_auto_entry(row: dict[str, Any]) -> bool:
+    return "auto-recognized" in str(row.get("notes") or "").lower()
 
-    Only rows created by deposit recognition are ever removed; the bank transactions themselves are untouched.
+
+def find_duplicate_gig_entries(conn: sqlite3.Connection, *, remove: bool = False) -> dict[str, Any]:
+    """Auto-recognized Spark/gig rows that are counted as pay but are not (or are counted twice).
+
+    Two reasons, each reported per item (`reason`):
+      * ``transfer``: the bank transaction behind the row is a transfer leg (e.g. money you withdrew from OnePay into your
+        bank), or is no longer an income deposit. That is your own money moving, not pay.
+      * ``overlaps_hand_logged_week``: the row sits inside a week you also entered by hand (same money twice).
+    Only rows created by deposit recognition are ever changed (a merged weekly row only loses the bad deposits' share).
+    Hand-logged entries and the bank transactions themselves are never touched.
     """
     rows = [dict(r) for r in conn.execute(
         "SELECT id, platform, week_start, week_end, base_pay, tips, incentives, synced_transaction_id, notes FROM spark_entries WHERE COALESCE(is_demo, 0) = 0"
     ).fetchall()]
-    manual = [r for r in rows if "auto-recognized" not in str(r["notes"] or "").lower()]
-    dups: list[dict[str, Any]] = []
+    manual = [r for r in rows if not _is_auto_entry(r)]
+    tx_info: dict[int, dict[str, Any]] = {}
+    for tr in conn.execute("SELECT id, type, amount, is_transfer, merchant, description FROM transactions").fetchall():
+        tx_info[int(tr["id"])] = dict(tr)
+
+    def _not_pay(tid: int) -> bool:
+        t = tx_info.get(tid)
+        if not t:
+            return False
+        return bool(int(t.get("is_transfer") or 0)) or str(t.get("type") or "").lower() not in ("income", "deposit")
+
+    def _amt(r: dict[str, Any]) -> float:
+        return round(float(r["base_pay"] or 0) + float(r["tips"] or 0) + float(r["incentives"] or 0), 2)
+
+    items: list[dict[str, Any]] = []
+    plans: list[tuple[str, dict[str, Any], float, list[int]]] = []  # (action, row, new_base, bad_tx_ids)
     for r in rows:
-        if "auto-recognized" not in str(r["notes"] or "").lower():
+        if not _is_auto_entry(r):
             continue
         ws, we = str(r["week_start"])[:10], str(r["week_end"])[:10]
+        tags = [int(m) for m in re.findall(r"tx#(\d+)", str(r["notes"] or ""))]
+        if not tags and r.get("synced_transaction_id") is not None:
+            try:
+                tags = [int(r["synced_transaction_id"])]
+            except Exception:
+                tags = []
+        bad = [t for t in dict.fromkeys(tags) if _not_pay(t)]
+        base = {"id": r["id"], "platform": r["platform"], "week_start": ws, "week_end": we}
+        if bad:
+            bad_amt = round(sum(float(tx_info[t]["amount"] or 0) for t in bad), 2)
+            desc = str(tx_info[bad[0]].get("merchant") or tx_info[bad[0]].get("description") or "")[:80]
+            if len(bad) >= len(set(tags)) or bad_amt >= float(r["base_pay"] or 0) - 0.005:
+                items.append({**base, "reason": "transfer", "amount": _amt(r), "description": desc})
+                plans.append(("delete", r, 0.0, bad))
+            else:
+                items.append({**base, "reason": "transfer", "amount": bad_amt, "description": desc})
+                plans.append(("reduce", r, round(float(r["base_pay"] or 0) - bad_amt, 2), bad))
+            continue
         if any(m["platform"] == r["platform"] and str(m["week_start"])[:10] <= ws and we <= str(m["week_end"])[:10] for m in manual):
-            dups.append({"id": r["id"], "platform": r["platform"], "week_start": ws, "week_end": we, "amount": round(float(r["base_pay"] or 0) + float(r["tips"] or 0) + float(r["incentives"] or 0), 2)})
-    if remove and dups:
-        conn.executemany("DELETE FROM spark_entries WHERE id = ?", [(d["id"],) for d in dups])
+            items.append({**base, "reason": "overlaps_hand_logged_week", "amount": _amt(r), "description": ""})
+            plans.append(("delete", r, 0.0, []))
+
+    if remove and plans:
+        for action, r, new_base, bad in plans:
+            if action == "delete":
+                conn.execute("DELETE FROM spark_entries WHERE id = ?", (int(r["id"]),))
+            else:
+                kept = [ln for ln in str(r["notes"] or "").split("\n") if not any(f"tx#{t}" in ln for t in bad)]
+                conn.execute("UPDATE spark_entries SET base_pay = ?, notes = ? WHERE id = ?", (new_base, "\n".join(kept), int(r["id"])))
         conn.commit()
-    return {"ok": True, "removed": bool(remove and dups), "count": len(dups), "total_amount": round(sum(d["amount"] for d in dups), 2), "items": dups}
+    transfer_items = [i for i in items if i["reason"] == "transfer"]
+    return {
+        "ok": True,
+        "removed": bool(remove and plans),
+        "count": len(items),
+        "total_amount": round(sum(i["amount"] for i in items), 2),
+        "transfer_count": len(transfer_items),
+        "transfer_amount": round(sum(i["amount"] for i in transfer_items), 2),
+        "overlap_count": len(items) - len(transfer_items),
+        "items": items,
+    }
