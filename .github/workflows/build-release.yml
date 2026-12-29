@@ -273,15 +273,23 @@ jobs:
 
   # ------------------------------------------------------------------ release files (every branch) + publish (main only, once per version)
   release:
-    needs: [meta, zip, linux, windows, macos]
+    needs: [meta, zip, linux, windows]
     if: ${{ always() && needs.zip.result == 'success' && needs.linux.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
+          name: portable-zip
           path: release-assets
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-installers
+          path: release-assets
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-installer
+          path: release-assets
       - name: Assemble, check and write release notes
         env:
           VERSION: ${{ needs.meta.outputs.version }}
@@ -316,7 +324,25 @@ jobs:
             release-assets/LifeLedger-CachyOS-Arch-x86_64.AppImage
             release-assets/LifeLedger-Ubuntu-amd64.deb
             release-assets/LifeLedger-CachyOS-Arch-x86_64.pkg.tar.zst
-            release-assets/LifeLedger-macOS-arm64.dmg
-            release-assets/LifeLedger-macOS-arm64.zip
-            release-assets/LifeLedger-macOS-x64.dmg
-            release-assets/LifeLedger-macOS-x64.zip
+
+  # ------------------------------------------------------------------ macOS files are added to the release whenever they finish
+  attach-macos:
+    needs: [meta, release, macos]
+    if: ${{ always() && needs.meta.outputs.publish == 'true' && needs.release.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: macos-installers-*
+          path: mac-assets
+          merge-multiple: true
+      - name: Upload whatever macOS built to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          shopt -s nullglob
+          files=(mac-assets/*)
+          if [ ${#files[@]} -eq 0 ]; then echo "No macOS files were built; release stays without them."; exit 0; fi
+          gh release upload "v${VERSION}" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"

@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "12.20.2",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.20.2 — Releases no longer wait for macOS",
+        "highlights": [
+            "The GitHub Release is published as soon as the Windows, Linux and zip builds pass; the macOS files are added to it afterwards, whenever those builds finish, so a slow macOS runner can no longer hold up a release.",
+        ],
+    },
+    {
         "version": "12.20.1",
         "date": "2026-12-28",
         "channel": "release",
