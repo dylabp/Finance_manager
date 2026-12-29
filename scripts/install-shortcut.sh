@@ -3,13 +3,13 @@ set -euo pipefail
 
 # Installs an application-menu shortcut pointing to THIS folder's current location.
 SCRIPT_PATH="$(readlink -f "$0" 2>/dev/null || realpath "$0" 2>/dev/null || echo "$0")"
-APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
+APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
 TARGET_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 ICON_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
 OUT_FILE="$TARGET_DIR/lifeledger.desktop"
 
 mkdir -p "$TARGET_DIR" "$ICON_ROOT/256x256/apps" "$ICON_ROOT/scalable/apps"
-chmod +x "$APP_DIR/run.sh" "$APP_DIR/app.py" "$APP_DIR/install-shortcut.sh"
+chmod +x "$APP_DIR/run.sh" "$APP_DIR/app.py" "$APP_DIR/scripts/install-shortcut.sh"
 
 # Install icons into XDG hicolor theme so KDE Plasma / Catppuccin / all icon themes resolve them cleanly
 ICON_VAL="utilities-system-monitor"

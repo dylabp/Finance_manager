@@ -1,6 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
+if not exist "app.py" if exist "..\app.py" cd /d "%~dp0.."
 
 set "REPAIR=0"
 set "BRANCH=main"
@@ -109,7 +110,7 @@ if "!REPAIR!"=="1" (
 ) else (
     echo.
     echo Setup complete! Launch LifeLedger using run.bat or the desktop shortcut.
-    echo ^(If LifeLedger ever fails to launch, run: install-app.bat --repair^)
+    echo ^(If LifeLedger ever fails to launch, run: scripts\install-app.bat --repair^)
 )
 pause
 exit /b 0

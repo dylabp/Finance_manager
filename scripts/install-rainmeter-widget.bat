@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set "SRC=%~dp0rainmeter-widget"
+set "SRC=%~dp0..\widgets\rainmeter-widget"
 set "DEST=%USERPROFILE%\Documents\Rainmeter\Skins\LifeLedger"
 
 if /I "%~1"=="--uninstall" (
@@ -9,8 +9,9 @@ if /I "%~1"=="--uninstall" (
   exit /b 0
 )
 
+if not exist "%SRC%" if exist "%~dp0LifeLedger" set "SRC=%~dp0LifeLedger"
 if not exist "%SRC%" (
-  echo Error: rainmeter-widget folder not found at "%SRC%".
+  echo Error: widgets\rainmeter-widget folder not found at "%SRC%".
   exit /b 1
 )
 

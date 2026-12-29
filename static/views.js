@@ -2645,7 +2645,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.19.6")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.20.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -5606,6 +5606,25 @@ window.PulseViews = (function () {
               : "";
             const brBadgeCls = activeBr === "ALPHA" || activeBr === "ALPHA-CROSSPLAT" ? "badge-red" : activeBr === "Beta" ? "badge-amber" : "badge-green";
             return `
+        <div class="card mb-16" id="desktop-setup-card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🖥 Desktop setup</div>
+              <div class="card-subtitle">Open LifeLedger like any other app: an icon on your Desktop and in your app menu, and a real window you can pin to the taskbar.</div>
+            </div>
+          </div>
+          <div class="list-row">
+            <span class="secondary">Desktop &amp; app-menu icons</span>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-desktop-shortcut">📌 Add / repair icons</button>
+          </div>
+          <div class="list-row" id="desktop-shell-row" hidden>
+            <span class="secondary">LifeLedger window (Windows)</span>
+            <span id="desktop-shell-state" class="muted" style="font-size:12px">Checking…</span>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-install-shell" hidden>⬇ Install the LifeLedger window</button>
+          </div>
+          <div id="desktop-setup-msg" class="muted" style="font-size:11.5px;margin-top:6px" aria-live="polite"></div>
+          <div class="muted" style="font-size:11.5px;margin-top:8px">Why the window matters on Windows: without it, LifeLedger opens in a Chrome or Edge window, and pinning that to the taskbar pins Chrome. With it, the pin always opens LifeLedger. Desktop widgets are in <strong>Widgets</strong>; missing Python or Git can be installed further down this page. The files in the <code>scripts</code> folder do the same jobs as a backup.</div>
+        </div>
         <div class="card mb-16 upd-hero ${heroStateCls}">
           <div class="upd-hero-top">
             <div class="upd-hero-left">
@@ -6993,7 +7012,7 @@ window.PulseViews = (function () {
           <div class="card-header">
             <div>
               <div class="card-title">🐧 KDE Plasma 6 Widget Suite (Linux)</div>
-              <div class="card-subtitle">${kde.plasma_version ? `Detected <code>${esc(kde.plasma_version)}</code> • ` : ""}4 native Plasmoids matching Breeze, Catppuccin &amp; any Plasma theme • Script: <code>install-kde-widget.sh</code></div>
+              <div class="card-subtitle">${kde.plasma_version ? `Detected <code>${esc(kde.plasma_version)}</code> • ` : ""}4 native Plasmoids matching Breeze, Catppuccin &amp; any Plasma theme • Backup script: <code>scripts/install-kde-widget.sh</code></div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               ${kde.supported ? `<button type="button" class="btn btn-primary btn-sm" data-kde-install="all">${kde.all_installed ? (kde.update_available ? "↻ Update All (4)" : "↻ Reinstall All (4)") : "⬇ Install All 4 Widgets"}</button>` : `<span class="badge badge-neutral">${kde.is_linux === false ? "Linux Only" : "kpackagetool6 Not Found"}</span>`}
@@ -7028,7 +7047,7 @@ window.PulseViews = (function () {
           <div class="card-header">
             <div>
               <div class="card-title">🪟 Rainmeter Widget Suite (Windows)</div>
-              <div class="card-subtitle">Zero-dependency WebParser skins polling your local server • Script: <code>install-rainmeter-widget.bat</code></div>
+              <div class="card-subtitle">Zero-dependency WebParser skins polling your local server • Backup script: <code>scripts/install-rainmeter-widget.bat</code></div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <a class="btn btn-ghost btn-sm" href="/api/system/rainmeter-widget/download" download="LifeLedger-Rainmeter-Skins.zip">⬇ Download Skins (.zip)</a>
@@ -7077,7 +7096,7 @@ window.PulseViews = (function () {
                 <input value="${esc(settings.garmin_last_status || "Never synced")}" disabled />
               </div>
               <div class="form-field full">
-                <div class="muted" style="font-size:12px">Passwords are never stored — OAuth session tokens stay locally in <code>data/garmin_tokens/</code>. Windows installer: <code>setup-garmin.bat</code>.</div>
+                <div class="muted" style="font-size:12px">Passwords are never stored — OAuth session tokens stay locally in <code>data/garmin_tokens/</code>. Windows installer: <code>scripts/setup-garmin.bat</code>.</div>
               </div>
               <div class="form-field full" style="align-items:flex-end">
                 <button type="submit" class="btn btn-primary">Save Integration Settings</button>
@@ -7841,7 +7860,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.19.6")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.20.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -7953,7 +7972,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.19.6")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.20.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8593,7 +8612,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.19.6",
+                  appVersion: diag.app_version || "10.20.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -12412,9 +12431,9 @@ window.PulseViews = (function () {
               </div>
               <div style="padding:14px;border-radius:10px;border:1px solid var(--border);font-size:13px;line-height:1.55">
                 <p style="margin:0 0 8px">To keep the app zero-dependency by default, Garmin direct sync uses the optional <code>garminconnect</code> Python library.</p>
-                <p style="margin:0 0 8px"><strong>Windows:</strong> Double-click <code>setup-garmin.bat</code> in your app folder, or run:</p>
+                <p style="margin:0 0 8px"><strong>Windows:</strong> Double-click <code>setup-garmin.bat</code> in the <code>scripts</code> folder of your app, or run:</p>
                 <pre style="margin:0 0 10px;padding:10px 12px;border-radius:8px;background:rgba(255,255,255,0.04);overflow-x:auto"><code>${esc(g.install_cmd || "py -3 -m pip install garminconnect")}</code></pre>
-                <p style="margin:0" class="muted"><strong>Linux/macOS:</strong> Run <code>./setup-garmin.sh</code> or <code>python3 -m pip install garminconnect</code>, then restart the app. Manual GPX/TCX import below works offline with zero extra installs.</p>
+                <p style="margin:0" class="muted"><strong>Linux/macOS:</strong> Run <code>scripts/setup-garmin.sh</code> or <code>python3 -m pip install garminconnect</code>, then restart the app. Manual GPX/TCX import below works offline with zero extra installs.</p>
               </div>
             </div>`;
           }
@@ -16920,7 +16939,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.19.6";
+    const appVer = meta.app_version || "10.20.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -16931,7 +16950,7 @@ window.PulseViews = (function () {
           `<strong>How it works:</strong> LifeLedger runs <strong>100% locally on your computer</strong> — there is no cloud account, no subscription, and no internet required. Everything saves in one private database file: <span class="help-code">data/pulse_finance.db</span>.`,
           `<strong>Start Fresh Presets:</strong> Click <strong>Start fresh</strong> at the bottom of the left sidebar anytime to clear the sample demo data and pick one of 5 presets: <em>Blank Clean Slate</em>, <em>Finance Only</em>, <em>College Student</em>, <em>Gig Driver &amp; Hustler</em>, or <em>Minimalist / Easy Mode</em>.`,
           `<strong>Installing on Windows:</strong> Easiest option: download <span class="help-code">LifeLedger-Setup.exe</span> from GitHub Releases and run it (no admin rights needed, adds Desktop &amp; Start Menu shortcuts). <em>Portable option:</em> unzip <span class="help-code">lifeledger-portable.zip</span> and double-click <span class="help-code">run.bat</span>. Make sure <strong>Python 3.12+</strong> is installed with <em>&ldquo;Add python.exe to PATH&rdquo;</em> checked.`,
-          `<strong>Installing on Linux (CachyOS / Arch / Ubuntu):</strong> Easiest option: download <span class="help-code">LifeLedger-x86_64.AppImage</span> from GitHub Releases, make it executable (<span class="help-code">chmod +x</span> or Properties → Is Executable), and double-click it (data saves in <span class="help-code">~/.local/share/lifeledger/data</span>). <em>Portable option:</em> unzip <span class="help-code">lifeledger-portable.zip</span>, run <span class="help-code">chmod +x run.sh install-shortcut.sh</span> once, then <span class="help-code">./run.sh</span>.`,
+          `<strong>Installing on Linux (CachyOS / Arch / Ubuntu):</strong> Easiest option: download <span class="help-code">LifeLedger-x86_64.AppImage</span> from GitHub Releases, make it executable (<span class="help-code">chmod +x</span> or Properties → Is Executable), and double-click it (data saves in <span class="help-code">~/.local/share/lifeledger/data</span>). <em>Portable option:</em> unzip <span class="help-code">lifeledger-portable.zip</span>, run <span class="help-code">chmod +x run.sh</span> once, then <span class="help-code">./run.sh</span>.`,
         ],
         actions: [
           `<button type="button" class="btn btn-primary btn-sm" data-help-settings="general">⚙ Open General Settings</button>`,
@@ -16943,7 +16962,7 @@ window.PulseViews = (function () {
         title: "📌 Desktop Shortcuts & Taskbar Pinning",
         tags: "shortcut pin taskbar dock icon logo catppuccin wayland kde plasma windows blank",
         steps: [
-          `<strong>Fastest way:</strong> Open <strong>Settings → System → Advanced &amp; Server</strong> and click <strong>Create Desktop Shortcut</strong>. Or before first launch, run <span class="help-code">Create Shortcut (Linux KDE Plasma).sh</span> or double-click <span class="help-code">Create Shortcut (Windows).bat</span>.`,
+          `<strong>Fastest way:</strong> Open <strong>Settings → System → Advanced &amp; Server</strong> and click <strong>Create Desktop Shortcut</strong>. The scripts in the <span class="help-code">scripts</span> folder (<span class="help-code">Create Shortcut (Linux KDE Plasma).sh</span>, <span class="help-code">Create Shortcut (Windows).bat</span>) do the same thing and are kept as a backup.`,
           `<strong>Linux / KDE Plasma (Catppuccin &amp; all icon themes):</strong> LifeLedger installs its icons into your standard <span class="help-code">~/.local/share/icons/hicolor/</span> folder and refreshes KDE's menu cache automatically so the icon never goes blank when closed.`,
           `<strong>If you pinned an old blank icon:</strong> Right-click → <strong>Unpin</strong> the old blank icon, re-run the shortcut creator once, launch <strong>LifeLedger</strong> from your app menu, then right-click → <strong>Pin to Task Manager</strong>.`,
           `<strong>Windows:</strong> The shortcut creator adds LifeLedger to both your Desktop and Start Menu so taskbar pinning keeps the proper window icon.`,
@@ -16957,7 +16976,7 @@ window.PulseViews = (function () {
         title: "⌚ Garmin Connect Setup (Auto-Sync Runs & Wellness)",
         tags: "garmin connect watch running wellness sync mfa 2fa windows linux python setup-garmin auto",
         steps: [
-          `<strong>One-time helper (optional):</strong> Garmin auto-sync uses a small Python library (<span class="help-code">garminconnect</span>) that isn't bundled by default so LifeLedger stays zero-dependency. Run <span class="help-code">setup-garmin.bat</span> (Windows) or <span class="help-code">setup-garmin.sh</span> (Linux) inside your LifeLedger folder once.`,
+          `<strong>One-time helper (optional):</strong> Garmin auto-sync uses a small Python library (<span class="help-code">garminconnect</span>) that isn't bundled by default so LifeLedger stays zero-dependency. Run <span class="help-code">scripts/setup-garmin.bat</span> (Windows) or <span class="help-code">scripts/setup-garmin.sh</span> (Linux) once.`,
           `<strong>Connect in Settings:</strong> Go to <strong>Settings → Finance &amp; Tools → Integrations</strong>, enter your Garmin Connect email &amp; password (stored locally on your PC), and click <strong>Test / Sync Now</strong>. If you use 2FA/MFA, enter the code when prompted.`,
           `<strong>Daily Auto-Sync:</strong> Toggle <strong>Auto-sync Garmin Connect once per day</strong> on. You can also choose whether to pull daily steps &amp; sleep into <strong>Wellness</strong> alongside runs.`,
           `<strong>Prefer no password / offline?</strong> Export any <strong>.GPX</strong>, <strong>.TCX</strong>, or <strong>.FIT</strong> file from Garmin Connect or Strava and drop it into <strong>Settings → Imports → Running Log</strong>!`,

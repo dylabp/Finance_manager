@@ -27,13 +27,13 @@ Make sure you move the ENTIRE pulse-finance folder together (not just run.sh or 
 fi
 
 if ! command -v python3 >/dev/null 2>&1; then
-  if [ -t 1 ] && [ -x "$APP_DIR/install-app.sh" ]; then
-    echo "python3 not found — launching install-app.sh..."
-    "$APP_DIR/install-app.sh" || true
+  if [ -t 1 ] && [ -x "$APP_DIR/scripts/install-app.sh" ]; then
+    echo "python3 not found — launching scripts/install-app.sh..."
+    "$APP_DIR/scripts/install-app.sh" || true
   fi
 fi
 if ! command -v python3 >/dev/null 2>&1; then
-  show_error "python3 was not found. Run ./install-app.sh (or install Python 3.10+)."
+  show_error "python3 was not found. Run scripts/install-app.sh (or install Python 3.10+)."
   exit 1
 fi
 

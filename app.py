@@ -40,7 +40,8 @@ def _find_electron() -> str | None:
     env_bin = os.environ.get("PULSE_ELECTRON")
     if env_bin and Path(env_bin).is_file():
         return env_bin
-    for rel in ("electron-runtime/electron.exe", "electron-runtime/electron"):
+    # LifeLedger.exe = Electron with a built-in loader (Windows taskbar pins it as LifeLedger). electron.exe = older runtime.
+    for rel in ("electron-runtime/LifeLedger.exe", "electron-runtime/electron.exe", "electron-runtime/electron"):
         bundled = root / rel
         if bundled.is_file():
             return str(bundled)
@@ -115,7 +116,8 @@ def _open_standalone(url: str, force_browser: bool = False) -> None:
                 )
                 if sys.platform == "win32":
                     popen_kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-                subprocess.Popen([electron_bin, str(electron_dir)], **popen_kw)
+                cmd = [electron_bin] if Path(electron_bin).name.lower() == "lifeledger.exe" else [electron_bin, str(electron_dir)]
+                subprocess.Popen(cmd, **popen_kw)
                 return
             except Exception as exc:
                 _log(f"Electron launch failed, falling back: {exc}")

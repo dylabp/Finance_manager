@@ -6,10 +6,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="LifeLedger"
 BUNDLE_ID="com.lifeledger.app"
-ELECTRON_VER="${ELECTRON_VER:-v34.3.0}"
+ELECTRON_VER="${ELECTRON_VER:-v44.13.3}"
 MAC_ARCH="${MAC_ARCH:-$(uname -m)}"
 if [[ "$MAC_ARCH" == "x86_64" ]]; then MAC_ARCH="x64"; fi
-VER="$(python3 -c 'import re, pathlib; m = re.search(r"^APP_VERSION\s*=\s*\"([^\"]+)\"", pathlib.Path("'"$ROOT_DIR"'/backend/db.py").read_text(), re.M); print(m.group(1) if m else "10.19.6")')"
+VER="$(python3 -c 'import re, pathlib; m = re.search(r"^APP_VERSION\s*=\s*\"([^\"]+)\"", pathlib.Path("'"$ROOT_DIR"'/backend/db.py").read_text(), re.M); print(m.group(1) if m else "10.20.0")')"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

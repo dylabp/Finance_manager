@@ -55,9 +55,10 @@ def _find_electron() -> str | None:
     env_p = os.environ.get("PULSE_ELECTRON")
     if env_p and os.path.isfile(env_p):
         return env_p
-    local_win = PROJECT_ROOT / "electron-runtime" / "electron.exe"
-    if local_win.is_file():
-        return str(local_win)
+    for exe_name in ("LifeLedger.exe", "electron.exe"):
+        local_win = PROJECT_ROOT / "electron-runtime" / exe_name
+        if local_win.is_file():
+            return str(local_win)
     found = shutil.which("electron")
     if found:
         return found
@@ -206,7 +207,7 @@ def _install_pip() -> dict[str, Any]:
             ok2, ver2 = _check_pip()
             if ok2:
                 return {"ok": True, "target": "pip", "message": f"pip {ver2} installed!"}
-        return {"ok": False, "target": "pip", "message": _short_err(res, "Could not install pip automatically. Run './install-app.sh' or install python3-pip.")}
+        return {"ok": False, "target": "pip", "message": _short_err(res, "Could not install pip automatically. Run 'scripts/install-app.sh' or install python3-pip.")}
     except Exception as exc:
         return {"ok": False, "target": "pip", "message": f"pip install failed: {exc}"}
 
@@ -218,7 +219,7 @@ def _install_git() -> dict[str, Any]:
     pm = _detect_pkg_manager()
     if os.name == "nt":
         if pm != "winget":
-            return {"ok": False, "target": "git", "message": "winget not found. Download Git from https://git-scm.com/download/win or run install-app.bat."}
+            return {"ok": False, "target": "git", "message": "winget not found. Download Git from https://git-scm.com/download/win or run scripts\\install-app.bat."}
         try:
             res = _run([pm, "install", "--id", "Git.Git", "-e", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "--silent"], timeout=240)
             found = _find_git_bin()

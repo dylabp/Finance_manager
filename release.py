@@ -5,10 +5,11 @@ Bumps versions in BOTH repos, adds changelog + README entries, rebundles the
 Mobile PWA, runs syntax checks, then commits and pushes both repos.
 
 Versioning policy (semver):
-  patch  bug fixes, copy/doc tweaks, no new behaviour          12.19.6 -> 8.3.1
-  minor  new features, new toggles, UI changes, backward-compatible  8.3.1 -> 12.19.6
-  major  schema / sync-format / updater changes needing care   12.19.6 -> 12.19.6
-The server bumps with the same kind (6.x.y) since it bundles the PWA.
+  patch  bug fixes, copy/doc tweaks, small features   12.19.6 -> 12.19.7  (roll to the next minor at about .20)
+  minor  a substantial new feature set                 12.19.7 -> 12.20.0
+  major  schema / sync-format / updater changes        12.20.0 -> 13.0.0
+The server bumps with the same kind (10.x.y) since it bundles the PWA.
+Pushing to main/master makes CI build and publish the GitHub Release automatically (see .github/workflows).
 
 Usage:
   python3 release.py patch "Short title" -n "What changed" -n "Another change"
@@ -30,7 +31,7 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent
 SERVER = next((APP.parent / n for n in ("life_ledger_server", "Life_Ledger_Server", "lifeledger-sync-server") if (APP.parent / n).is_dir()), None)
 SKIP_DIRS = {".git", "node_modules", "__pycache__", "pwa", "data", "dist"}
-SKIP_FILES = {"changelog.py", "README.md"}
+SKIP_FILES = {"changelog.py", "README.md", "release.py"}  # release.py: its docstring examples must not be rewritten
 TRAILER = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 
@@ -147,12 +148,29 @@ def check_integrations_catalog() -> None:
         raise SystemExit("Integrations catalog check failed:\n" + (r.stdout + r.stderr).strip())
 
 
+def check_release_workflows() -> None:
+    """The CI release workflows must exist and still publish only from the main branch (no YAML lib needed)."""
+    for repo, main_branch in ((APP, "main"), (SERVER, "master")):
+        wf = repo / ".github" / "workflows" / "build-release.yml"
+        if not wf.is_file():
+            raise SystemExit(f"{repo.name}: missing {wf.relative_to(repo)}")
+        text = wf.read_text(encoding="utf-8")
+        for needle in (f"branches: [{main_branch}, Beta, ALPHA]", "softprops/action-gh-release", "prepare_electron_runtime.py", "LifeLedger"):
+            if needle not in text:
+                raise SystemExit(f"{repo.name}: build-release.yml no longer contains {needle!r}; was it edited by mistake?")
+        for helper in ("installers/prepare_electron_runtime.py", "installers/release_notes.py"):
+            if not (repo / helper).is_file():
+                raise SystemExit(f"{repo.name}: missing {helper} (the release workflow needs it)")
+
+
 def checks() -> None:
-    run([sys.executable, "-m", "py_compile", *map(str, (APP / "backend").glob("*.py")), str(APP / "app.py"), str(APP / "package_pwa.py")], APP)
-    run([sys.executable, "-m", "py_compile", *map(str, (SERVER / "sync_server").glob("*.py"))], SERVER)
+    run([sys.executable, "-m", "py_compile", *map(str, (APP / "backend").glob("*.py")), str(APP / "app.py"), str(APP / "package_pwa.py"), *map(str, (APP / "installers").glob("*.py"))], APP)
+    run([sys.executable, "-m", "py_compile", *map(str, (SERVER / "sync_server").glob("*.py")), *map(str, (SERVER / "installers").glob("*.py"))], SERVER)
     check_integrations_catalog()
+    check_release_workflows()
     for f in ("static/app.js", "static/views.js", "static/charts.js", "static/integrations_catalog.js", "mobile/app.js", "mobile/analytics.js", "electron/main.js"):
         run(["node", "--check", f], APP)
+    run(["node", "--check", "electron/main.js"], SERVER)
     for repo in (APP, SERVER):  # leave no cache clutter behind
         for d in repo.rglob("__pycache__"):
             for f in d.iterdir():

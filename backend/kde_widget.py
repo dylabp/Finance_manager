@@ -1,5 +1,7 @@
 """Desktop Widgets Manager for LifeLedger — KDE Plasma 6 Suite (Linux) & Rainmeter (Windows).
 
+Widget sources live in ``widgets/`` (older copies may still sit in the app root).
+
 Supports 4 KDE Plasma 6 widgets (Plasmoids) managed via ``kpackagetool6``:
 - ``com.lifeledger.widget`` — Full Dashboard popup & compact panel widget
 - ``com.lifeledger.strip``  — Low-height full-width Bottom Bar Strip (ideal for secondary monitor)
@@ -155,6 +157,14 @@ def save_widget_config(conn: sqlite3.Connection, payload: dict[str, Any]) -> dic
     conn.commit()
     return get_widget_config(conn)
 
+def _widget_dir(name: str) -> Path:
+    """Widget source folder: widgets/<name>, falling back to the old root location."""
+    root = PROJECT_ROOT.resolve()
+    new = root / "widgets" / name
+    old = root / name
+    return old if (not new.is_dir() and old.is_dir()) else new
+
+
 KDE_WIDGETS: list[dict[str, str]] = [
     {
         "id": "com.lifeledger.widget",
@@ -264,7 +274,7 @@ def get_kde_widget_status() -> dict[str, Any]:
     any_installed = False
     any_update = False
     for spec in KDE_WIDGETS:
-        src_dir = PROJECT_ROOT.resolve() / spec["dir"]
+        src_dir = _widget_dir(spec["dir"])
         inst_dir = _widget_install_dir(spec["id"])
         bundled_ver = _read_metadata_version(src_dir)
         installed_ver = _read_metadata_version(inst_dir)
@@ -298,14 +308,14 @@ def get_kde_widget_status() -> dict[str, Any]:
         "update_available": any_update,
         "install_path": primary["install_path"],
         "source_path": primary["source_path"],
-        "install_script": str(PROJECT_ROOT.resolve() / "install-kde-widget.sh"),
+        "install_script": str(PROJECT_ROOT.resolve() / "scripts" / "install-kde-widget.sh"),
         "api_url": "/api/widget/summary",
         "widgets": items,
     }
 
 
 def _install_single_kde(kpkg: str, spec: dict[str, str]) -> dict[str, Any]:
-    src_dir = PROJECT_ROOT.resolve() / spec["dir"]
+    src_dir = _widget_dir(spec["dir"])
     if not src_dir.is_dir():
         return {"id": spec["id"], "ok": False, "error": f"Missing folder: {src_dir}"}
     inst_dir = _widget_install_dir(spec["id"])
@@ -325,7 +335,7 @@ def install_kde_widget(widget_id: str = "all") -> dict[str, Any]:
     if not st["is_linux"]:
         return {"ok": False, "error": "KDE Plasma widgets are supported on Linux desktops running KDE Plasma 6."}
     if not st["has_kpackagetool6"]:
-        return {"ok": False, "error": "kpackagetool6 was not found. Make sure KDE Plasma 6 is installed, or run install-kde-widget.sh."}
+        return {"ok": False, "error": "kpackagetool6 was not found. Make sure KDE Plasma 6 is installed, or run scripts/install-kde-widget.sh."}
 
     _install_hicolor_icons()
     kpkg = str(shutil.which("kpackagetool6"))
@@ -375,7 +385,7 @@ def uninstall_kde_widget(widget_id: str = "all") -> dict[str, Any]:
 # ---------- Rainmeter (Windows) ----------
 
 def _rainmeter_src_dir() -> Path:
-    return PROJECT_ROOT.resolve() / "rainmeter-widget"
+    return _widget_dir("rainmeter-widget")
 
 
 def _rainmeter_install_dir() -> Path:
@@ -395,7 +405,7 @@ def get_rainmeter_status() -> dict[str, Any]:
         "installed": installed,
         "source_path": str(src_dir),
         "install_path": str(inst_dir),
-        "install_script": str(PROJECT_ROOT.resolve() / "install-rainmeter-widget.bat"),
+        "install_script": str(PROJECT_ROOT.resolve() / "scripts" / "install-rainmeter-widget.bat"),
         "download_url": "/api/system/rainmeter-widget/download",
         "skins": RAINMETER_SKINS,
     }
@@ -442,7 +452,7 @@ def build_rainmeter_zip_bytes() -> bytes:
             if p.is_file():
                 arc = Path("LifeLedger") / p.relative_to(src_dir)
                 zf.writestr(str(arc).replace("\\", "/"), p.read_bytes())
-        bat = PROJECT_ROOT.resolve() / "install-rainmeter-widget.bat"
+        bat = PROJECT_ROOT.resolve() / "scripts" / "install-rainmeter-widget.bat"
         if bat.is_file():
             zf.writestr("install-rainmeter-widget.bat", bat.read_bytes())
     return buf.getvalue()

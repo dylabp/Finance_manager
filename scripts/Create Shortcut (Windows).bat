@@ -1,6 +1,7 @@
 @echo off
 title Create Desktop Shortcut - LifeLedger
-cd /d "%~dp0"
+cd /d "%~dp0.."
+rem Backup tool. The same thing is in the app: Settings -> System -> Desktop setup.
 
 where py >nul 2>nul
 if %errorlevel%==0 (

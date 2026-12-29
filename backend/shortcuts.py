@@ -119,14 +119,42 @@ def _create_linux_shortcuts(also_menu: bool = True) -> list[str]:
     return created
 
 
+def _windows_shortcut_paths() -> list[Path]:
+    """Where LifeLedger shortcuts live on Windows (Desktop + Start Menu folder)."""
+    appdata = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    desktop = Path(os.environ.get("USERPROFILE") or Path.home()) / "Desktop"
+    programs = Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+    return [desktop / f"{APP_NAME}.lnk", programs / APP_NAME / f"{APP_NAME}.lnk"]
+
+
 def _create_windows_shortcut() -> list[str]:
     app_dir = PROJECT_ROOT.resolve()
-    electron_exe = app_dir / "electron-runtime" / "electron.exe"
-    vbs_launcher = app_dir / "LifeLedger.vbs"
+    runtime = app_dir / "electron-runtime"
+    real_exe = runtime / "LifeLedger.exe"
+    legacy_exe = runtime / "electron.exe"
+    vbs_launcher = app_dir / "scripts" / "LifeLedger.vbs"
+    if not vbs_launcher.is_file():
+        vbs_launcher = app_dir / "LifeLedger.vbs"
     run_bat = app_dir / "run.bat"
 
-    if electron_exe.is_file():
-        target_path = str(electron_exe)
+    # Best path: let the real LifeLedger.exe write its own shortcuts. They then carry exactly the
+    # same AppUserModelID as the window, so the taskbar pin keeps opening LifeLedger.
+    if real_exe.is_file():
+        try:
+            subprocess.run([str(real_exe), "--repair-shortcuts"], timeout=45, cwd=str(app_dir),
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            made = [str(p) for p in _windows_shortcut_paths() if p.is_file()]
+            if made:
+                return made
+        except Exception:
+            pass  # fall back to PowerShell below
+
+    if real_exe.is_file():
+        target_path = str(real_exe)
+        target_args = ""
+        win_style = 1
+    elif legacy_exe.is_file():
+        target_path = str(legacy_exe)
         target_args = f'"{app_dir / "electron"}"'
         win_style = 1
     elif vbs_launcher.is_file():
@@ -153,8 +181,9 @@ def _create_windows_shortcut() -> list[str]:
         "$WshShell = New-Object -ComObject WScript.Shell; "
         "$Desktop = [Environment]::GetFolderPath('Desktop'); "
         "$Programs = [Environment]::GetFolderPath('Programs'); "
-        "$Targets = @((Join-Path $Desktop '" + _ps(APP_NAME) + ".lnk'), (Join-Path $Programs '" + _ps(APP_NAME) + ".lnk')); "
+        "$Targets = @((Join-Path $Desktop '" + _ps(APP_NAME) + ".lnk'), (Join-Path $Programs '" + _ps(APP_NAME) + "\\" + _ps(APP_NAME) + ".lnk')); "
         "foreach ($LnkPath in $Targets) { "
+        "New-Item -ItemType Directory -Force -Path (Split-Path $LnkPath) | Out-Null; "
         "$Shortcut = $WshShell.CreateShortcut($LnkPath); "
         f"$Shortcut.TargetPath = '{_ps(target_path)}'; "
         f"{args_line}"
@@ -210,7 +239,7 @@ def create_desktop_shortcut(also_menu: bool = True) -> dict[str, Any]:
         msg = "Created Desktop & application menu shortcuts!" if also_menu else "Created Desktop shortcut!"
     elif sys.platform == "win32":
         created = _create_windows_shortcut()
-        msg = "Created Windows Desktop shortcut (minimized console)!"
+        msg = "Added LifeLedger to your Desktop and Start Menu. You can pin it to the taskbar from there."
     elif sys.platform == "darwin":
         created = _create_macos_shortcut()
         msg = "Created macOS Desktop launcher!"

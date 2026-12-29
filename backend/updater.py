@@ -18,7 +18,7 @@ from .db import PROJECT_ROOT, is_sample_data_permanently_removed
 
 PROTECTED_PARTS = {"data", "__pycache__", ".git"}
 PROTECTED_SUFFIXES = {".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".log"}
-EXEC_NAMES = {"run.sh", "install-shortcut.sh", "install-kde-widget.sh", "app.py", "lifeledger.desktop", "package_clean.py", "Create Shortcut (Linux KDE Plasma).sh"}
+EXEC_NAMES = {"run.sh", "install-app.sh", "install-shortcut.sh", "install-kde-widget.sh", "setup-garmin.sh", "app.py", "lifeledger.desktop", "package_clean.py", "Create Shortcut (Linux KDE Plasma).sh", "build_appimage.sh", "build_deb.sh", "build_arch_pkg.sh", "build_macos_dmg.sh"}
 
 
 def apply_update_zip_bytes(zip_bytes: bytes) -> dict[str, Any]:

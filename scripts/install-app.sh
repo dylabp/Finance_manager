@@ -3,11 +3,14 @@ set -euo pipefail
 
 # LifeLedger Desktop — One-Click Auto-Installer & Repair Tool (Linux / macOS)
 # Usage:
-#   ./install-app.sh                  Install/check prerequisites (prompts for repair)
-#   ./install-app.sh --repair         Force-repair code from GitHub (keeps data/ safe!)
-#   ./install-app.sh --repair Beta    Repair from a specific branch (main | Beta | ALPHA)
+#   scripts/install-app.sh                  Install/check prerequisites (prompts for repair)
+#   scripts/install-app.sh --repair         Force-repair code from GitHub (keeps data/ safe!)
+#   scripts/install-app.sh --repair Beta    Repair from a specific branch (main | Beta | ALPHA)
+# (Backup tool: Settings -> System -> Desktop setup does the same thing inside the app.)
 
+# Works from scripts/ (normal) or when the file was downloaded into the app root.
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
+if [ ! -f "$APP_DIR/app.py" ] && [ -f "$APP_DIR/../app.py" ]; then APP_DIR="$(cd "$APP_DIR/.." && pwd)"; fi
 cd "$APP_DIR"
 
 REPAIR_MODE=0
@@ -23,7 +26,7 @@ for arg in "$@"; do
       esac
       ;;
     --help|-h)
-      echo "Usage: ./install-app.sh [--repair] [main|Beta|ALPHA]"
+      echo "Usage: scripts/install-app.sh [--repair] [main|Beta|ALPHA]"
       exit 0
       ;;
   esac
@@ -211,5 +214,5 @@ if [ "$REPAIR_MODE" -eq 1 ]; then
 else
   echo ""
   echo "Setup complete! Launch LifeLedger with: ./run.sh"
-  echo "(If LifeLedger ever fails to launch, run: ./install-app.sh --repair)"
+  echo "(If LifeLedger ever fails to launch, run: scripts/install-app.sh --repair)"
 fi

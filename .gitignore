@@ -19,3 +19,9 @@ __pycache__/
 # Built release artifacts (published via GitHub Actions Releases)
 lifeledger-portable.zip
 *.pyc
+
+# Build output and the Windows desktop runtime (downloaded by CI or Settings -> Updates -> Desktop setup)
+dist/
+electron-runtime/
+LifeLedger-Windows-portable.zip
+*.AppImage

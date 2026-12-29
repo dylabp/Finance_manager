@@ -1,8 +1,14 @@
 ' Silent windowless launcher for LifeLedger on Windows (no CMD terminal stays open).
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set sh = CreateObject("WScript.Shell")
-root = fso.GetParentFolderName(WScript.ScriptFullName)
+root = fso.GetParentFolderName(fso.GetParentFolderName(WScript.ScriptFullName))  ' scripts\ lives one level below the app root
 sh.CurrentDirectory = root
+
+realExe = root & "\electron-runtime\LifeLedger.exe"
+If fso.FileExists(realExe) Then
+    sh.Run """" & realExe & """", 0, False
+    WScript.Quit 0
+End If
 
 electronExe = root & "\electron-runtime\electron.exe"
 If fso.FileExists(electronExe) Then

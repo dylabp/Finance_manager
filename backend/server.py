@@ -219,6 +219,7 @@ from .kde_widget import (
     uninstall_rainmeter_widget,
 )
 from .deps import get_dependency_status, install_dependency
+from .desktop_shell import get_status as get_desktop_shell_status, start_install as start_desktop_shell_install
 from .git_updater import (
     checkout_commit,
     get_git_status,
@@ -1331,6 +1332,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                     })
                     return
 
+                if path == "/api/system/desktop-setup":
+                    self._send_json({"shell": get_desktop_shell_status()})
+                    return
+
                 if path == "/api/system/kde-widget":
                     self._send_json(get_kde_widget_status())
                     return
@@ -1361,7 +1366,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                 m_dscr = re.fullmatch(r"/api/system/dependencies/script/(install-app\.sh|install-app\.bat|requirements\.txt)", path)
                 if m_dscr:
                     fname = m_dscr.group(1)
-                    fpath = Path(__file__).resolve().parent.parent / fname
+                    root_dir = Path(__file__).resolve().parent.parent
+                    fpath = (root_dir / fname) if fname == "requirements.txt" else (root_dir / "scripts" / fname)
                     if not fpath.is_file():
                         self._send_error("Installer script not found.", 404)
                         return
@@ -3605,6 +3611,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_json(checkout_commit(body.get("sha") or "", force_clean=bool(body.get("force_clean"))))
                     except Exception as exc:
                         self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/system/desktop-shell/install":
+                    try:
+                        self._send_json(start_desktop_shell_install())
+                    except Exception as exc:
+                        self._send_error(str(exc), 500)
                     return
 
                 if path == "/api/system/create-shortcut":

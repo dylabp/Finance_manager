@@ -1,9 +1,59 @@
-# LifeLedger (`v12.19.6`)
+# LifeLedger (`v12.20.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v12.19.6` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.19.6`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v12.20.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.20.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
+
+---
+
+## What Is LifeLedger?
+
+LifeLedger is an **all-in-one, local-first personal finance & life hub** that runs completely on your Windows PC or Linux computer with **no subscriptions, no cloud tracking, and no accounts required**.
+
+- **Start easy, grow when ready:** Opens in **Basic** mode. Switch anytime to **Simple** (big calm tiles), **Advanced** (full fields & extra controls), or **Analyst** (every chart, ratio & projection) — or click **🧭 Redo Interface Setup** anytime without losing any data.
+- **Turn off anything you don't use:** Open **Settings → General & Hub** (**Master Control Center**) to pick a preset (**Everything On**, **Finance Only**, **Everyday Life**, **Student + Finance**, **Private Local Only**) or toggle any of the **36+ modules** ON/OFF instantly — **zero data is ever deleted**.
+- **26+ Themes, Every Theme in Light & Dark:** Built-in palettes including **Clean**, **Robinhood**, **Apple Frosted**, **Catppuccin**, **Nord**, **Tokyo Night**, **Dracula**, **Gruvbox**, **Solarized**, **Everforest**, **Rosé Pine**, and **Windows 11 / 10 / 8 / 7 Aero / Vista Aero / XP Luna / 98 Classic** — each with its own **Light (`☀`) and Dark (`☾`)** mode (flip via the inline card/chip switch, clicking the active card again, or the topbar toggle), plus custom colors, custom CSS, and independent mobile layouts.
+- **Built-in My Data & Storage page (for everyone, even non-admins):** Full breakdown of where your data lives (SQLite / `data/` / IndexedDB / Cache Storage / `localStorage` / Sync Server), backup counts & history, category bars, and table-by-table row & byte sizes.
+
+---
+
+## Quick Start
+
+Every push to `main` builds all of these automatically and publishes them on **[Releases](https://github.com/dylabp/Finance_manager/releases)**. Pick the one that fits:
+
+| You use | Download | Notes |
+|---|---|---|
+| **Windows** (easiest) | `LifeLedger-Setup.exe` | Installs for you only (no admin). Run it again any time to **Repair** or uninstall. Comes with its own `LifeLedger.exe`, so the taskbar pin always opens LifeLedger. |
+| **Windows** (no install) | `LifeLedger-Windows-portable.zip` | Unzip anywhere, double-click `run.bat`. |
+| **Ubuntu / Debian** | `LifeLedger-Ubuntu-amd64.deb` or `LifeLedger-x86_64.AppImage` | AppImage: `chmod +x` it and double-click. |
+| **Arch / CachyOS / Manjaro** | `LifeLedger-x86_64.AppImage` or `LifeLedger-CachyOS-Arch-x86_64.pkg.tar.zst` | `sudo pacman -U` for the package. |
+| **macOS** | `LifeLedger-macOS-arm64.dmg` / `-x64.dmg` | Unsigned: right-click, Open the first time. |
+| **Anything with Python 3.10+** | `lifeledger-portable.zip` | Unzip, then `run.sh` / `run.bat`. |
+
+Your personal `data/` folder lives inside the app folder (AppImage: `~/.local/share/lifeledger/data`), so backing up or moving computers is just copying one folder. Installing, repairing, updating or uninstalling never touches it.
+
+### Portable ZIP
+- **Python 3.10+** (Desktop runs on the standard library only, **zero `pip install` needed**).
+1. **Unzip** it somewhere permanent (e.g., `C:\LifeLedger` on Windows or `~/LifeLedger` on Linux).
+2. **Launch it:** double-click `run.bat` (Windows) or run `./run.sh` (Linux/macOS). It opens as a standalone window (or at `http://127.0.0.1:8742`).
+3. **Add icons and the real Windows window, inside the app:** open **Settings → Updates → Desktop setup**. *Add / repair icons* puts LifeLedger on your Desktop and in your app menu or Start Menu. On Windows, *Install the LifeLedger window* downloads a small runtime so LifeLedger runs as its own `LifeLedger.exe`: pin it to the taskbar and it reopens as LifeLedger (without it, Windows pins the Chrome/Edge window instead).
+
+### The `scripts/` folder (backups for everything above)
+The app does all of this for you in **Settings**, but the same jobs are available as scripts if you prefer or the app will not start:
+
+| Script | What it does |
+|---|---|
+| `scripts/install-app.bat` / `.sh` | Installs Python 3 and Git CLI if missing; `--repair` re-downloads the app code from GitHub (keeps `data/`). |
+| `scripts/Create Shortcut (Windows).bat` / `Create Shortcut (Linux KDE Plasma).sh` | Desktop and app-menu icons (same as *Add / repair icons*). |
+| `scripts/install-shortcut.sh`, `scripts/lifeledger.desktop` | Linux menu entry only. |
+| `scripts/install-kde-widget.sh`, `scripts/install-rainmeter-widget.bat` | Desktop widgets (sources in `widgets/`). |
+| `scripts/setup-garmin.bat` / `.sh` | Optional Garmin Connect library. |
+| `scripts/LifeLedger.vbs` | Silent Windows launcher (no console window). |
+
+The only launchers in the repo root are `run.sh`, `run.bat` and `app.py`.
+
+> **Releases are automatic.** `.github/workflows/build-release.yml` builds and publishes everything on each push to `main` (once per version). Pushes to `Beta` / `ALPHA` build the same files as downloadable workflow artifacts without publishing, so changes can be tested first. Failed publish? Actions → *Build & Release* → *Run workflow* on `main` with *republish* ticked.
 
 ---
 
@@ -94,12 +144,12 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 1. **Option A — Built-In Installer Repair *(Recommended)***
    - **Linux / macOS:** Open a terminal in your LifeLedger folder and run:
      ```bash
-     chmod +x install-app.sh && ./install-app.sh --repair
+     chmod +x scripts/install-app.sh && scripts/install-app.sh --repair
      ```
-     *(Or pass a branch: `./install-app.sh --repair Beta`)*
-   - **Windows:** Open Command Prompt in your LifeLedger folder (or double-click `install-app.bat` — it auto-detects startup errors and asks to repair):
+     *(Or pass a branch: `scripts/install-app.sh --repair Beta`)*
+   - **Windows:** Open Command Prompt in your LifeLedger folder (or double-click `scripts\install-app.bat` — it auto-detects startup errors and asks to repair):
      ```bat
-     install-app.bat --repair
+     scripts\install-app.bat --repair
      ```
    - **What Repair does:** Creates a timestamped backup of `data/pulse_finance.db` in `data/backups/`, clears stale `__pycache__` files, restores the latest code from GitHub (via Git if connected, or clean ZIP fallback — **never touches `data/` or `.env`**), and runs a startup import check before telling you it's ready.
 
@@ -148,7 +198,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v12.19.6` (Current)** — Fixed deleted items (a car, a round, anything) coming back after syncing another device: each device now remembers what it last agreed on with the server and treats a missing row as a delete. An edit on one device still beats a delete on another; Deleting a round you shared asks whether to delete it just for you or for everyone it was sent to; friends' copies that were auto-added are removed too (Disc Golf settings: Remove rounds friends delete for everyone); Phone no longer overwrites another device's push after a merge (`Life_Ledger_Server v10.19.6`).
+- **`v12.20.0` (Current)** — Cleaner folders: helper scripts, shortcut makers, widget installers and the systemd unit now live in scripts/ (and widgets/ for KDE and Rainmeter); only run.sh / run.bat (server: run-server.sh / run-server.bat) stay at the top. Everything the scripts do is also a button in the app, and the scripts remain as backups.; Automatic releases: every push to main builds and publishes the Windows Setup.exe, a Windows portable zip, the portable zip, an AppImage for Ubuntu and Arch/CachyOS, plus .deb, Arch package and macOS builds. Beta and ALPHA pushes build test files without publishing. The old tag-only workflow had silently stopped building.; Windows taskbar fix: LifeLedger now ships as its own LifeLedger.exe, with Desktop, Start Menu and taskbar shortcuts that always open LifeLedger instead of plain Electron or a Chrome app window. Old pinned shortcuts are repaired automatically.; Setup.exe is now also the repairer: run it again on a machine that already has LifeLedger to Repair or Uninstall (your data is never touched); silent repair with /S /REPAIR.; New Settings, Updates, Desktop setup card: add or repair Desktop and app-menu icons, and on Windows install the real LifeLedger window with one click (checksum-verified download), even for zip or git installs. (`Life_Ledger_Server v10.20.0`).
+- **`v12.19.6`** — Fixed deleted items (a car, a round, anything) coming back after syncing another device: each device now remembers what it last agreed on with the server and treats a missing row as a delete. An edit on one device still beats a delete on another; Deleting a round you shared asks whether to delete it just for you or for everyone it was sent to; friends' copies that were auto-added are removed too (Disc Golf settings: Remove rounds friends delete for everyone); Phone no longer overwrites another device's push after a merge (`Life_Ledger_Server v10.19.6`).
 - **`v12.19.5`** — New check on the round, run and workout forms: 'Hide this ... from Social'. It stays on your device only: it never shows in the feed or on your profile and is not sent to friends.; Hidden rounds show a 'Hidden from Social' tag. Unticking brings it back. Nothing is ever deleted.; Stored in the synced setting social_hidden_json, so desktop and phone agree. (`Life_Ledger_Server v10.19.5`).
 - **`v12.19.4`** — Live round: tapping In Basket away from the marked pin now asks whether it is a different, new or moved pin (skips when GPS is poor, or you're not at the hole). Switch in Disc Golf settings, on by default; Loans and cards: new 'Next payment due (one time)' date on desktop and phone fixes a wrongly skipped month; once you pay it, your normal due day takes over again; Bills: moving a due date earlier now sticks (the old payment that skipped it no longer re-matches) (`Life_Ledger_Server v10.19.4`).
 - **`v12.19.3`** — Live round no longer drops the course's saved tee and pin when a round starts, so the pin distance and shot #1 tee distance are right; The 'Shot #1 missing Tee GPS distance' warning only appears for the first shot, and clears (filling the distance) once the tee is marked; When your GPS is miles from the hole the live card says how far away you are instead of a fake distance, shots keep their score but save no distance, and Mark Tee/Pin asks before changing the course (`Life_Ledger_Server v10.19.3`).
@@ -314,7 +365,7 @@ Open the **Changelog** tab inside the app for the complete history.
 ## Directory Layout
 
 - `app.py` — Entry point (`--no-browser`, port binding, Windows `CREATE_NO_WINDOW`, auto-backup, Plaid/legacy bank sync & notification schedulers).
-- `run.bat`, `LifeLedger.vbs`, `run.sh`, `Create Shortcut (Windows).bat`, `install-shortcut.sh` — Cross-platform silent launchers & taskbar shortcut creators (`System.AppUserModel.ID = "com.lifeledger.app"`).
+- `run.bat`, `run.sh` (root) and `scripts/LifeLedger.vbs`, `scripts/Create Shortcut (Windows).bat`, `scripts/install-shortcut.sh` — Cross-platform silent launchers & taskbar shortcut creators (`System.AppUserModel.ID = "com.lifeledger.app"`).
 - `backend/` — Pure Python stdlib modules (zero pip dependencies):
   - `db.py` — `APP_VERSION` (currently `"8.2.131"`), `93` core SQLite tables + `5` lazy opt-in AI tables (WAL mode, Schema `v31` with `disc_golf_rounds` scramble fields, `medication_plans`, `medication_dose_changes`, `accounts.balance_locked`, `transactions.manual_override`, `bug_reports`), `DEFAULT_SETTINGS` (`theme_mode`, `household_mode`, `bug_reporter_enabled="false"`, etc.), safe additive migrations.
   - `server.py` — HTTP routing, JSON API, static serving, strict input validation.

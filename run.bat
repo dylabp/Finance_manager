@@ -1,6 +1,11 @@
 @echo off
 cd /d "%~dp0"
 
+if exist "electron-runtime\LifeLedger.exe" (
+    start "" "electron-runtime\LifeLedger.exe"
+    exit /b 0
+)
+
 if exist "electron-runtime\electron.exe" (
     start "" "electron-runtime\electron.exe" "electron"
     exit /b 0
@@ -18,8 +23,8 @@ if %errorlevel%==0 (
     exit /b 0
 )
 
-if exist "LifeLedger.vbs" (
-    start "" wscript.exe "LifeLedger.vbs"
+if exist "scripts\LifeLedger.vbs" (
+    start "" wscript.exe "scripts\LifeLedger.vbs"
     exit /b 0
 )
 
@@ -35,9 +40,9 @@ if %errorlevel%==0 (
     exit /b 0
 )
 
-if exist "install-app.bat" (
-    echo Python 3 was not found. Running install-app.bat to install Python 3 and Git CLI...
-    call install-app.bat
+if exist "scripts\install-app.bat" (
+    echo Python 3 was not found. Running scripts\install-app.bat to install Python 3 and Git CLI...
+    call scripts\install-app.bat
     exit /b %errorlevel%
 )
 echo Python 3 was not found. Install Python 3 from https://www.python.org/downloads/

@@ -26,7 +26,7 @@
 | `static/` | Desktop vanilla JS/CSS SPA (`index.html`, `styles.css`, `views.js`, `app.js`, `charts.js`, `feature_wizards.js`, `about_catalog.js`, crypto modules). |
 | `mobile/` | Installable Mobile PWA (`app.js`, `sw.js`, `pwa_store.js`, `styles.css`, `importers.js`, `analytics.js`, `starter.js`). Uses IndexedDB (`lifeledger_mobile_v1`) for encrypted snapshots, non-extractable `CryptoKey` handles, and optional mail cache. |
 | `electron/` | Zero-dependency Electron desktop shell (auto-starts `app.py`, taskbar icon, single-instance lock). |
-| `install-app.sh` / `.bat` | Auto-installs Python 3 & Git CLI if missing (`apt`/`pacman`/`dnf`/`brew` or `winget`). |
+| `scripts/install-app.sh` / `.bat` | Auto-installs Python 3 & Git CLI if missing (`apt`/`pacman`/`dnf`/`brew` or `winget`). |
 | `package_pwa.py` | Copies `mobile/` + shared `static/` assets (`18` files) into `../life_ledger_server/pwa/` (auto-detected) and mirrors `about_catalog.js` into `web/`. |
 | `package_clean.py` | Builds `lifeledger-portable.zip` excluding `data/`, `.git/`, `.github/`, caches, and `.db` files. |
 

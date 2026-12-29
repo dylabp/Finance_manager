@@ -554,7 +554,7 @@ def _ensure_local_excludes() -> None:
     excl = PROJECT_ROOT / ".git" / "info" / "exclude"
     excl.parent.mkdir(parents=True, exist_ok=True)
     existing = excl.read_text(encoding="utf-8", errors="ignore") if excl.is_file() else ""
-    must_have = ["data/", "*.db", "*.db-wal", "*.db-shm", "*.sqlite", "*.sqlite3", "*.log", "__pycache__/", "*.pyc"]
+    must_have = ["data/", "*.db", "*.db-wal", "*.db-shm", "*.sqlite", "*.sqlite3", "*.log", "__pycache__/", "*.pyc", "electron-runtime/"]
     lines = [ln.strip() for ln in existing.splitlines()]
     added = [p for p in must_have if p not in lines]
     if added:

@@ -30,8 +30,12 @@ let serverProc = null;
 let ownsServer = false;
 let isQuitting = false;
 
+// `LifeLedger.exe --repair-shortcuts` rewrites the Windows shortcuts and exits (used by the installer and
+// Settings -> System -> Desktop setup). It must not be blocked by an already running copy.
+const REPAIR_SHORTCUTS_ONLY = process.argv.includes("--repair-shortcuts");
+
 // Single-instance lock so double-clicking the desktop icon focuses the existing window
-const gotLock = app.requestSingleInstanceLock();
+const gotLock = REPAIR_SHORTCUTS_ONLY ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
   process.exit(0);
@@ -43,6 +47,85 @@ app.on("second-instance", () => {
     mainWindow.focus();
   }
 });
+
+// ---- Windows shortcuts -------------------------------------------------------------------------
+// A taskbar pin / Start Menu / Desktop shortcut only opens LifeLedger (and not plain Electron or a
+// Chrome app window) when it launches THIS exe with no arguments and has the same AppUserModelID as
+// the window. We keep every LifeLedger shortcut that way.
+const WIN_AUMID = "com.lifeledger.app";
+
+function isRealWinExe() {
+  return process.platform === "win32" && path.basename(process.execPath).toLowerCase() === "lifeledger.exe";
+}
+
+function winShortcutOptions() {
+  const icon = path.join(__dirname, "icon.ico");
+  return {
+    target: process.execPath,
+    cwd: ROOT_DIR,
+    description: "LifeLedger Personal Life Hub",
+    icon: fs.existsSync(icon) ? icon : process.execPath,
+    iconIndex: 0,
+    appUserModelId: WIN_AUMID,
+  };
+}
+
+function sameFile(a, b) {
+  try { return path.resolve(String(a || "")).toLowerCase() === path.resolve(String(b || "")).toLowerCase(); } catch { return false; }
+}
+
+function winShortcutsNeedingFix(lnk, opts) {
+  try {
+    const cur = shell.readShortcutLink(lnk);
+    return !sameFile(cur.target, opts.target) || String(cur.args || "").trim() !== "" || cur.appUserModelId !== opts.appUserModelId;
+  } catch { return true; }
+}
+
+// A pinned item that Windows or Chrome made earlier: points at electron.exe / a Chrome app window for our port.
+function isOldLifeLedgerPin(lnk) {
+  try {
+    const cur = shell.readShortcutLink(lnk);
+    const args = String(cur.args || "");
+    const tgt = String(cur.target || "").toLowerCase();
+    const ours = tgt.includes(path.join(ROOT_DIR, "electron-runtime").toLowerCase());
+    const chromeApp = /--app=https?:\/\/(127\.0\.0\.1|localhost):\d+/i.test(args);
+    return ours || chromeApp;
+  } catch { return false; }
+}
+
+// create=true also (re)creates the Desktop + Start Menu shortcuts. Always repairs ones that already exist.
+function syncWindowsShortcuts(create) {
+  if (!isRealWinExe()) return [];
+  const opts = winShortcutOptions();
+  const programs = path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs");
+  const wanted = [
+    { lnk: path.join(app.getPath("desktop"), "LifeLedger.lnk"), make: create },
+    { lnk: path.join(programs, "LifeLedger", "LifeLedger.lnk"), make: create },
+    { lnk: path.join(programs, "LifeLedger.lnk"), make: false }, // older layout: fix if present, never create
+  ];
+  const pinDir = path.join(app.getPath("appData"), "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar");
+  try {
+    for (const f of fs.readdirSync(pinDir)) {
+      if (/\.lnk$/i.test(f) && /lifeledger|electron|chrome|edge|brave/i.test(f)) {
+        const lnk = path.join(pinDir, f);
+        if (isOldLifeLedgerPin(lnk)) wanted.push({ lnk, make: false });
+      }
+    }
+  } catch {}
+  const touched = [];
+  for (const w of wanted) {
+    try {
+      const exists = fs.existsSync(w.lnk);
+      if (!exists && !w.make) continue;
+      if (exists && !winShortcutsNeedingFix(w.lnk, opts)) continue;
+      fs.mkdirSync(path.dirname(w.lnk), { recursive: true });
+      if (shell.writeShortcutLink(w.lnk, exists ? "replace" : "create", opts)) touched.push(w.lnk);
+    } catch (err) {
+      writeAppLog(`shortcut ${w.lnk}: ${err && err.message ? err.message : err}`);
+    }
+  }
+  return touched;
+}
 
 function pingServer(url) {
   return new Promise((resolve) => {
@@ -365,6 +448,13 @@ app.on("child-process-gone", (_ev, details) => {
 });
 
 app.whenReady().then(async () => {
+  if (REPAIR_SHORTCUTS_ONLY) {
+    const made = syncWindowsShortcuts(true);
+    writeAppLog(`repair-shortcuts: ${made.length ? made.join(", ") : "nothing to change"}`);
+    app.quit();
+    return;
+  }
+  try { syncWindowsShortcuts(false); } catch {} // keep existing pins pointed at LifeLedger.exe
   buildMacMenu();
   if (process.platform === "darwin" && app.dock) {
     try {

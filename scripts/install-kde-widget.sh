@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 XDG_DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 
 WIDGETS=(
@@ -41,7 +41,7 @@ fi
 
 for entry in "${WIDGETS[@]}"; do
   wid="${entry%%:*}"
-  wdir="$SCRIPT_DIR/${entry#*:}"
+  wdir="$SCRIPT_DIR/widgets/${entry#*:}"
   if [[ ! -d "$wdir" ]]; then
     echo "Skipping missing $wdir"
     continue

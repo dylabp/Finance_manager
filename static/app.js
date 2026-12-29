@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.19.6"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.20.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -15285,6 +15285,77 @@ Script.complete();`;
       };
     }
 
+    // Desktop setup card (Settings -> Updates): icons everywhere, plus the real Windows window.
+    const dsCard = document.getElementById("desktop-setup-card");
+    if (dsCard) {
+      const msgEl = document.getElementById("desktop-setup-msg");
+      const stateEl = document.getElementById("desktop-shell-state");
+      const rowEl = document.getElementById("desktop-shell-row");
+      const instBtn = document.getElementById("btn-install-shell");
+      const iconBtn = document.getElementById("btn-desktop-shortcut");
+      const say = (m) => { if (msgEl) msgEl.textContent = m || ""; };
+      const paint = (st) => {
+        if (!rowEl || !st || !st.supported) return;
+        rowEl.hidden = false;
+        const job = st.job || {};
+        if (job.state === "running") {
+          stateEl.textContent = `Installing… ${job.percent || 0}%`;
+          instBtn.hidden = true;
+          say(job.message || "");
+        } else if (st.installed) {
+          stateEl.textContent = "✓ Installed. Pin it to the taskbar from the Start Menu or by right-clicking the open window.";
+          instBtn.hidden = true;
+          if (job.state === "done") say("");
+        } else {
+          stateEl.textContent = st.legacy_runtime ? "Older window found; upgrade recommended." : "Not installed (LifeLedger opens in a Chrome/Edge window).";
+          instBtn.hidden = false;
+          instBtn.disabled = false;
+          if (job.state === "error") say(job.message || "");
+        }
+      };
+      const poll = async () => {
+        try {
+          const r = await api("/api/system/desktop-setup");
+          paint(r.shell);
+          if (r.shell && r.shell.job && r.shell.job.state === "running" && !instBtn.dataset.waiting) setTimeout(poll, 1200);
+          return r;
+        } catch (e) { return null; }
+      };
+      poll();
+      if (iconBtn) iconBtn.onclick = async () => {
+        iconBtn.disabled = true;
+        say("Working…");
+        try {
+          const res = await api("/api/system/create-shortcut", { method: "POST", body: "{}" });
+          say(`${res.message || "Done."}${(res.created || []).length ? " (" + res.created.join(" • ") + ")" : ""}`);
+          toast(res.message || "Icons added!");
+        } catch (err) { say(`Could not add icons: ${err.message}`); toast(`Shortcut error: ${err.message}`, true); }
+        finally { iconBtn.disabled = false; }
+      };
+      if (instBtn) instBtn.onclick = async () => {
+        instBtn.disabled = true;
+        instBtn.dataset.waiting = "1";
+        say("Starting…");
+        try {
+          await api("/api/system/desktop-shell/install", { method: "POST", body: "{}" });
+          poll();
+          const wait = setInterval(async () => {
+            const r = await poll();
+            const job = r && r.shell && r.shell.job;
+            if (!job || job.state !== "running") {
+              clearInterval(wait);
+              delete instBtn.dataset.waiting;
+              if (job && job.state === "done") {
+                say("Installed. Adding your icons…");
+                try { const res = await api("/api/system/create-shortcut", { method: "POST", body: "{}" }); say(`${res.message || "Done."} Close LifeLedger and open it from your new icon.`); toast("LifeLedger window installed!"); } catch (e2) { say("Installed. Click Add / repair icons to finish."); }
+                poll();
+              }
+            }
+          }, 1500);
+        } catch (err) { say(`Could not start: ${err.message}`); instBtn.disabled = false; }
+      };
+    }
+
     const mkShortcutBtn = document.getElementById("btn-create-shortcut");
     if (mkShortcutBtn) {
       mkShortcutBtn.onclick = async () => {
@@ -24213,7 +24284,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.19.6";
+      s.src = "/ai_assistant.js?v=12.20.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
