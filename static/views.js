@@ -2111,6 +2111,96 @@ window.PulseViews = (function () {
   /* =====================================================
    * 8. INVESTMENTS & IRAs
    * ===================================================== */
+  // ---- Investments & Retirement hub (one app: Overview · Stocks & IRAs · 401(k)) ----
+  // Total = every investment account + 401(k) money that is NOT already an account (funds / contributions only),
+  // so a 401(k) tracked as an account is never counted twice.
+  function investHubTotals(inv, k4) {
+    const s = (inv && inv.summary) || {};
+    const accountsTotal = Number(s.total_account_balance || 0);
+    const k401Extra = k4 && !(Number(k4.accounts_total || 0) > 0) ? Number(k4.balance || 0) : 0;
+    return { total: accountsTotal + k401Extra, accountsTotal, k401Extra };
+  }
+
+  function renderInvestHubHeader(inv, k4, state, showTabs) {
+    const m = (state && state.mode) || "basic";
+    const isAdv = m === "advanced" || m === "analyst";
+    const tab = (state && state.invTab) || "overview";
+    const t = investHubTotals(inv, k4);
+    const s = (inv && inv.summary) || {};
+    const ira = (inv && inv.ira) || null;
+    const dayPos = Number(s.day_change || 0) >= 0;
+    const chip = (label, value, meta, cls) => `<div style="min-width:150px"><div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em">${label}</div><div class="num ${cls || ""}" style="font-size:18px;font-weight:700">${value}</div><div class="muted" style="font-size:11.5px">${meta || ""}</div></div>`;
+    const kpis = [];
+    if (inv) kpis.push(chip("Stocks, ETFs &amp; IRAs", money(Number(s.total_account_balance || 0) - (k4 && Number(k4.accounts_total || 0) > 0 ? Number(k4.accounts_total) : 0)), `<span class="${dayPos ? "pos" : "neg"}">${money(s.day_change || 0, true)}</span> today`));
+    if (k4) kpis.push(chip("401(k) &amp; Retirement", money(k4.balance || 0), `Vested ${money(k4.vested_balance || 0)}`));
+    if (ira) kpis.push(chip(`IRA limit (${esc(ira.tax_year)})`, `${esc(ira.progress_pct)}%`, `${money(ira.remaining)} left of ${money(ira.limit)}`));
+    if (k4) kpis.push(chip(`401(k) limit (${esc(k4.year || "")})`, `${esc(k4.limit_pct || 0)}%`, isAdv && k4.money_left_on_table > 0 ? `Match left on table: ${money(k4.money_left_on_table)}` : `${money(k4.remaining_limit || 0)} left`));
+    const tabs = showTabs ? `
+      <div class="subtabs" style="margin-top:12px">
+        <button type="button" class="subtab-btn ${tab === "overview" ? "active" : ""}" data-inv-tab="overview">Overview</button>
+        <button type="button" class="subtab-btn ${tab === "stocks" ? "active" : ""}" data-inv-tab="stocks">Stocks &amp; IRAs</button>
+        <button type="button" class="subtab-btn ${tab === "k401" ? "active" : ""}" data-inv-tab="k401">401(k) &amp; Retirement</button>
+      </div>` : "";
+    return `
+      <div class="card mb-16" id="inv-hub-header">
+        <div class="card-header" style="margin-bottom:6px;flex-wrap:wrap">
+          <div>
+            <div class="rh-eyebrow">Total Invested &amp; Retirement</div>
+            <div class="rh-value num" id="inv-hub-total">${money(t.total)}</div>
+          </div>
+        </div>
+        ${kpis.length ? `<div style="display:flex;flex-wrap:wrap;gap:10px 32px;padding-top:10px;border-top:1px solid var(--border)">${kpis.join("")}</div>` : ""}
+        ${tabs}
+      </div>`;
+  }
+
+  function renderInvestOverview(inv, k4, state) {
+    const m = (state && state.mode) || "basic";
+    const isAdv = m === "advanced" || m === "analyst";
+    const accounts = (inv && inv.accounts) || [];
+    const groups = [["brokerage", "Brokerage"], ["roth_ira", "Roth IRA"], ["traditional_ira", "Traditional IRA"], ["401k", "401(k)"], ["crypto", "Crypto"]];
+    const accHtml = groups.map(([type, label]) => {
+      const rows = accounts.filter((a) => a.type === type);
+      if (!rows.length) return "";
+      return `<div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase;margin:10px 0 4px">${label}</div>` +
+        rows.map((a) => `<div class="list-row"><div><div class="list-title">${esc(a.name)}</div><div class="list-sub">${esc(a.institution || "")}</div></div><div class="list-right"><strong class="num">${money(a.balance)}</strong></div></div>`).join("");
+    }).join("");
+    const ira = inv && inv.ira;
+    const bar = (label, pctv, line, color) => `<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:12.5px"><strong>${label}</strong><span class="muted">${line}</span></div><div class="progress-track mt-12"><div class="progress-fill ${color}" style="width:${Math.min(100, Number(pctv) || 0)}%"></div></div></div>`;
+    const empty = !accounts.length && !(inv && (inv.holdings || []).length) && !(k4 && (Number(k4.balance) > 0 || (k4.contributions || []).length));
+    const gettingStarted = empty ? `
+      <div class="card mb-16">
+        <div class="card-title">Start tracking your investments</div>
+        <div class="muted" style="font-size:13px;margin:6px 0 12px">Add a stock or fund you own, log an IRA deposit, or record a 401(k) contribution. Everything here is optional, so use only the parts you need. Your data stays private and encrypted when you sync.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-primary btn-sm" data-action="add-holding">+ Add a stock / ETF</button>
+          <button class="btn btn-ghost btn-sm" data-action="add-ira">+ Log IRA deposit</button>
+          <button class="btn btn-ghost btn-sm" data-action="add-401k-contrib">+ Log 401(k) contribution</button>
+          <button class="btn btn-ghost btn-sm" data-plaid-link-inv="1">📈 Link brokerage</button>
+        </div>
+      </div>` : "";
+    return `
+      ${gettingStarted}
+      <div class="grid g-2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">Accounts</div><button class="link-btn" data-inv-tab="stocks">Positions →</button></div>
+          ${accHtml || `<div class="muted" style="font-size:12.5px">No investment accounts yet. Add one under Accounts &amp; Debts (Brokerage, Roth/Traditional IRA, 401(k) or Crypto), or link a brokerage.</div>`}
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Limits &amp; progress</div><button class="link-btn" data-inv-tab="k401">401(k) details →</button></div>
+          ${ira ? bar(`IRA ${esc(ira.tax_year)}`, ira.progress_pct, `${money(ira.contributed)} of ${money(ira.limit)}`, "purple") : ""}
+          ${k4 ? bar(`401(k) ${esc(k4.year || "")}`, k4.limit_pct, `${money(k4.ytd_employee_total || 0)} of ${money(k4.irs_limit_effective || 0)}`, "blue") : ""}
+          ${k4 ? `<div class="muted" style="font-size:12.5px;margin-top:14px">Employer match captured: <strong>${money(k4.captured_match_annual || 0)}</strong> of ${money(k4.max_match_annual || 0)} a year${isAdv && k4.money_left_on_table > 0 ? ` • <span class="neg">${money(k4.money_left_on_table)} left on the table</span>` : ""}</div>` : ""}
+          ${k4 && Number(k4.projected_retirement_base) > 0 ? `
+            <div style="margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--surface-2)">
+              <div class="muted" style="font-size:11.5px;font-weight:700;text-transform:uppercase">Projected at ${esc(k4.target_age || 65)}</div>
+              <div class="num" style="font-size:20px;font-weight:700">${money(k4.projected_retirement_base)}</div>
+              <div class="muted" style="font-size:12px">≈ ${money(k4.monthly_4pct_income || 0)}/month using the 4% rule</div>
+            </div>` : ""}
+        </div>
+      </div>`;
+  }
+
   function renderInvestments(data) {
     const s = data.summary;
     const ira = data.ira;
@@ -2645,7 +2735,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.1")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6316,8 +6406,8 @@ window.PulseViews = (function () {
                   ["metrics", "∿ Metrics & Trends", "Multi-chart analytics & savings rates."],
                   ["subscriptions", "↻ Subscriptions & Bills", "Recurring bills & auto-pay tracking."],
                   ["credit", "★ Credit Monitoring", "Equifax / Experian / TransUnion scores & utilization."],
-                  ["investments", "↗ IRAs & Stocks", "Holdings, prices, 1D moves & IRA caps."],
-                  ["k401", "🏛 401(k) & Retirement", "Contributions, employer match & projections."],
+                  ["investments", "↗ Investments: Stocks & IRAs", "A tab of Investments & Retirement — holdings, prices, 1D moves & IRA caps."],
+                  ["k401", "🏛 Investments: 401(k) & Retirement", "A tab of Investments & Retirement — contributions, employer match & projections."],
                   ["goals", "◎ Savings Goals", "Targets & progress pace calculators."],
                   ["spark", "⚡ Walmart Spark", "Gig pay, tips, mileage & IRS deductions."],
                   ["paystubs", "◫ Jobs & Paystubs", "Multiple jobs, hourly/salary & paystubs."],
@@ -7867,7 +7957,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -7979,7 +8069,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.0")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.1")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8619,7 +8709,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.21.0",
+                  appVersion: diag.app_version || "10.21.1",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -13584,7 +13674,7 @@ window.PulseViews = (function () {
         notes: "Jot down quick notes organized into folders.",
         subscriptions: "See recurring bills and subscriptions before they charge your account.",
         credit: "Log your credit scores over time to watch them climb.",
-        investments: "Track your savings, IRA, and stock investments simply.",
+        investments: "Track your stocks, IRA and 401(k) retirement savings in one place.",
         goals: "Watch your progress toward things you are saving for.",
         accounts: "See all your bank balances, cards, and loans in one clean list.",
         transactions: "Review money coming in and going out.",
@@ -13593,7 +13683,6 @@ window.PulseViews = (function () {
         planner: "Organize your day in simple time blocks linked to your calendar and reminders.",
         routines: "Check off daily chores, habits, and workout steps one by one.",
         medications: "Tap Taken or Skipped to track your daily medications and supplements.",
-        k401: "Watch your retirement savings grow over time.",
         mail: "Read and reply to your emails with zero local email storage.",
         tax_center: "Follow your step-by-step checklist when filing taxes each year.",
       };
@@ -15662,8 +15751,7 @@ window.PulseViews = (function () {
     { view: "goals", label: "Goals", icon: "◎", grad: "linear-gradient(135deg,#ec4899,#be185d)", sec: "goals" },
     { view: "financial_plans", label: "Financial Plans", icon: "🗺️", grad: "linear-gradient(135deg,#10b981,#0f766e)" },
     { view: "credit", label: "Credit", icon: "★", grad: "linear-gradient(135deg,#38bdf8,#0369a1)", sec: "credit" },
-    { view: "investments", label: "Investments", icon: "↗", grad: "linear-gradient(135deg,#10b981,#047857)", sec: "investments" },
-    { view: "k401", label: "401(k)", icon: "🏛", grad: "linear-gradient(135deg,#6366f1,#3730a3)", sec: "k401" },
+    { view: "investments", label: "Investments & Retirement", icon: "↗", grad: "linear-gradient(135deg,#10b981,#047857)", sec: "investments" },
     { view: "wrapped", label: "Year Wrapped", icon: "✨", grad: "linear-gradient(135deg,#ec4899,#8b5cf6)" },
     { view: "spark", label: "Spark", icon: "⚡", grad: "linear-gradient(135deg,#f59e0b,#d97706)", sec: "spark" },
     { view: "paystubs", label: "Work Pay", icon: "◫", grad: "linear-gradient(135deg,#14b8a6,#0f766e)", sec: "paystubs" },
@@ -15694,7 +15782,7 @@ window.PulseViews = (function () {
 
   const SIMPLE_DIVISIONS = [
     { label: "Daily Hub & Inbox", views: ["complete_overview", "my_day", "daily_checkin", "email", "calendar", "planner", "reminders", "routines", "shopping", "wrapped"] },
-    { label: "Finance & Wealth", views: ["overview", "transactions", "accounts", "subscriptions", "smart_detectors", "goals", "financial_plans", "credit", "investments", "k401"] },
+    { label: "Finance & Wealth", views: ["overview", "transactions", "accounts", "subscriptions", "smart_detectors", "goals", "financial_plans", "credit", "investments"] },
     { label: "Work, Gig & School", views: ["spark", "paystubs", "tax_center", "school", "assignments"] },
     { label: "Health & Sports", views: ["wellness", "medications", "diet_tracker", "cycle_tracker", "running", "disc_golf"] },
     { label: "Life, Cars & Security", views: ["vehicles", "schedule", "notes", "file_cabinet", "passwords"] },
@@ -15725,8 +15813,7 @@ window.PulseViews = (function () {
     goals: "Savings & targets",
     financial_plans: "Multi-year roadmap",
     credit: "Score & utilization",
-    investments: "Portfolio & positions",
-    k401: "Retirement tracking",
+    investments: "Stocks, IRAs & 401(k)",
     wrapped: "Annual life recap",
     spark: "Gig shifts & mileage",
     paystubs: "Paychecks & deductions",
@@ -16947,7 +17034,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.21.0";
+    const appVer = meta.app_version || "10.21.1";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -19370,6 +19457,9 @@ window.PulseViews = (function () {
     renderTaxes,
     renderInvestments,
     render401k,
+    renderInvestHubHeader,
+    renderInvestOverview,
+    investHubTotals,
     renderSettings,
     renderNotes,
     renderVehicles,

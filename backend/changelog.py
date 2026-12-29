@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "12.21.1",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.21.1 — One Investments & Retirement app",
+        "highlights": [
+            "IRAs & Stocks and 401(k) & Retirement are now one sidebar app, Investments & Retirement, with Overview, Stocks & IRAs and 401(k) tabs and a shared total/limits header; every chart, import, Plaid sync and Analyst export is unchanged",
+            "Old 401(k) links, search results, quick add and saved layouts open the 401(k) tab automatically; each tab still follows its own on/off toggle and no data is touched",
+            "Mobile Invest tab now shows holdings, IRA and 401(k) funds/contributions in three segments and fixes the 401(k) contribution count",
+            "Sync safety: the partial-snapshot delete guard now covers 401(k) funds (four01k_holdings)",
+            "Added mobile/CLAUDE.md dev notes; the PWA packager skips .md files",
+        ],
+    },
+    {
         "version": "12.21.0",
         "date": "2026-12-28",
         "channel": "release",

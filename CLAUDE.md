@@ -11,7 +11,7 @@ App-specific guidance. Cross-repo rules (release flow, versions, ports, PWA pipe
 - `app.py` entry: serves on 8742 and starts the schedulers. `run.sh` / `run.bat` are the only root launchers.
 - `backend/` domain modules. `server.py` (~10k lines) holds all `/api/*` (`do_GET/POST/PUT/DELETE`); `db.py` holds schema, `APP_VERSION`, `DEFAULT_SETTINGS`, migrations. Others: `analytics.py`, `plaid_sync.py`, `sync_local.py`, `email_client.py`, `lockdown.py`, `updater.py` / `git_updater.py`, `integrations.py`, `smart_detectors.py`, `gig_platforms.py`, `changelog.py`, `desktop_shell.py` (Electron runtime, `ELECTRON_VERSION`), and per-feature modules (`workout_plans`, `diet_tracker`, `vehicle_service`, `wrapped_engine`, …).
 - `static/` desktop SPA: `app.js` (~31k lines), `views.js` (~19k), `charts.js`, crypto modules, per-feature `*.js` and catalogs.
-- `mobile/` PWA source: `app.js` (~30k lines), `analytics.js`, `sw.js`, `pwa_store.js`, `starter.js`, per-feature `*_mobile.js`. Bundled into the server by `package_pwa.py` (see root file).
+- `mobile/` PWA source (details, data model and parity rules in `mobile/CLAUDE.md`): `app.js` (~30k lines), `analytics.js`, `sw.js`, `pwa_store.js`, `starter.js`, per-feature `*_mobile.js`. Bundled into the server by `package_pwa.py` (see root file).
 - `scripts/` holds every helper `.sh/.bat/.vbs/.desktop` (install-app, shortcuts, widget installers, garmin); `sample_packs/` and `sample_data/` hold seed content; `tests/` holds unit tests.
 
 ## Mechanisms that serve the product goals (extend these, don't invent parallel ones)

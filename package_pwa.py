@@ -63,7 +63,7 @@ def bundle(target: Path) -> None:
 
     copied = []
     for src in sorted(MOBILE_DIR.iterdir()):
-        if src.is_file():
+        if src.is_file() and src.suffix.lower() != ".md":  # dev docs (mobile/CLAUDE.md) are never served at /m/
             shutil.copy2(src, target / src.name)
             copied.append(src.name)
 

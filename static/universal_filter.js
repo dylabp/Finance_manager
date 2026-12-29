@@ -94,6 +94,11 @@
       const st = root.querySelector(".subtab-btn.active[data-run-tab]");
       if (st) return `running:${st.dataset.runTab}`;
     }
+    if (view === "investments") {
+      // Investments & Retirement: the 401(k) tab keeps its own placeholder; Overview/Stocks share the holdings one.
+      const st = root.querySelector(".subtab-btn.active[data-inv-tab]");
+      return st && st.dataset.invTab === "k401" ? "k401" : "investments";
+    }
     if (view === "subscriptions") {
       const st = root.querySelector(".subtab-btn.active[data-sub-tab]");
       if (st) return `subscriptions:${st.dataset.subTab}`;

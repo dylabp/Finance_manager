@@ -8,6 +8,7 @@
 
   const state = {
     view: "complete_overview",
+    invTab: (() => { try { return localStorage.getItem("ll_inv_tab") || "overview"; } catch { return "overview"; } })(),
     mode: "basic",
     range: "3M",
     txTab: "ledger",
@@ -154,7 +155,7 @@
     goals: ["Goals", () => "Custom savings goals, fun items & target pace calculator"],
     school: ["School & Semesters", () => "Past & future terms, itemized costs, scholarships & linked student loans"],
     assignments: ["Assignments", () => "Track homework, exams & projects by class, priority & due date"],
-    investments: ["IRAs & Stocks", () => "Retirement limits, stock positions & portfolio allocation"],
+    investments: ["Investments & Retirement", () => "Stocks, IRAs, 401(k) & retirement planning in one place"],
     k401: ["401(k) & Retirement", () => "Employer match optimizer, vesting, fee drag, projections & CSV import"],
     spark: ["Walmart Spark", () => "Weekly gross pay, tips, mileage & tax deduction tracker"],
     paystubs: ["Jobs & Paystubs", () => "Manage multiple jobs, hourly/salary pay rates & W-2 paystubs"],
@@ -188,7 +189,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.1"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -957,7 +958,7 @@
     if (state.view === "spark" && state.lastData.spark) drawSparkCharts(state.lastData.spark);
     if (state.view === "paystubs" && state.lastData.paystubs) drawPaystubCharts(state.lastData.paystubs);
     if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
-    if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
+    drawInvestHubCharts();
     if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
     if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
     if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
@@ -2125,7 +2126,7 @@
     complete_overview: "daily", my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily",
     reminders: "daily", planner: "daily", notes: "daily", routines: "daily", shopping: "daily", wrapped: "daily",
     overview: "money", transactions: "money", accounts: "money", subscriptions: "money", smart_detectors: "money", trends: "daily",
-    goals: "money", financial_plans: "money", credit: "money", investments: "money", k401: "money", metrics: "money",
+    goals: "money", financial_plans: "money", credit: "money", investments: "money", metrics: "money",
     paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
     wellness: "health", cycle_tracker: "health", diet_tracker: "health", medications: "health", "tree:wellness": "health", "tree:running": "health", "tree:disc_golf": "health",
     school: "school", assignments: "school", vehicles: "school", schedule: "school",
@@ -2463,6 +2464,16 @@
     if (nextNav && savedScroll > 0) nextNav.scrollTop = savedScroll;
   }
 
+  // The old 401(k) page is now a tab of Investments & Retirement. Every entry point (sidebar, launcher,
+  // search, quick add, saved start view, custom layouts) can still say "k401"; fold it into the merged app.
+  function normalizeInvestView() {
+    if (state.view === "k401") { state.view = "investments"; state.invTab = "k401"; }
+  }
+  function setInvTab(tab) {
+    state.invTab = tab;
+    try { localStorage.setItem("ll_inv_tab", tab); } catch {}
+  }
+
   function updateChrome() {
     const disabled = getDisabledSections();
     const stAll = (state.meta && state.meta.settings) || {};
@@ -2470,7 +2481,8 @@
     if (stAll.dev_legacy_vault_enabled !== "true") disabled.add("safe_vault");
     if (stAll.dev_everything_tab_enabled !== "true") disabled.add("everything");
     // Redirect gracefully if current view was disabled
-    if (disabled.has(state.view)) {
+    normalizeInvestView();
+    if (state.view === "investments" ? (disabled.has("investments") && disabled.has("k401")) : disabled.has(state.view)) {
       state.view = "complete_overview";
     }
     const syncBtnSidebar = document.getElementById("btn-sidebar-sync");
@@ -2538,6 +2550,11 @@
     // Hide/show section-gated nav buttons & footer calendar button
     document.querySelectorAll("[data-section-key]").forEach((el) => {
       el.classList.toggle("hidden", disabled.has(el.dataset.sectionKey));
+    });
+    // Merged apps: shown while ANY of their sections is on (e.g. Investments & Retirement = investments + k401)
+    document.querySelectorAll("[data-section-keys]").forEach((el) => {
+      const keys = String(el.dataset.sectionKeys).split(",").map((x) => x.trim()).filter(Boolean);
+      el.classList.toggle("hidden", keys.length > 0 && keys.every((k) => disabled.has(k)));
     });
     // School layout: "single" folds Assignments (and later School apps) into the School page's tab strip.
     const schoolSingle = V.schoolLayout(state) === "single";
@@ -2691,6 +2708,7 @@
     }, 1500);
   }
   async function renderCurrentView() {
+    normalizeInvestView();
     await flushNoteAutosave(); // never drop unsaved note edits when the view re-renders
     window.__llCurrentView = state.view;
     _recordDesktopModuleInteraction(state.view);
@@ -2778,17 +2796,30 @@
         state.lastData.taxes = data;
         content.innerHTML = V.renderModuleModeStrip("taxes", data, state) + V.renderTaxes(data);
       } else if (state.view === "investments") {
+        // One app, three tabs: Overview · Stocks & IRAs · 401(k) & Retirement (each tab follows its own section toggle)
         const yr = state.meta.settings.tax_year || new Date().getFullYear();
-        const data = await api(`/api/investments?year=${yr}`);
-        state.lastData.investments = data;
-        content.innerHTML = V.renderModuleModeStrip("investments", data, state) + V.renderInvestments(data);
-        requestAnimationFrame(() => drawInvestmentCharts(data));
-      } else if (state.view === "k401") {
-        const data = await api("/api/401k");
-        state.lastData.k401 = data;
-        content.innerHTML = V.renderModuleModeStrip("k401", data, state) + V.render401k(data, state.mode, state);
-        bind401kEvents(data);
-        requestAnimationFrame(() => draw401kCharts(data));
+        const dis = getDisabledSections();
+        const hasInv = !dis.has("investments");
+        const has401 = !dis.has("k401");
+        const [inv, k4] = await Promise.all([
+          hasInv ? api(`/api/investments?year=${yr}`) : Promise.resolve(null),
+          has401 ? api("/api/401k") : Promise.resolve(null),
+        ]);
+        state.lastData.investments = inv;
+        state.lastData.k401 = k4;
+        let tab = state.invTab;
+        if (!hasInv && has401) tab = "k401";
+        else if (hasInv && !has401) tab = "stocks";
+        else if (!["overview", "stocks", "k401"].includes(tab)) tab = "overview";
+        setInvTab(tab);
+        const showTabs = hasInv && has401;
+        let body = "";
+        if (tab === "k401") body = V.render401k(k4, state.mode, state);
+        else if (tab === "stocks") body = V.renderInvestments(inv);
+        else body = V.renderInvestOverview(inv, k4, state);
+        content.innerHTML = V.renderModuleModeStrip("investments", inv || k4, state) + V.renderInvestHubHeader(inv, k4, state, showTabs) + body;
+        if (tab === "k401") bind401kEvents(k4);
+        requestAnimationFrame(drawInvestHubCharts);
       } else if (state.view === "settings") {
         // Render instantly from cache if available while refreshing fresh data
         const cached = state.lastData.settingsBundle;
@@ -4605,6 +4636,12 @@
         toast(err.message, true);
       }
     };
+  }
+
+  function drawInvestHubCharts() {
+    if (state.view !== "investments") return;
+    if (state.invTab === "k401" && state.lastData.k401) draw401kCharts(state.lastData.k401);
+    else if (state.invTab === "stocks" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
   }
 
   function drawInvestmentCharts(data) {
@@ -12378,7 +12415,7 @@
           };
           next.parents = {
             planner: "calendar", routines: "daily_checkin", shopping: "reminders",
-            metrics: "overview", k401: "investments", credit: "investments",
+            metrics: "overview", credit: "investments",
             work_schedule: "paystubs", spark: "paystubs", "tree:taxes": "paystubs",
             assignments: "school", vehicles: "school", schedule: "school",
             medications: "wellness", "tree:running": "wellness",
@@ -12394,7 +12431,7 @@
             { id: "system", label: "System" },
           ];
           next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, my_day: "__none__", email: "__none__", daily_checkin: "__none__", school: "work", assignments: "work", file_cabinet: "system", passwords: "system" };
-          next.parents = { routines: "daily_checkin", planner: "calendar", shopping: "reminders", k401: "investments", credit: "investments", help: "settings", changelog: "settings" };
+          next.parents = { routines: "daily_checkin", planner: "calendar", shopping: "reminders", credit: "investments", help: "settings", changelog: "settings" };
           next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "planner"];
         } else if (pid === "finance") {
           next.headers = [
@@ -12404,7 +12441,7 @@
             { id: "health", label: "Health & Life" },
             { id: "system", label: "System" },
           ];
-          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, overview: "money", transactions: "money", accounts: "money", subscriptions: "money", investments: "money", k401: "money", credit: "money", goals: "money", metrics: "money", school: "health", assignments: "health", vehicles: "health", schedule: "health", safe_vault: "system", passwords: "system" };
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, overview: "money", transactions: "money", accounts: "money", subscriptions: "money", investments: "money", credit: "money", goals: "money", metrics: "money", school: "health", assignments: "health", vehicles: "health", schedule: "health", safe_vault: "system", passwords: "system" };
           next.parents = { help: "settings", changelog: "settings" };
         } else if (pid === "student_work") {
           next.headers = [
@@ -12415,7 +12452,7 @@
             { id: "system", label: "System" },
           ];
           next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, paystubs: "school", work_schedule: "school", spark: "school", "tree:taxes": "money", safe_vault: "system", passwords: "system" };
-          next.parents = { k401: "investments", help: "settings", changelog: "settings" };
+          next.parents = { help: "settings", changelog: "settings" };
         } else if (pid === "health") {
           next.headers = [
             { id: "health", label: "Health, Meds & Fitness" },
@@ -19243,6 +19280,7 @@ Script.complete();`;
         openNoteFolderModal();
       }
       else if (a === "add-holding") openHoldingModal();
+      else if (a === "add-401k-contrib") open401kContribModal();
       else if (a === "log-price-snapshot") openPriceSnapshotModal();
       else if (a === "refresh-prices") {
         toast("Refreshing live prices...");
@@ -19929,6 +19967,8 @@ Script.complete();`;
       if (rd) openDiscRoundModal(rd);
       return;
     }
+    const invTabBtn = e.target.closest("[data-inv-tab]");
+    if (invTabBtn) { setInvTab(invTabBtn.dataset.invTab); renderCurrentView(); return; }
     const wellTab = e.target.closest("[data-well-tab]");
     if (wellTab) { state.wellnessTab = wellTab.dataset.wellTab; renderCurrentView(); return; }
     const wellMet = e.target.closest("[data-well-metric]");
@@ -21146,7 +21186,7 @@ Script.complete();`;
       subscriptions: "subscription",
       credit: "credit",
       notes: "note",
-      investments: "holding",
+      investments: state.invTab === "k401" ? "k401" : "holding",
       k401: "k401",
       routines: "routine",
       shopping: "shopping",
@@ -21314,8 +21354,7 @@ Script.complete();`;
       if (state.view === "spark" && state.lastData.spark) drawSparkCharts(state.lastData.spark);
       if (state.view === "paystubs" && state.lastData.paystubs) drawPaystubCharts(state.lastData.paystubs);
       if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
-      if (state.view === "investments" && state.lastData.investments) drawInvestmentCharts(state.lastData.investments);
-      if (state.view === "k401" && state.lastData.k401) draw401kCharts(state.lastData.k401);
+      drawInvestHubCharts();
       if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
       if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
       if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
@@ -22474,7 +22513,7 @@ Script.complete();`;
   }
 
   const _SYNC_USER_DATA_TABLES = [
-    "accounts", "transactions", "subscriptions", "goals", "holdings", "k401_holdings",
+    "accounts", "transactions", "subscriptions", "goals", "holdings", "four01k_holdings",
     "paystubs", "work_shifts", "spark_entries", "notes", "reminders", "routines",
     "shopping_items", "assignments", "school_courses", "vehicles", "appointments",
     "medications", "wellness_daily", "wellness_workouts", "runs", "disc_golf_discs",
@@ -24427,7 +24466,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.21.0";
+      s.src = "/ai_assistant.js?v=12.21.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
