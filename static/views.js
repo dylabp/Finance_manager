@@ -2814,7 +2814,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.5")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.6")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -3274,6 +3274,7 @@ window.PulseViews = (function () {
             const topbarToggles = [
               ["ui_show_mode_toggle", "Show Mode Switcher (Simple / Basic / Advanced / Analyst)"],
               ["ui_show_global_search", "Show Global Search Bar (Top of Sidebar / Ctrl+K Palette)"],
+              ["ui_show_category_bar", "Show Category Bar (Today · Money · Work · Health · Sports · School · Vehicles · Tools, each opening its apps and tabs)"],
               ["ui_show_themes_btn", "Show Quick Themes Button (🎨)"],
               ["ui_show_theme_cycle_btn", "Show Theme Cycle Button (◐)"],
               ["ui_show_import_btn", "Show Quick Import Button (⇪ Import)"],
@@ -3282,7 +3283,7 @@ window.PulseViews = (function () {
             ];
             const chromeToggles = [
               ["ui_show_nav_sections", "Show Sidebar Section Headers (Finance, School, System…)"],
-              ["ui_show_nav_zones", "Show Sidebar Zone Dividers (Finance & Wealth / School & Life)"],
+              ["ui_show_nav_zones", "Show Sidebar Zone Dividers (Money & Wealth / Health, School & Garage)"],
               ["ui_show_footer_backup", "Show Sidebar Export Backup (.json) Button"],
               ["ui_show_footer_privacy", "Show Local-Only SQLite Privacy Footer Note"],
               ["ui_show_simple_greeting", "Show Greeting Header on Simple Mode Home Grid"],
@@ -8047,7 +8048,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.5")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.6")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8159,7 +8160,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.5")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.6")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8799,7 +8800,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.21.5",
+                  appVersion: diag.app_version || "10.21.6",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17242,7 +17243,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.21.5";
+    const appVer = meta.app_version || "10.21.6";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

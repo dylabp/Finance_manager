@@ -73,6 +73,7 @@
     creditBureau: "average",
     checkinDate: "",
     garminMfaPending: null,
+    catModel: [], catOpen: -1,
     openTrees: { disc_golf: false, wellness: true, school: true, vehicles: true, taxes: false },
     taxCenterYear: "",
     rtTab: "today",
@@ -206,7 +207,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.5"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.6"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -1177,7 +1178,10 @@
     const topNav = document.getElementById("topbar-nav");
     if (topNav) {
       topNav.classList.toggle("hidden", !isTopbarLayout);
-      if (isTopbarLayout) {
+      // The category bar replaces the flat app ribbon in the Top Bar layouts (unless turned off in Settings → Themes & Layouts)
+      const catReplaces = isTopbarLayout && categoryBarWanted(s);
+      if (catReplaces) { topNav.innerHTML = ""; topNav.dataset.replaced = "1"; } else { delete topNav.dataset.replaced; }
+      if (isTopbarLayout && !catReplaces) {
         topNav.innerHTML = navItems.map((a) => {
           const isAct = a.view === state.view && (!a.settingsTab || a.settingsTab === state.settingsTab);
           return `<button type="button" class="topbar-nav-pill ${isAct ? "active" : ""}" data-alt-nav="${esc(a.view)}" ${a.settingsTab ? `data-alt-stab="${esc(a.settingsTab)}"` : ""}><span>${a.icon}</span><span>${esc(a.label)}</span></button>`;
@@ -2536,6 +2540,183 @@
     if (!schoolOn && hwOn) state.schoolTab = "assignments"; // only Homework is on
   }
 
+
+  /* =====================================================
+   * Category header: categories in the top bar, each opening a tree of its apps and their tabs.
+   * The sidebar DOM is the single source of truth, so every toggle, section gate, saved sidebar
+   * layout and active state is already applied; clicking an entry just clicks the sidebar element.
+   * ===================================================== */
+  const CAT_SHORT = { daily: "Today", finance: "Money", money: "Money", income: "Work", work: "Work", hobbies: "Health", health: "Health", sports: "Sports", school: "School", vehicles: "Vehicles", misc: "Tools", tools: "Tools", system: "Tools", archive: "Archive" };
+  const CAT_ICON = { Today: "☀", Money: "◈", Work: "💼", Health: "♥", Sports: "🏃", School: "🎓", Vehicles: "🚗", Tools: "🧰", Archive: "∞" };
+  function categoryBarWanted(s) {
+    s = s || (state.meta && state.meta.settings) || {};
+    const layout = s.layout_mode || "simple";
+    if (s.ui_show_category_bar === "false") return false;
+    if (["simple", "focus", "dock", "dock_minimal", "dock_top"].includes(layout)) return false;
+    if (layout === "simple_sidebar" && state.simpleHome) return false;
+    return true;
+  }
+  function buildCategoryModel() {
+    const nav = document.getElementById("nav-list");
+    if (!nav) return [];
+    const cats = [];
+    let cur = null;
+    const hid = (el) => el.classList.contains("hidden") || el.style.display === "none";
+    const txt = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : "");
+    const addApp = (app) => { if (cur && app.label) cur.apps.push(app); };
+    const walk = (container, top) => {
+      Array.from(container.children).forEach((el) => {
+        if (top && el.classList.contains("nav-section")) {
+          if (el.classList.contains("hidden") && !el.classList.contains("nav-dyn-section")) { cur = null; return; }
+          const label = txt(el);
+          const key = el.dataset.navGroup || el.dataset.dynGroup || (label.toLowerCase() === "system" ? "system" : "");
+          const short = CAT_SHORT[key] || label;
+          cur = cats.find((c) => c.label === short);
+          if (!cur) { cur = { label: short, icon: CAT_ICON[short] || "•", apps: [], active: false }; cats.push(cur); }
+          return;
+        }
+        if (el.classList.contains("nav-zone-label") || el.classList.contains("nav-zone-divider")) return;
+        if (hid(el)) return;
+        const toggle = el.querySelector(":scope > .nav-tree-toggle");
+        if (toggle) {
+          const spans = toggle.querySelectorAll("span");
+          const kids = Array.from(el.querySelectorAll(".nav-tree-child")).filter((k) => !hid(k)).map((k) => ({ el: k, label: txt(k), active: k.classList.contains("active") }));
+          if (kids.length) addApp({ el: toggle, icon: txt(spans[0]) || "•", label: txt(spans[1]), kids, active: kids.some((k) => k.active) });
+          return;
+        }
+        if (el.classList.contains("nav-item")) {
+          if (el.classList.contains("sidebar-home-apps-btn")) return;
+          const spans = Array.from(el.querySelectorAll(":scope > span"));
+          const lbl = spans.find((sp) => !sp.classList.contains("nav-icon") && !sp.classList.contains("badge") && txt(sp));
+          addApp({ el, icon: txt(el.querySelector(".nav-icon")) || "•", label: txt(lbl), kids: null, active: el.classList.contains("active") });
+          return;
+        }
+        if (el.children.length) walk(el, false); // nested wrappers from a custom sidebar layout
+      });
+    };
+    walk(nav, true);
+    cats.forEach((c) => { c.active = c.apps.some((a) => a.active); });
+    return cats.filter((c) => c.apps.length);
+  }
+  function closeCatMenu() {
+    const m = document.getElementById("cat-menu");
+    if (m) m.classList.remove("open");
+    document.querySelectorAll("#cat-bar .cat-btn[aria-expanded='true']").forEach((b) => b.setAttribute("aria-expanded", "false"));
+    state.catOpen = -1;
+  }
+  function openCatMenu(i, focusFirst) {
+    const cat = (state.catModel || [])[i];
+    const btn = document.querySelector(`#cat-bar .cat-btn[data-cat-i="${i}"]`);
+    if (!cat || !btn) return;
+    let m = document.getElementById("cat-menu");
+    if (!m) {
+      m = document.createElement("div");
+      m.id = "cat-menu"; m.className = "cat-menu"; m.setAttribute("role", "menu");
+      document.body.appendChild(m);
+      m.addEventListener("click", (ev) => {
+        const go = ev.target.closest("[data-cat-go]");
+        const tg = ev.target.closest("[data-cat-toggle]");
+        if (go) {
+          const [ai, ki] = go.dataset.catGo.split(":");
+          const c = (state.catModel || [])[state.catOpen];
+          const app = c && c.apps[Number(ai)];
+          const target = app && (ki !== undefined && app.kids ? app.kids[Number(ki)].el : app.el);
+          closeCatMenu();
+          if (target) target.click();
+        } else if (tg) {
+          tg.closest(".cat-app").classList.toggle("open");
+        }
+      });
+      m.addEventListener("keydown", (ev) => {
+        const items = Array.from(m.querySelectorAll(".cat-app-row, .cat-app.open .cat-kid"));
+        const idx = items.indexOf(document.activeElement);
+        if (ev.key === "ArrowDown") { ev.preventDefault(); (items[idx + 1] || items[0]).focus(); }
+        else if (ev.key === "ArrowUp") { ev.preventDefault(); (items[idx - 1] || items[items.length - 1]).focus(); }
+        else if (ev.key === "ArrowRight" && document.activeElement.matches("[data-cat-toggle]")) { ev.preventDefault(); document.activeElement.closest(".cat-app").classList.add("open"); }
+        else if (ev.key === "ArrowLeft" && document.activeElement.matches("[data-cat-toggle]")) { ev.preventDefault(); document.activeElement.closest(".cat-app").classList.remove("open"); }
+        else if (ev.key === "Escape") { ev.preventDefault(); const b = document.querySelector(`#cat-bar .cat-btn[data-cat-i="${state.catOpen}"]`); closeCatMenu(); if (b) b.focus(); }
+      });
+    }
+    const oneTree = cat.apps.filter((a) => a.kids).length === 1;
+    m.innerHTML = cat.apps.map((a, ai) => a.kids
+      ? `<div class="cat-app ${a.active || oneTree ? "open" : ""}"><button type="button" class="cat-app-row ${a.active ? "active" : ""}" data-cat-toggle="${ai}" role="menuitem"><span class="cat-ico">${esc(a.icon)}</span><span>${esc(a.label)}</span><span class="cat-caret">▸</span></button><div class="cat-kids">${a.kids.map((k, ki) => `<button type="button" class="cat-kid ${k.active ? "active" : ""}" data-cat-go="${ai}:${ki}" role="menuitem">${esc(k.label)}</button>`).join("")}</div></div>`
+      : `<button type="button" class="cat-app-row ${a.active ? "active" : ""}" data-cat-go="${ai}" role="menuitem"><span class="cat-ico">${esc(a.icon)}</span><span>${esc(a.label)}</span></button>`).join("");
+    document.querySelectorAll("#cat-bar .cat-btn").forEach((b) => b.setAttribute("aria-expanded", b === btn ? "true" : "false"));
+    state.catOpen = i;
+    m.classList.add("open");
+    const r = btn.getBoundingClientRect();
+    m.style.top = `${Math.round(r.bottom + 4)}px`;
+    m.style.left = `${Math.max(8, Math.min(Math.round(r.left), window.innerWidth - m.offsetWidth - 8))}px`;
+    if (focusFirst) { const f = m.querySelector(".cat-app-row"); if (f) f.focus(); }
+  }
+  function syncHeaderHeights() {
+    const root = document.documentElement;
+    const tb = document.querySelector(".topbar");
+    const cb = document.getElementById("cat-bar");
+    if (tb) root.style.setProperty("--topbar-h", `${tb.offsetHeight}px`);
+    if (cb && !cb.classList.contains("hidden")) root.style.setProperty("--cat-h", `${cb.offsetHeight}px`);
+  }
+  function renderCategoryBar() {
+    const bar = document.getElementById("cat-bar");
+    if (!bar) return;
+    const model = buildCategoryModel();
+    state.catModel = model;
+    // Breadcrumb next to the page title: the active tab, or the category when the app has no tabs
+    const crumbEl = document.getElementById("page-crumb");
+    if (crumbEl) {
+      let crumb = "";
+      const showingHome = ["simple", "simple_sidebar"].includes((state.meta.settings || {}).layout_mode || "simple") && state.simpleHome;
+      const ac = model.find((c) => c.active);
+      if (ac && !showingHome) {
+        const app = ac.apps.find((a) => a.active);
+        const kid = app && app.kids && app.kids.find((k) => k.active);
+        crumb = kid ? kid.label.replace(/^[^\p{L}\p{N}]+/u, "") : (app && app.label.toLowerCase() !== ac.label.toLowerCase() ? ac.label : "");
+        const title = (document.getElementById("page-title") || {}).textContent || "";
+        if (crumb.toLowerCase() === title.toLowerCase()) crumb = "";
+      }
+      crumbEl.textContent = crumb;
+    }
+    const wanted = categoryBarWanted();
+    document.documentElement.setAttribute("data-cat-bar", wanted ? "true" : "false");
+    bar.classList.toggle("hidden", !wanted);
+    if (!wanted) { closeCatMenu(); syncHeaderHeights(); return; }
+    bar.innerHTML = model.map((c, i) => `<button type="button" class="cat-btn ${c.active ? "active" : ""}" data-cat-i="${i}" aria-haspopup="true" aria-expanded="false"><span class="cat-ico">${esc(c.icon)}</span><span>${esc(c.label)}</span><span class="cat-caret">▾</span></button>`).join("");
+    closeCatMenu();
+    syncHeaderHeights();
+  }
+  (function bindCategoryBar() {
+    document.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("#cat-bar .cat-btn");
+      if (btn) {
+        const i = Number(btn.dataset.catI);
+        if (state.catOpen === i) closeCatMenu(); else openCatMenu(i, false);
+        return;
+      }
+      if (!ev.target.closest("#cat-menu")) closeCatMenu();
+    });
+    document.addEventListener("mouseover", (ev) => {
+      // menu-bar behaviour: once one category is open, hovering another switches to it
+      const btn = ev.target.closest && ev.target.closest("#cat-bar .cat-btn");
+      if (btn && state.catOpen >= 0 && Number(btn.dataset.catI) !== state.catOpen) openCatMenu(Number(btn.dataset.catI), false);
+    });
+    document.addEventListener("keydown", (ev) => {
+      const btn = ev.target.closest && ev.target.closest("#cat-bar .cat-btn");
+      if (btn) {
+        const all = Array.from(document.querySelectorAll("#cat-bar .cat-btn"));
+        const i = all.indexOf(btn);
+        if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+          ev.preventDefault();
+          const nb = all[(i + (ev.key === "ArrowRight" ? 1 : -1) + all.length) % all.length];
+          nb.focus();
+          if (state.catOpen >= 0) openCatMenu(Number(nb.dataset.catI), false);
+        } else if (ev.key === "ArrowDown") { ev.preventDefault(); openCatMenu(Number(btn.dataset.catI), true); }
+        else if (ev.key === "Escape") closeCatMenu();
+      } else if (ev.key === "Escape" && state.catOpen >= 0) closeCatMenu();
+    });
+    window.addEventListener("resize", () => { closeCatMenu(); syncHeaderHeights(); });
+    window.addEventListener("scroll", () => { if (state.catOpen >= 0) closeCatMenu(); }, true);
+  })();
+
   function normalizeInvestView() {
     if (state.view === "k401") { state.view = "investments"; state.invTab = "k401"; }
     // Subscriptions & Bills and Smart Detectors are now tabs of Transactions & Bills.
@@ -2733,6 +2914,7 @@
     document.getElementById("nav-job-label").textContent = "Jobs & Paystubs";
     applySidebarCustomStyling(state.meta.settings);
     applyThemeAndLayout(state.meta.settings, disabled);
+    renderCategoryBar();
     document.documentElement.setAttribute("data-mode", state.mode || "basic");
     document.body.classList.toggle("analyst-compact", state.mode === "analyst" && (state.meta.settings.analyst_density || "compact") !== "comfortable");
     if (C && C.setGlobalPrefs) C.setGlobalPrefs(state.meta.settings);
@@ -19115,6 +19297,19 @@ Script.complete();`;
       stopPropagation: () => rawEvent.stopPropagation && rawEvent.stopPropagation(),
     };
     try {
+    // Header ⋯ menu (mode / theme / settings): toggle on the button, close on outside click or after a navigation/theme action
+    const moreWrap = document.getElementById("topbar-more-wrap");
+    if (moreWrap) {
+      if (e.target.closest("#btn-topbar-more")) {
+        const open = moreWrap.classList.toggle("open");
+        document.getElementById("btn-topbar-more").setAttribute("aria-expanded", open ? "true" : "false");
+        return;
+      }
+      if (moreWrap.classList.contains("open") && (!e.target.closest("#topbar-more-panel") || e.target.closest("#btn-open-themes, #btn-theme, .tmp-settings"))) {
+        moreWrap.classList.remove("open");
+        document.getElementById("btn-topbar-more").setAttribute("aria-expanded", "false");
+      }
+    }
     // Close any open "⋯ More" menu (School) unless the click was inside it
     document.querySelectorAll("details.school-more[open]").forEach((d) => { if (!d.contains(e.target) || e.target.closest(".school-more-menu button")) d.removeAttribute("open"); });
     // Collapsible sidebar tree toggle
@@ -24610,7 +24805,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.21.5";
+      s.src = "/ai_assistant.js?v=12.21.6";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

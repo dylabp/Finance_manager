@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "12.21.6",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.21.6 — New category header (desktop + mobile)",
+        "highlights": [
+            "Desktop: a category bar (Today, Money, Work, Health, Sports, School, Vehicles, Tools) under the header; each category opens a tree of its apps and their tabs, built from the sidebar so every toggle and custom layout applies",
+            "Top Bar layouts use the category bar instead of the long app ribbon; Dock and Simple Home keep their own navigation",
+            "Slimmer top bar: breadcrumb next to the page title, and the mode switch, themes and settings tuck into a ⋯ menu on narrower windows",
+            "New toggle: Settings → Themes & Layouts → Show Category Bar",
+            "Mobile: swipeable category strip under the header opens a bottom-sheet tree of apps and tabs; per-app tab chips stay pinned while scrolling; username and version moved into the ⋯ sheet",
+        ],
+    },
+    {
         "version": "12.21.5",
         "date": "2026-12-28",
         "channel": "release",

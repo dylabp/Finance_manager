@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LifeLedger v12.21.5</title>
+  <title>LifeLedger v12.21.6</title>
   <meta name="theme-color" content="#0d1115" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="icon" id="ll-dynamic-favicon" type="image/svg+xml" href="/api/app-icon/active.svg" />
-  <link rel="stylesheet" href="/styles.css?v=12.21.5" />
+  <link rel="stylesheet" href="/styles.css?v=12.21.6" />
 </head>
 <body>
   <div id="ll-sim-exit-bar" class="ll-sim-exit-bar hidden" role="status" aria-live="polite">
@@ -29,7 +29,7 @@
           </svg>
         </div>
         <div>
-          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v12.21.5</span></div>
+          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v12.21.6</span></div>
           <div class="brand-sub">Personal Life Hub</div>
         </div>
       </div>
@@ -315,7 +315,7 @@
           <span>● Sample data active</span>
           <button class="link-btn danger" id="btn-clear-demo">Start fresh</button>
         </div>
-        <div class="privacy-note">LifeLedger <strong>v12.21.5</strong> • Schema v31 • Local-first SQLite</div>
+        <div class="privacy-note">LifeLedger <strong>v12.21.6</strong> • Schema v31 • Local-first SQLite</div>
       </div>
     </aside>
 
@@ -325,33 +325,42 @@
         <div class="topbar-left">
           <button class="icon-btn sidebar-toggle-btn" id="mobile-menu-btn" title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar">☰</button>
           <button type="button" class="btn btn-ghost btn-sm simple-home-btn hidden" id="btn-simple-home" title="Back to Home Apps">← Home Apps</button>
-          <div>
-            <h1 class="page-title" id="page-title">Life Hub</h1>
+          <div style="min-width:0">
+            <div class="page-title-row"><h1 class="page-title" id="page-title">Life Hub</h1><span class="page-crumb" id="page-crumb"></span></div>
             <div class="page-subtitle" id="page-subtitle">Everything in one place — finance, work, school, health &amp; hobbies</div>
           </div>
         </div>
 
         <div class="topbar-right">
           <button type="button" class="btn btn-ghost btn-sm gs-topbar-btn" id="btn-topbar-search" title="Search everything (Ctrl+K)">🔍 <span>Search</span> <kbd class="gs-kbd">Ctrl+K</kbd></button>
-          <div class="mode-toggle" id="mode-toggle" title="Switch view & prompt depth: Simple, Basic, Advanced, or Data Analyst">
-            <button class="mode-btn" data-mode="simple">Simple</button>
-            <button class="mode-btn active" data-mode="basic">Basic</button>
-            <button class="mode-btn" data-mode="advanced">Advanced</button>
-            <button class="mode-btn" data-mode="analyst">Analyst</button>
-          </div>
           <button type="button" class="btn btn-ghost btn-sm topbar-sync-btn" id="btn-topbar-sync" title="End-to-end encrypted cloud sync — click to sync">
             <span class="sync-dot off" id="topbar-sync-dot"></span>
             <span class="topbar-sync-txt">Sync</span>
             <span class="sync-btn-state" id="topbar-sync-label">Off</span>
           </button>
-          <button class="icon-btn" id="btn-open-themes" title="Themes & Layouts (v2.0)">🎨</button>
-          <button class="icon-btn" id="btn-theme" title="Toggle Light / Dark mode for current theme" aria-label="Toggle Light / Dark mode">☀</button>
+          <div class="topbar-more-wrap" id="topbar-more-wrap">
+            <button type="button" class="icon-btn" id="btn-topbar-more" aria-haspopup="true" aria-expanded="false" aria-label="View, mode &amp; theme" title="View, mode &amp; theme">⋯</button>
+            <div class="topbar-more-panel" id="topbar-more-panel">
+              <div class="mode-toggle" id="mode-toggle" title="Switch view & prompt depth: Simple, Basic, Advanced, or Data Analyst">
+                <button class="mode-btn" data-mode="simple">Simple</button>
+                <button class="mode-btn active" data-mode="basic">Basic</button>
+                <button class="mode-btn" data-mode="advanced">Advanced</button>
+                <button class="mode-btn" data-mode="analyst">Analyst</button>
+              </div>
+              <div class="topbar-more-row">
+                <button class="icon-btn" id="btn-open-themes" title="Themes & Layouts (v2.0)">🎨</button>
+                <button class="icon-btn" id="btn-theme" title="Toggle Light / Dark mode for current theme" aria-label="Toggle Light / Dark mode">☀</button>
+                <button type="button" class="btn btn-ghost btn-sm tmp-settings" data-view="settings" data-settings-tab="general">⚙ Settings</button>
+              </div>
+            </div>
+          </div>
           <button class="btn btn-ghost" id="btn-quick-import">⇪ Import</button>
           <button class="btn btn-primary" id="btn-quick-add">+ Add Entry</button>
         </div>
       </header>
 
       <nav class="topbar-nav hidden" id="topbar-nav" aria-label="Primary navigation"></nav>
+      <nav class="cat-bar hidden" id="cat-bar" aria-label="App categories"></nav>
 
       <div id="sample-data-banner" class="sample-banner hidden" role="status">
         <span class="sample-banner-text"><strong>You're exploring sample data.</strong> It stays on this device only and is removed automatically when you sync.</span>
@@ -410,53 +419,53 @@
   <!-- Toasts -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/device_key_store.js?v=12.21.5"></script>
-  <script src="/vault_crypto.js?v=12.21.5"></script>
-  <script src="/sync_crypto.js?v=12.21.5"></script>
-  <script src="/mail_crypto.js?v=12.21.5"></script>
-  <script src="/feature_wizards.js?v=12.21.5"></script>
-  <script src="/integrations_catalog.js?v=12.21.5"></script>
-  <script src="/shortcuts_guides.js?v=12.21.5"></script>
-  <script src="/shortcuts_hub_desktop.js?v=12.21.5"></script>
-  <script src="/about_catalog.js?v=12.21.5"></script>
-  <script src="/med_catalog.js?v=12.21.5"></script>
-  <script src="/supplement_catalog.js?v=12.21.5"></script>
-  <script src="/vehicle_catalog.js?v=12.21.5"></script>
-  <script src="/supplements.js?v=12.21.5"></script>
-  <script src="/charts.js?v=12.21.5"></script>
-  <script src="/views.js?v=12.21.5"></script>
-  <script src="/server_admin.js?v=12.21.5"></script>
-  <script src="/cycle_tracker.js?v=12.21.5"></script>
-  <script src="/diet_tracker.js?v=12.21.5"></script>
-  <script src="/wrapped.js?v=12.21.5"></script>
-  <script src="/dev_plans.js?v=12.21.5"></script>
-  <script src="/detector_text.js?v=12.21.5"></script>
-  <script src="/dup_rules.js?v=12.21.5"></script>
-  <script src="/effort.js?v=12.21.5"></script>
-  <script src="/trends.js?v=12.21.5"></script>
-  <script src="/quick_add.js?v=12.21.5"></script>
-  <script src="/mail_help.js?v=12.21.5"></script>
-  <script src="/smart_detectors.js?v=12.21.5"></script>
-  <script src="/financial_plans_calc.js?v=12.21.5"></script>
-  <script src="/plan_roadmap.js?v=12.21.5"></script>
-  <script src="/financial_plans.js?v=12.21.5"></script>
-  <script src="/workout_plans.js?v=12.21.5"></script>
-  <script src="/file_cabinet.js?v=12.21.5"></script>
-  <script src="/saved_suggestions.js?v=12.21.5"></script>
-  <script src="/sync_merge.js?v=12.21.5"></script>
-  <script src="/community.js?v=12.21.5"></script>
-  <script src="/syllabus_parser.js?v=12.21.5"></script>
-  <script src="/school_grades.js?v=12.21.5"></script>
-  <script src="/school_degree.js?v=12.21.5"></script>
-  <script src="/school_study.js?v=12.21.5"></script>
-  <script src="/school_wizard.js?v=12.21.5"></script>
-  <script src="/global_search.js?v=12.21.5"></script>
-  <script src="/universal_filter.js?v=12.21.5"></script>
-  <script src="/bug_reporter.js?v=12.21.5"></script>
-  <script src="/dg_map_picker.js?v=12.21.5"></script>
-  <script src="/dg_flight_helper.js?v=12.21.5"></script>
-  <script src="/dev_sims.js?v=12.21.5"></script>
-  <script src="/app.js?v=12.21.5"></script>
+  <script src="/device_key_store.js?v=12.21.6"></script>
+  <script src="/vault_crypto.js?v=12.21.6"></script>
+  <script src="/sync_crypto.js?v=12.21.6"></script>
+  <script src="/mail_crypto.js?v=12.21.6"></script>
+  <script src="/feature_wizards.js?v=12.21.6"></script>
+  <script src="/integrations_catalog.js?v=12.21.6"></script>
+  <script src="/shortcuts_guides.js?v=12.21.6"></script>
+  <script src="/shortcuts_hub_desktop.js?v=12.21.6"></script>
+  <script src="/about_catalog.js?v=12.21.6"></script>
+  <script src="/med_catalog.js?v=12.21.6"></script>
+  <script src="/supplement_catalog.js?v=12.21.6"></script>
+  <script src="/vehicle_catalog.js?v=12.21.6"></script>
+  <script src="/supplements.js?v=12.21.6"></script>
+  <script src="/charts.js?v=12.21.6"></script>
+  <script src="/views.js?v=12.21.6"></script>
+  <script src="/server_admin.js?v=12.21.6"></script>
+  <script src="/cycle_tracker.js?v=12.21.6"></script>
+  <script src="/diet_tracker.js?v=12.21.6"></script>
+  <script src="/wrapped.js?v=12.21.6"></script>
+  <script src="/dev_plans.js?v=12.21.6"></script>
+  <script src="/detector_text.js?v=12.21.6"></script>
+  <script src="/dup_rules.js?v=12.21.6"></script>
+  <script src="/effort.js?v=12.21.6"></script>
+  <script src="/trends.js?v=12.21.6"></script>
+  <script src="/quick_add.js?v=12.21.6"></script>
+  <script src="/mail_help.js?v=12.21.6"></script>
+  <script src="/smart_detectors.js?v=12.21.6"></script>
+  <script src="/financial_plans_calc.js?v=12.21.6"></script>
+  <script src="/plan_roadmap.js?v=12.21.6"></script>
+  <script src="/financial_plans.js?v=12.21.6"></script>
+  <script src="/workout_plans.js?v=12.21.6"></script>
+  <script src="/file_cabinet.js?v=12.21.6"></script>
+  <script src="/saved_suggestions.js?v=12.21.6"></script>
+  <script src="/sync_merge.js?v=12.21.6"></script>
+  <script src="/community.js?v=12.21.6"></script>
+  <script src="/syllabus_parser.js?v=12.21.6"></script>
+  <script src="/school_grades.js?v=12.21.6"></script>
+  <script src="/school_degree.js?v=12.21.6"></script>
+  <script src="/school_study.js?v=12.21.6"></script>
+  <script src="/school_wizard.js?v=12.21.6"></script>
+  <script src="/global_search.js?v=12.21.6"></script>
+  <script src="/universal_filter.js?v=12.21.6"></script>
+  <script src="/bug_reporter.js?v=12.21.6"></script>
+  <script src="/dg_map_picker.js?v=12.21.6"></script>
+  <script src="/dg_flight_helper.js?v=12.21.6"></script>
+  <script src="/dev_sims.js?v=12.21.6"></script>
+  <script src="/app.js?v=12.21.6"></script>
   <script>
     const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
