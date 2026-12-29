@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.20.4"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.20.5"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -9131,6 +9131,8 @@
       formMeta.course_par = holePars.reduce((a, b) => a + b, 0);
     };
 
+    let socOpen = false;
+    let socPick = null; // null = not loaded yet, else {members, error}
     const renderRoundModal = () => {
       const effectivePars = customPars ? holePars : Array.from({ length: holesCount }, () => 3);
       const totalPar = effectivePars.reduce((a, b) => a + b, 0);
@@ -9261,6 +9263,21 @@
                 <button type="button" class="link-btn" id="btn-add-dg-player">+ Add ${formMeta.round_format !== "singles" ? "Team" : "Player"}</button>
               </div>
             </div>
+            <div class="muted" style="font-size:11.5px;margin:-2px 0 6px">Type a name for a <strong>local player</strong> (stays on this device), or add a <strong>Social friend</strong> and this round is sent to them automatically when you save.</div>
+            ${(() => {
+              const CommS = window.LifeLedgerCommunity;
+              const fr = CommS && CommS.listSocialFriends ? CommS.listSocialFriends() : [];
+              const onCard = (nm) => playersState.some((p) => String(p.name || "").trim().toLowerCase() === String(nm).toLowerCase());
+              const chips = fr.map((f) => `<button type="button" class="link-btn" data-dg-friend="${V.esc(f.name)}" style="border:1px solid var(--border-subtle);border-radius:999px;padding:2px 10px;${onCard(f.name) ? "background:var(--surface-2);font-weight:700" : ""}">${V.esc(f.avatar_emoji)} ${V.esc(f.name)} <span class="muted" style="font-size:10.5px">@${V.esc(f.username)}</span></button>`).join("");
+              let panel = "";
+              if (socOpen) {
+                if (!socPick) panel = `<div class="muted" style="font-size:12px;margin-top:6px">Loading your Social friends…</div>`;
+                else if (socPick.error) panel = `<div class="muted" style="font-size:12px;margin-top:6px">${V.esc(socPick.error)}</div>`;
+                else panel = `<input id="dg-soc-q" placeholder="Search friends…" style="margin-top:6px;max-width:260px" />
+                  <div id="dg-soc-list" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;max-height:140px;overflow:auto">${socPick.members.map((m) => `<button type="button" class="link-btn" data-dg-soc="${Number(m.user_id)}" data-q="${V.esc(((m.display_name || "") + " " + (m.username || "")).toLowerCase())}" style="border:1px solid var(--border-subtle);border-radius:999px;padding:2px 10px">${V.esc(m.avatar_emoji || "👤")} ${V.esc(m.display_name || m.username)} <span class="muted" style="font-size:10.5px">@${V.esc(m.username)}</span></button>`).join("") || `<span class="muted" style="font-size:12px">No other members on your server yet.</span>`}</div>`;
+              }
+              return `<div style="margin:0 0 8px"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><strong style="font-size:12px">🔗 Social friends</strong>${chips}<button type="button" class="link-btn" id="btn-dg-social-toggle">${socOpen ? "Hide friend search" : "+ Add Social friend"}</button></div>${panel}</div>`;
+            })()}
             ${scoringBody}
             ${formMeta.round_format !== "singles" ? (() => {
               const pool = getTeamMemberPool();
@@ -9466,6 +9483,41 @@
         };
         updateLiveTotals();
       }
+
+      // Social friends: pick a real LifeLedger account (linked on the spot) so the round is auto-sent to them on save.
+      const addFriendRow = (nm) => {
+        if (!nm) return;
+        captureCurrent();
+        if (!playersState.some((p) => String(p.name || "").trim().toLowerCase() === nm.toLowerCase())) {
+          const blank = playersState.find((p) => !String(p.name || "").trim());
+          if (blank) blank.name = nm;
+          else playersState.push({ name: nm, is_me: false, total_score: holePars.reduce((a, b) => a + b, 0), aces: 0, birdies: 0, pars: 0, bogeys: 0, ob_strokes: 0, hole_scores: [...holePars] });
+        }
+        renderRoundModal();
+      };
+      form.querySelectorAll("[data-dg-friend]").forEach((b) => { b.onclick = () => addFriendRow(b.dataset.dgFriend); });
+      const socToggle = document.getElementById("btn-dg-social-toggle");
+      if (socToggle) socToggle.onclick = async () => {
+        captureCurrent();
+        socOpen = !socOpen;
+        renderRoundModal();
+        if (socOpen && !socPick) { socPick = await deskSocialPickerMembers(); if (socOpen) { captureCurrent(); renderRoundModal(); } }
+      };
+      const socQ = document.getElementById("dg-soc-q");
+      if (socQ) socQ.oninput = () => {
+        const q = socQ.value.trim().toLowerCase();
+        document.querySelectorAll("#dg-soc-list [data-dg-soc]").forEach((b) => { b.style.display = !q || String(b.dataset.q || "").includes(q) ? "" : "none"; });
+      };
+      form.querySelectorAll("[data-dg-soc]").forEach((b) => {
+        b.onclick = () => {
+          const m = socPick && socPick.members.find((x) => Number(x.user_id) === Number(b.dataset.dgSoc));
+          const CommS = window.LifeLedgerCommunity;
+          const nm = m && CommS && CommS.addSocialPlayer ? CommS.addSocialPlayer(m) : "";
+          if (!nm) { toast("Couldn't add that friend.", true); return; }
+          toast(`🔗 ${nm} added. This round will be sent to @${m.username} when you save.`);
+          addFriendRow(nm);
+        };
+      });
 
       form.onsubmit = async (e) => {
         e.preventDefault();
@@ -24338,7 +24390,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.20.4";
+      s.src = "/ai_assistant.js?v=12.20.5";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -28799,6 +28851,25 @@ Script.complete();`;
 
   // After a round is saved: send it to the friends on it (matched to members by name, typos and first names included),
   // then publish so the detail is up to date. Guesses wait ~10s behind an Undo toast.
+  // Real Social accounts for the "Add Social friend" picker in the round form. {members, error}; cached for a minute.
+  async function deskSocialPickerMembers() {
+    try {
+      const c = state._socPickCache;
+      if (c && Date.now() - c.t < 60000 && c.v && !c.v.error) return c.v;
+      if (!(state.sync && state.sync.config && state.sync.config.has_token)) return { members: [], error: "Connect to your sync server (Settings → Sync) to add Social friends." };
+      const st = await syncRelay("GET", "/sync/v1/community/status").catch(() => null);
+      if (!st || !st.ok || !st.data || !st.data.enabled) return { members: [], error: "Social is off. Turn it on under Social to add friends." };
+      const mr = await syncRelay("GET", "/sync/v1/community/members").catch(() => null);
+      const myUid = Number(st.data.my_user_id || 0);
+      const list = (mr && mr.ok && mr.data && mr.data.members) || [];
+      const members = list.filter((m) => m && Number(m.user_id) > 0 && !m.is_dummy && Number(m.user_id) !== myUid)
+        .sort((a, b) => String(a.display_name || a.username).localeCompare(String(b.display_name || b.username)));
+      const v = { members, error: mr && mr.ok ? "" : "Couldn't load your friends right now." };
+      state._socPickCache = { t: Date.now(), v };
+      return v;
+    } catch (_) { return { members: [], error: "Couldn't load your friends right now." }; }
+  }
+
   async function autoShareSavedRound(payload) {
     try {
       const s = (state.meta && state.meta.settings) || {};
@@ -28812,6 +28883,7 @@ Script.complete();`;
       const deps = {
         members, myUserId: Number(st.data.my_user_id || 0), me: deskMeContext(st.data),
         send: (p) => syncRelay("POST", "/sync/v1/community/rounds/tag", p),
+        guess: String(s.social_auto_guess_names) === "true",
         onFuzzy: (i) => undoToast(`🥏 Linking "${i.name}" to @${i.member.username} (${i.how}) and sharing this round…`),
       };
       const res = await Comm.autoShareRound(payload, deps);
