@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "12.20.6",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.20.6 — Social: remove my copy of a round I shared",
+        "highlights": [
+            "New Remove my copy button on a friend's round that you shared, so you can take yourself off it even after deleting your own copy",
+            "Sent list is now Rounds you shared, with a Take back button on desktop and mobile (it leaves their Social profile right away and their app on its next sync)",
+            "Added server tests for round grouping and take-back",
+        ],
+    },
+    {
         "version": "12.20.5",
         "date": "2026-12-28",
         "channel": "release",

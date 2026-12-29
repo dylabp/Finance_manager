@@ -2645,7 +2645,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.20.5")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.20.6")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -7861,7 +7861,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.20.5")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.20.6")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -7973,7 +7973,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.20.5")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.20.6")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8613,7 +8613,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.20.5",
+                  appVersion: diag.app_version || "10.20.6",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -11545,11 +11545,11 @@ window.PulseViews = (function () {
                   }).join("")}
                 </div>
                 ${sentTags.length ? `<div class="card mt-16">
-                  <div class="card-header"><div class="card-title">📤 Sent Round Approvals (${sentTags.length})</div><span class="muted" style="font-size:11.5px">Rounds only sync to friends after they approve</span></div>
+                  <div class="card-header"><div class="card-title">📤 Rounds you shared (${sentTags.length})</div><span class="muted" style="font-size:11.5px">“Take back” removes a round from a friend's rounds</span></div>
                   <div style="display:flex;flex-direction:column;gap:6px">
                     ${sentTags.slice(0, 10).map((tg) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:9px;background:var(--surface-2);font-size:12.5px">
                       <span><strong>${esc(tg.course_name)}</strong> • ${esc(tg.date)} → <strong>@${esc(tg.to_username || "member")}</strong></span>
-                      <span class="badge ${tg.status === "approved" ? "badge-green" : tg.status === "declined" ? "badge-red" : "badge-amber"}" style="font-size:10px;text-transform:capitalize">${esc(tg.status)}</span>
+                      <span style="display:flex;align-items:center;gap:8px"><span class="badge ${tg.status === "approved" ? "badge-green" : (tg.status === "declined" || tg.status === "retracted") ? "badge-red" : "badge-amber"}" style="font-size:10px;text-transform:capitalize">${esc(tg.status)}</span>${(tg.status === "approved" || tg.status === "pending") ? `<button type="button" class="btn btn-ghost btn-sm" data-sent-retract="${Number(tg.id)}">Take back</button>` : ""}</span>
                     </div>`).join("")}
                   </div>
                 </div>` : ""}`;
@@ -16941,7 +16941,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.20.5";
+    const appVer = meta.app_version || "10.20.6";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

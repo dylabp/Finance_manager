@@ -1,9 +1,9 @@
-# LifeLedger (`v12.20.5`)
+# LifeLedger (`v12.20.6`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v12.20.5` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.20.5`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v12.20.6` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.20.6`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -198,7 +198,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v12.20.5` (Current)** — New Social friends group in Log Round (desktop and mobile) and Live Round setup (mobile): pick a friend with a LifeLedger account, and the round is sent to them automatically when you save or finish (not in collab rooms); Players you simply type in are local players and stay on your device; auto-send no longer guesses friends from typed names; New setting: Also guess friends from typed names (off by default) for anyone who wants the old matching back (`Life_Ledger_Server v10.20.5`).
+- **`v12.20.6` (Current)** — New Remove my copy button on a friend's round that you shared, so you can take yourself off it even after deleting your own copy; Sent list is now Rounds you shared, with a Take back button on desktop and mobile (it leaves their Social profile right away and their app on its next sync); Added server tests for round grouping and take-back (`Life_Ledger_Server v10.20.6`).
+- **`v12.20.5`** — New Social friends group in Log Round (desktop and mobile) and Live Round setup (mobile): pick a friend with a LifeLedger account, and the round is sent to them automatically when you save or finish (not in collab rooms); Players you simply type in are local players and stay on your device; auto-send no longer guesses friends from typed names; New setting: Also guess friends from typed names (off by default) for anyone who wants the old matching back (`Life_Ledger_Server v10.20.5`).
 - **`v12.20.4`** — Rounds from different accounts no longer merge in the Social feed unless both players were in the same Collab Room (people keeping their own scores on the same course and day stay separate); A solo round that lists friends by name still shows them from your own scorecard, as scorecard only; Rounds played in a Collab Room now publish their room code so room rounds still merge, each player keeping their own GPS shots (`Life_Ledger_Server v10.20.4`).
 - **`v12.20.3`** — A delete is no longer mistaken for a wipe: records you deleted on purpose (judged against the sync base) now pass the blank/shrink safety guard on desktop and phone; New Force Push This Device (Settings → Sync) and Force Push This Phone (More): make the server match this device exactly; the replaced copy stays restorable under Revisions; Keep Mine in the sync conflict sheet now truly overrides, retrying once if another device pushed meanwhile; Clearer server message when a shrink is blocked, pointing to Force Push (`Life_Ledger_Server v10.20.3`).
 - **`v12.20.2`** — The GitHub Release is published as soon as the Windows, Linux and zip builds pass; the macOS files are added to it afterwards, whenever those builds finish, so a slow macOS runner can no longer hold up a release. (`Life_Ledger_Server v10.20.2`).

@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.20.5"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.20.6"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -19680,6 +19680,18 @@ Script.complete();`;
       }
       return;
     }
+    const sentRetract = e.target.closest("[data-sent-retract]");
+    if (sentRetract) {
+      const tid = Number(sentRetract.dataset.sentRetract);
+      const tg = (((state.lastData.community || {}).sentRounds) || []).find((t) => Number(t.id) === tid);
+      if (!confirm(`Take back this round${tg ? ` from @${tg.to_username || "friend"}` : ""}?\n\nIt disappears from their Social profile right away and from their app the next time it syncs. Your own copy is not changed.`)) return;
+      const r = await syncRelay("POST", "/sync/v1/community/rounds/retract", { tag_ids: [tid] }).catch(() => null);
+      if (!r || !r.ok) { toast("Couldn't reach the server. Try again in a moment.", true); return; }
+      if (tg) tg.status = "retracted";
+      toast("Taken back. It's off their rounds.");
+      if (typeof window._llRefreshCommunity === "function") window._llRefreshCommunity(true); else renderCurrentView();
+      return;
+    }
     const dgPNew = e.target.closest("[data-dg-person-new]");
     if (dgPNew) { openPeopleManagerModal("disc_golf"); return; }
     const dgPEdit = e.target.closest("[data-dg-person-edit]");
@@ -21512,6 +21524,25 @@ Script.complete();`;
     const isOwnRound = !!(item.author && item.author.is_self) && item.kind !== "run" && item.kind !== "workout";
     openModal(`${kindLbl} • ${item.title || ""}`, `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">${backFn ? `<button type="button" class="btn btn-ghost btn-sm" id="ssi-back">‹ Back</button>` : ""}${isOwnRound ? `<button type="button" class="btn btn-primary btn-sm" id="ssi-open-full" title="Open this round in Disc Golf with notes, analytics and editing">Open full round ›</button>` : ""}</div>${Comm.sharedItemDetailHtml(item)}`, true, { skipAutoMode: true });
     const root = document.querySelector(".ll-srd");
+    // A round on someone else's profile that is there because I shared it: offer "Remove my copy" (works after local delete too).
+    if (root && !isOwnRound && Comm.mountTakeBack) {
+      Comm.mountTakeBack(root, item, {
+        btnClass: "btn btn-sm",
+        listSent: async () => {
+          if (!(state.sync && state.sync.config && state.sync.config.has_token)) return [];
+          const r = await syncRelay("GET", "/sync/v1/community/rounds/sent").catch(() => null);
+          return (r && r.ok && r.data && r.data.tags) || [];
+        },
+        retract: async (ids) => { const r = await syncRelay("POST", "/sync/v1/community/rounds/retract", { tag_ids: ids }).catch(() => null); return Boolean(r && r.ok); },
+        confirm: (m) => confirm(m),
+        toast,
+        done: (ids) => {
+          try { const c = state.lastData.community; if (c && Array.isArray(c.sentRounds)) c.sentRounds.forEach((t) => { if (ids.includes(t.id)) t.status = "retracted"; }); } catch (_) {}
+          closeModal();
+          if (typeof window._llRefreshCommunity === "function") window._llRefreshCommunity(true);
+        },
+      });
+    }
     const back = document.getElementById("ssi-back");
     if (back && backFn) back.onclick = () => backFn();
     const full = document.getElementById("ssi-open-full");
@@ -24390,7 +24421,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.20.5";
+      s.src = "/ai_assistant.js?v=12.20.6";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
