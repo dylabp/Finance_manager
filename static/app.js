@@ -217,7 +217,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.11"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.12"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -6069,12 +6069,12 @@
         <input type="number" name="interval_months" placeholder="6" />
       </div>
       <div class="form-field">
-        <label>Last Done Date</label>
-        <input type="date" name="last_done_date" value="${todayISO()}" />
+        <label>Last Done Date <span class="muted">(leave blank if you don't know)</span></label>
+        <input type="date" name="last_done_date" max="${todayISO()}" value="" />
       </div>
       <div class="form-field">
-        <label>Last Done Odometer (mi)</label>
-        <input type="number" name="last_done_miles" value="${currentOdo}" />
+        <label>Last Done Odometer (mi) <span class="muted">(optional)</span></label>
+        <input type="number" min="0" name="last_done_miles" placeholder="blank = not logged yet" value="" />
       </div>
       <div class="form-field">
         <label>…or it was done this many months ago</label>
@@ -6182,7 +6182,7 @@
   }
 
   // Log work done in the past ("changed CVT fluid 15,000 miles ago") and update that maintenance item's last-done.
-  function openPastServiceModal(v) {
+  function openPastServiceModal(v, presetItemId) {
     const items = v.maintenance || [];
     const cur = Number(v.odometer || 0);
     const html = `<form id="past-svc-form" class="form-grid">
@@ -6191,7 +6191,7 @@
       <div class="form-field full">
         <label>What was done?</label>
         <select name="maintenance_id" id="ps-item">
-          ${items.map((m) => `<option value="${m.id}">${V.esc(m.name)}${m.last_done_date ? ` (last logged ${V.esc(m.last_done_date)})` : ""}</option>`).join("")}
+          ${items.map((m) => `<option value="${m.id}" ${presetItemId && String(presetItemId) === String(m.id) ? "selected" : ""}>${V.esc(m.name)}${m.last_done_date ? ` (last logged ${V.esc(m.last_done_date)})` : " (not logged yet)"}</option>`).join("")}
           <option value="">Something else (history only)…</option>
         </select>
       </div>
@@ -6318,6 +6318,141 @@
       } catch (err) {
         toast(err.message, true);
       }
+    };
+  }
+
+  // ───── Vehicle maintenance items + service records: inspect, edit, delete ─────
+  const VEH_MAINT_CATS = ["oil", "tires", "brakes", "fluids", "filters", "battery", "belts", "inspection", "registration", "other"];
+  const VEH_REC_CATS = ["oil_change", "repair", "part_purchase", "tires", "brakes", "battery", "fluids", "filters", "body_paint", "recall", "registration", "insurance", "inspection", "wash_detail", "other"];
+  const vehMi = (n) => (n == null || n === "" ? "—" : `${Number(n).toLocaleString()} mi`);
+
+  function findVehicleRow(kind, id) {
+    for (const v of state.lastData.vehicles?.vehicles || []) {
+      const row = (kind === "item" ? v.maintenance || [] : v.records || []).find((x) => String(x.id) === String(id));
+      if (row) return { v, row };
+    }
+    return null;
+  }
+
+  function openMaintDetailModal(item, v) {
+    const intTxt = [item.interval_miles ? `every ${Number(item.interval_miles).toLocaleString()} mi` : "", item.interval_months ? `every ${item.interval_months} months` : ""].filter(Boolean).join(" or ") || "No repeat interval";
+    const lastTxt = item.last_done_date
+      ? `${V.esc(item.last_done_date)} · ${vehMi(item.last_done_miles)}`
+      : `Not logged yet${item.baseline_date ? ` <span class="muted">(counting from ${V.esc(item.baseline_date)}${item.baseline_miles != null ? ` · ${vehMi(item.baseline_miles)}` : ""}, an estimate)</span>` : ""}`;
+    const dueTxt = [item.next_due_miles != null ? `at ${vehMi(item.next_due_miles)}` : "", item.next_due_date ? `by ${V.esc(item.next_due_date)}` : ""].filter(Boolean).join(" or ") || "—";
+    const badge = item.status === "overdue" ? `<span class="badge badge-red">Overdue</span>` : item.status === "due_soon" ? `<span class="badge badge-amber">Due Soon</span>` : `<span class="badge badge-green">OK</span>`;
+    const hist = item.history || [];
+    const html = `
+      <div class="grid g-2" style="gap:10px;font-size:13px;margin-bottom:12px">
+        <div><div class="muted">Status</div>${badge}</div>
+        <div><div class="muted">Category</div><strong>${V.esc(item.category || "other")}</strong></div>
+        <div><div class="muted">Repeats</div><strong>${V.esc(intTxt)}</strong></div>
+        <div><div class="muted">Est. cost</div><strong>${V.money(item.est_cost || 0)}</strong></div>
+        <div style="grid-column:1/-1"><div class="muted">Last done</div><strong>${lastTxt}</strong></div>
+        <div style="grid-column:1/-1"><div class="muted">Next due${item.last_done_estimated ? " (estimate)" : ""}</div><strong>${dueTxt}</strong></div>
+        ${item.notes ? `<div style="grid-column:1/-1"><div class="muted">Notes</div>${V.esc(item.notes)}</div>` : ""}
+      </div>
+      <div style="font-weight:700;font-size:12.5px;margin-bottom:6px">Service history (${hist.length})</div>
+      ${hist.length ? `<div style="display:flex;flex-direction:column;gap:5px;max-height:220px;overflow-y:auto">${hist.map((h) => `
+        <div data-vrec-detail="${h.id}" title="Click to view or edit" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);cursor:pointer;font-size:12.5px">
+          <span><strong class="num">${V.esc(h.date)}</strong> · <strong class="num">${vehMi(h.odometer)}</strong></span>
+          <span class="muted">${h.shop_or_store ? `${V.esc(h.shop_or_store)} · ` : ""}${V.money(h.cost || 0)}</span>
+        </div>`).join("")}</div>` : `<div class="muted" style="font-size:12.5px">No services logged for this item yet. Use <strong>Log past service</strong> to record when it was last done.</div>`}
+      <div class="modal-actions" style="margin-top:14px;flex-wrap:wrap">
+        <button type="button" class="btn btn-ghost danger" data-maint-delete="${item.id}">Delete</button>
+        <button type="button" class="btn btn-ghost" data-maint-edit="${item.id}">✎ Edit</button>
+        <button type="button" class="btn btn-ghost" data-past-service="${v.id}" data-past-item="${item.id}">⏪ Log past service</button>
+        <button type="button" class="btn btn-primary" data-complete-maint="${item.id}">✓ Check off</button>
+      </div>`;
+    openModal(`${item.name} · ${v.name}`, html, false, { skipAutoMode: true, skipDraft: true });
+  }
+
+  function openMaintEditModal(item, v) {
+    const cats = VEH_MAINT_CATS.includes(item.category) ? VEH_MAINT_CATS : [...VEH_MAINT_CATS, item.category].filter(Boolean);
+    const html = `<form id="maint-edit-form" class="form-grid">
+      <div class="form-field"><label>Name</label><input name="name" value="${V.esc(item.name)}" required /></div>
+      <div class="form-field"><label>Category</label><select name="category">${cats.map((c) => `<option value="${V.esc(c)}" ${c === item.category ? "selected" : ""}>${V.esc(c)}</option>`).join("")}</select></div>
+      <div class="form-field"><label>Repeat every X miles</label><input type="number" min="0" name="interval_miles" value="${item.interval_miles ?? ""}" /></div>
+      <div class="form-field"><label>Repeat every X months</label><input type="number" min="0" name="interval_months" value="${item.interval_months ?? ""}" /></div>
+      <div class="form-field"><label>Last done date</label><input type="date" name="last_done_date" max="${todayISO()}" value="${V.esc(item.last_done_date || "")}" /></div>
+      <div class="form-field"><label>Last done odometer (mi)</label><input type="number" min="0" name="last_done_miles" value="${item.last_done_miles ?? ""}" /></div>
+      <div class="form-field full muted" style="font-size:12px"><div>Leave both "last done" fields blank to mark this item as <strong>Not logged yet</strong>. To record a real service with cost and shop, use <strong>Log past service</strong> instead.</div></div>
+      <div class="form-field"><label>Estimated cost ($)</label><input type="number" step="0.01" min="0" name="est_cost" value="${Number(item.est_cost || 0).toFixed(2)}" /></div>
+      <div class="form-field"><label>Notes / part #</label><input name="notes" value="${V.esc(item.notes || "")}" /></div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" id="maint-edit-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save changes</button>
+      </div>
+    </form>`;
+    openModal(`Edit — ${item.name}`, html, false, { skipDraft: true, skipAutoMode: true });
+    document.getElementById("maint-edit-cancel").onclick = () => openMaintDetailModal(item, v);
+    document.getElementById("maint-edit-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api(`/api/vehicles/maintenance/${item.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Maintenance item saved ✓");
+        await renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  function openVehicleRecordDetailModal(rec, v) {
+    const linked = (v.maintenance || []).find((m) => (m.history || []).some((h) => String(h.id) === String(rec.id)));
+    const row = (label, val) => `<div><div class="muted">${label}</div><strong>${val}</strong></div>`;
+    const html = `
+      <div class="grid g-2" style="gap:10px;font-size:13px">
+        ${row("Date", V.esc(rec.date))}
+        ${row("Odometer", rec.odometer != null && rec.odometer !== "" ? vehMi(rec.odometer) : "—")}
+        ${row("Category", V.esc(String(rec.category || "other").replace(/_/g, " ")))}
+        ${row("Cost", V.money(rec.cost || 0))}
+        ${row("Shop / store", V.esc(rec.shop_or_store || "—"))}
+        ${row("Counts as service for", linked ? V.esc(linked.name) : `<span class="muted">History only</span>`)}
+        ${rec.part_numbers ? `<div style="grid-column:1/-1">${row("Part number(s)", `<code>${V.esc(rec.part_numbers)}</code>`)}</div>` : ""}
+        ${rec.warranty_info ? `<div style="grid-column:1/-1">${row("Warranty", V.esc(rec.warranty_info))}</div>` : ""}
+        ${rec.notes ? `<div style="grid-column:1/-1"><div class="muted">Notes</div>${V.esc(rec.notes)}</div>` : ""}
+      </div>
+      <div class="modal-actions" style="margin-top:14px">
+        <button type="button" class="btn btn-ghost danger" data-vrec-delete="${rec.id}">Delete</button>
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Close</button>
+        <button type="button" class="btn btn-primary" data-vrec-edit="${rec.id}">✎ Edit</button>
+      </div>`;
+    openModal(rec.title, html, false, { skipAutoMode: true, skipDraft: true });
+  }
+
+  function openVehicleRecordEditModal(rec, v) {
+    const linked = (v.maintenance || []).find((m) => (m.history || []).some((h) => String(h.id) === String(rec.id)));
+    const cats = VEH_REC_CATS.includes(rec.category) ? VEH_REC_CATS : [...VEH_REC_CATS, rec.category].filter(Boolean);
+    const html = `<form id="vrec-edit-form" class="form-grid">
+      <div class="form-field"><label>Title</label><input name="title" value="${V.esc(rec.title)}" required /></div>
+      <div class="form-field"><label>Category</label><select name="category">${cats.map((c) => `<option value="${V.esc(c)}" ${c === rec.category ? "selected" : ""}>${V.esc(String(c).replace(/_/g, " "))}</option>`).join("")}</select></div>
+      <div class="form-field"><label>Date</label><input type="date" name="date" max="${todayISO()}" value="${V.esc(rec.date)}" required /></div>
+      <div class="form-field"><label>Odometer (mi)</label><input type="number" min="0" name="odometer" value="${rec.odometer ?? ""}" /></div>
+      <div class="form-field"><label>Shop / store / DIY</label><input name="shop_or_store" value="${V.esc(rec.shop_or_store || "")}" /></div>
+      <div class="form-field"><label>Cost ($)</label><input type="number" step="0.01" min="0" name="cost" value="${Number(rec.cost || 0).toFixed(2)}" /></div>
+      <div class="form-field"><label>Part number(s)</label><input name="part_numbers" value="${V.esc(rec.part_numbers || "")}" /></div>
+      <div class="form-field"><label>Warranty info</label><input name="warranty_info" value="${V.esc(rec.warranty_info || "")}" /></div>
+      <div class="form-field full"><label>Counts as service for</label>
+        <select name="maintenance_id">
+          <option value="0" ${linked ? "" : "selected"}>History only (doesn't change any repeating item)</option>
+          ${(v.maintenance || []).map((m) => `<option value="${m.id}" ${linked && linked.id === m.id ? "selected" : ""}>${V.esc(m.name)}</option>`).join("")}
+        </select></div>
+      <div class="form-field full"><label>Notes</label><input name="notes" value="${V.esc(rec.notes || "")}" /></div>
+      <div class="modal-actions full">
+        <button type="button" class="btn btn-ghost" id="vrec-edit-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save changes</button>
+      </div>
+    </form>`;
+    openModal(`Edit — ${rec.title}`, html, false, { skipDraft: true, skipAutoMode: true });
+    document.getElementById("vrec-edit-cancel").onclick = () => openVehicleRecordDetailModal(rec, v);
+    document.getElementById("vrec-edit-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api(`/api/vehicles/records/${rec.id}`, { method: "PUT", body: JSON.stringify(formToObj(e.target)) });
+        closeModal();
+        toast("Service record saved ✓");
+        await renderCurrentView();
+      } catch (err) { toast(err.message, true); }
     };
   }
 
@@ -19301,6 +19436,8 @@ Script.complete();`;
     "[data-add-vrec]",
     "[data-past-service]",
     "#btn-restore-moved-upkeep",
+    "#btn-restore-seed-fix",
+    "[data-set-last-done]",
     "[data-update-odo]",
     "[data-make-payment]",
     "[data-pay-installment]",
@@ -21101,7 +21238,67 @@ Script.complete();`;
     const pastSvc = e.target.closest("[data-past-service]");
     if (pastSvc) {
       const v = (state.lastData.vehicles?.vehicles || []).find((x) => String(x.id) === pastSvc.dataset.pastService);
-      if (v) openPastServiceModal(v);
+      if (v) openPastServiceModal(v, pastSvc.dataset.pastItem);
+      return;
+    }
+    if (e.target.closest("#btn-restore-seed-fix")) {
+      try {
+        const r = await api("/api/vehicles/restore-seed-fix", { method: "POST", body: "{}" });
+        toast(`Put back ${r.restored} item${r.restored === 1 ? "" : "s"} as they were`);
+        await renderCurrentView();
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const setLast = e.target.closest("[data-set-last-done]");
+    if (setLast) {
+      const f = findVehicleRow("item", setLast.dataset.setLastDone);
+      if (f) openPastServiceModal(f.v, f.row.id);
+      return;
+    }
+    const maintEdit = e.target.closest("[data-maint-edit]");
+    if (maintEdit) {
+      const f = findVehicleRow("item", maintEdit.dataset.maintEdit);
+      if (f) openMaintEditModal(f.row, f.v);
+      return;
+    }
+    const maintDel = e.target.closest("[data-maint-delete]");
+    if (maintDel) {
+      const f = findVehicleRow("item", maintDel.dataset.maintDelete);
+      if (f && confirm(`Delete "${f.row.name}"? Your service records stay in the history.`)) {
+        await api(`/api/vehicles/maintenance/${f.row.id}`, { method: "DELETE" });
+        closeModal();
+        toast("Maintenance item deleted");
+        await renderCurrentView();
+      }
+      return;
+    }
+    const vrecEdit = e.target.closest("[data-vrec-edit]");
+    if (vrecEdit) {
+      const f = findVehicleRow("rec", vrecEdit.dataset.vrecEdit);
+      if (f) openVehicleRecordEditModal(f.row, f.v);
+      return;
+    }
+    const vrecDel = e.target.closest("[data-vrec-delete]");
+    if (vrecDel) {
+      const f = findVehicleRow("rec", vrecDel.dataset.vrecDelete);
+      if (f && confirm(`Delete "${f.row.title}" (${f.row.date})? A repeating item that counted it will go back to its previous service.`)) {
+        await api(`/api/vehicles/records/${f.row.id}`, { method: "DELETE" });
+        closeModal();
+        toast("Service record deleted");
+        await renderCurrentView();
+      }
+      return;
+    }
+    const vrecDetail = e.target.closest("[data-vrec-detail]");
+    if (vrecDetail && !e.target.closest("button, a, input, select")) {
+      const f = findVehicleRow("rec", vrecDetail.dataset.vrecDetail);
+      if (f) openVehicleRecordDetailModal(f.row, f.v);
+      return;
+    }
+    const maintDetail = e.target.closest("[data-maint-detail]");
+    if (maintDetail && !e.target.closest("button, a, input, select")) {
+      const f = findVehicleRow("item", maintDetail.dataset.maintDetail);
+      if (f) openMaintDetailModal(f.row, f.v);
       return;
     }
     if (e.target.closest("#btn-restore-moved-upkeep")) {
@@ -24899,7 +25096,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.21.11";
+      s.src = "/ai_assistant.js?v=12.21.12";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

@@ -13,6 +13,11 @@ from typing import Any
 from .db import ACCOUNT_TYPES, account_group, get_settings, is_liability_type
 from .integrations import integration_on, kind_on
 from .subscriptions import advance_due_date, frequency_label, monthly_equivalent
+from .vehicle_service import (
+    effective_last as _vs_effective_last,
+    record_matches_item as _vs_record_matches,
+    seed_fix_count as _vs_seed_fix_count,
+)
 
 # 2026 Federal Income Tax Brackets (upper bound, rate)
 FEDERAL_BRACKETS_2026: dict[str, list[tuple[float, float]]] = {
@@ -2107,11 +2112,14 @@ def compute_vehicles(conn: sqlite3.Connection) -> dict[str, Any]:
         maint_list = []
         v_overdue = 0
         v_due_soon = 0
+        v_records = rec_by_v.get(vid, [])
         for m in maint_by_v.get(vid, []):
             int_mi = int(m["interval_miles"]) if m.get("interval_miles") else None
             int_mo = int(m["interval_months"]) if m.get("interval_months") else None
-            last_mi = int(m["last_done_miles"]) if m.get("last_done_miles") is not None else None
-            last_dt = _parse_date(m["last_done_date"]) if m.get("last_done_date") else None
+            # Real last service if there is one, else the tracking-start baseline (an estimate, flagged for the UI)
+            eff = _vs_effective_last(m)
+            last_mi = eff["miles"]
+            last_dt = _parse_date(eff["date"]) if eff["date"] else None
 
             next_mi = (last_mi + int_mi) if (int_mi and last_mi is not None) else None
             miles_left = (next_mi - curr_odo) if next_mi is not None else None
@@ -2145,6 +2153,13 @@ def compute_vehicles(conn: sqlite3.Connection) -> dict[str, Any]:
                     "days_left": days_left,
                     "progress_pct": round(max(mi_pct, dt_pct), 1),
                     "status": status,
+                    "last_done_estimated": bool(eff["estimated"]),
+                    "effective_last_date": eff["date"] or None,
+                    "effective_last_miles": eff["miles"],
+                    # newest first (records are already date DESC): the services that count toward this item
+                    "history": [{"id": r["id"], "date": r["date"], "odometer": r["odometer"], "cost": r["cost"],
+                                 "shop_or_store": r["shop_or_store"]}
+                                for r in v_records if _vs_record_matches(r, m)],
                 }
             )
             maint_list.append(m)
@@ -2186,6 +2201,7 @@ def compute_vehicles(conn: sqlite3.Connection) -> dict[str, Any]:
             "due_soon_count": total_due_soon,
         },
         "moved_upkeep_count": _moved_upkeep_count(conn),
+        "seed_fix_count": _vs_seed_fix_count(conn),
     }
 
 

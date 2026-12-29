@@ -144,6 +144,9 @@ from .vehicle_service import (
     match_maint_item as _vs_match,
     resolve_service_when as _vs_when,
     restore_moved_upkeep as _vs_restore,
+    restore_seed_stamps as _vs_restore_seed,
+    recompute_item as _vs_recompute,
+    items_stamped_by as _vs_stamped_by,
 )
 from .ical import fetch_ics_url, normalize_feed_url, parse_ics_events
 from .udisc import parse_udisc_csv
@@ -7070,18 +7073,22 @@ class PulseHandler(BaseHTTPRequestHandler):
                         conn.execute(
                             """INSERT INTO vehicle_maintenance (
                                 vehicle_id, name, category, interval_miles, interval_months,
-                                last_done_date, last_done_miles, est_cost, notes, is_demo
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                                last_done_date, last_done_miles, est_cost, notes, is_demo,
+                                baseline_date, baseline_miles
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)""",
                             (
                                 vid,
                                 nm,
                                 str(it.get("category") or "general").strip()[:40],
                                 _to_int(it.get("interval_miles")),
                                 _to_int(it.get("interval_months")),
-                                it.get("last_done_date") or today_s,
-                                _to_int(it.get("last_done_miles"), odo),
+                                # Never invent a "done today": unknown stays NULL; the baseline (tracking start) is only an estimate
+                                it.get("last_done_date") or None,
+                                _to_int(it.get("last_done_miles")),
                                 round(max(0.0, _to_float(it.get("est_cost"))), 2),
                                 str(it.get("notes") or "").strip(),
+                                today_s,
+                                odo,
                             ),
                         )
                         exist_norm.add(nk)
@@ -7116,14 +7123,21 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     _vo = conn.execute("SELECT odometer FROM vehicles WHERE id = ?", (vid,)).fetchone()
                     # "Last done" can be given as a date/odometer, or "N months / N miles ago" (e.g. oil changed 3,000 miles ago)
-                    _ld, _lm = _vs_when({"date": body.get("last_done_date"), "odometer": body.get("last_done_miles"),
-                                         "months_ago": body.get("months_ago"), "days_ago": body.get("days_ago"),
-                                         "miles_ago": body.get("miles_ago")}, int(_vo["odometer"] or 0) if _vo else 0)
+                    _cur_odo = int(_vo["odometer"] or 0) if _vo else 0
+                    _has_d = any(body.get(k) not in (None, "") for k in ("last_done_date", "months_ago", "days_ago"))
+                    _has_o = any(body.get(k) not in (None, "") for k in ("last_done_miles", "miles_ago"))
+                    _ld, _lm = (None, None)
+                    if _has_d or _has_o:  # only what the user actually knows; blank stays "Not logged yet"
+                        _ld, _lm = _vs_when({"date": body.get("last_done_date"), "odometer": body.get("last_done_miles"),
+                                             "months_ago": body.get("months_ago"), "days_ago": body.get("days_ago"),
+                                             "miles_ago": body.get("miles_ago")}, _cur_odo)
+                        _ld = _ld if _has_d else None
+                        _lm = _lm if _has_o else None
                     cur = conn.execute(
                         """INSERT INTO vehicle_maintenance (
                             vehicle_id, name, category, interval_miles, interval_months,
-                            last_done_date, last_done_miles, est_cost, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            last_done_date, last_done_miles, est_cost, notes, is_demo, baseline_date, baseline_miles
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)""",
                         (
                             vid,
                             name,
@@ -7134,6 +7148,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             _lm,
                             round(max(0.0, _to_float(body.get("est_cost"))), 2),
                             (body.get("notes") or "").strip(),
+                            dt.date.today().isoformat(),
+                            _cur_odo,
                         ),
                     )
                     conn.commit()
@@ -7153,11 +7169,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                     # Past service: "N months/days ago" and "N miles ago" are resolved here
                     d, odo = _vs_when(body, int(_vcur["odometer"] or 0))
                     cost = round(max(0.0, _to_float(body.get("cost"))), 2)
+                    # Which repeating item this service counts for (explicit pick > same name > the only item of that category)
+                    mid = None
+                    if body.get("update_maintenance", True) or body.get("maintenance_id"):
+                        mid = _vs_match(conn, vid, title, body.get("category") or "", _to_int(body.get("maintenance_id")))
                     cur = conn.execute(
                         """INSERT INTO vehicle_records (
                             vehicle_id, date, odometer, category, title, shop_or_store,
-                            part_numbers, warranty_info, cost, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            part_numbers, warranty_info, cost, notes, is_demo, maintenance_id
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)""",
                         (
                             vid,
                             d,
@@ -7169,6 +7189,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("warranty_info") or "").strip(),
                             cost,
                             (body.get("notes") or "").strip(),
+                            mid,
                         ),
                     )
                     if odo is not None and odo > 0:
@@ -7178,7 +7199,6 @@ class PulseHandler(BaseHTTPRequestHandler):
                     # Update the matching repeating item (only if this service is newer than what it already has)
                     maint_result = {"updated_item": None, "skipped_older": False}
                     if body.get("update_maintenance", True):
-                        mid = _vs_match(conn, vid, title, body.get("category") or "", _to_int(body.get("maintenance_id")))
                         if mid:
                             mname = conn.execute("SELECT name FROM vehicle_maintenance WHERE id = ?", (mid,)).fetchone()["name"]
                             if _vs_apply(conn, mid, d, odo):
@@ -7209,6 +7229,12 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/vehicles/restore-moved-upkeep":
                     res = _vs_restore(conn)
+                    conn.commit()
+                    self._send_json({"ok": True, **res})
+                    return
+
+                if path == "/api/vehicles/restore-seed-fix":
+                    res = _vs_restore_seed(conn)
                     conn.commit()
                     self._send_json({"ok": True, **res})
                     return
@@ -9969,6 +9995,85 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m = re.fullmatch(r"/api/vehicles/maintenance/(\d+)", path)
+                if m:
+                    mid = int(m.group(1))
+                    if not conn.execute("SELECT 1 FROM vehicle_maintenance WHERE id = ?", (mid,)).fetchone():
+                        self._send_error("Maintenance item not found", 404)
+                        return
+                    sets: list[str] = []
+                    vals: list[Any] = []
+                    if "name" in body:
+                        nm = (body.get("name") or "").strip()
+                        if not nm:
+                            self._send_error("Maintenance item name is required")
+                            return
+                        sets.append("name = ?"); vals.append(nm)
+                    if "category" in body:
+                        sets.append("category = ?"); vals.append(str(body.get("category") or "other").strip()[:40])
+                    for k in ("interval_miles", "interval_months"):
+                        if k in body:
+                            sets.append(f"{k} = ?"); vals.append(_to_int(body.get(k)))
+                    if "est_cost" in body:
+                        sets.append("est_cost = ?"); vals.append(round(max(0.0, _to_float(body.get("est_cost"))), 2))
+                    if "notes" in body:
+                        sets.append("notes = ?"); vals.append((body.get("notes") or "").strip())
+                    # Explicit last-done override (edit or clear). Bypasses the newer-only rule on purpose.
+                    if "last_done_date" in body:
+                        sets.append("last_done_date = ?"); vals.append(str(body.get("last_done_date") or "").strip()[:10] or None)
+                    if "last_done_miles" in body:
+                        sets.append("last_done_miles = ?"); vals.append(_to_int(body.get("last_done_miles")))
+                    if sets:
+                        conn.execute(f"UPDATE vehicle_maintenance SET {', '.join(sets)} WHERE id = ?", (*vals, mid))
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m = re.fullmatch(r"/api/vehicles/records/(\d+)", path)
+                if m:
+                    rid = int(m.group(1))
+                    old = conn.execute("SELECT * FROM vehicle_records WHERE id = ?", (rid,)).fetchone()
+                    if not old:
+                        self._send_error("Service record not found", 404)
+                        return
+                    title = (body.get("title") if "title" in body else old["title"]) or ""
+                    if not str(title).strip():
+                        self._send_error("Record title is required")
+                        return
+                    stamped_before = _vs_stamped_by(conn, old)
+                    new_date = str(body.get("date") or old["date"] or "").strip()[:10] or old["date"]
+                    new_odo = _to_int(body.get("odometer")) if "odometer" in body else old["odometer"]
+                    new_mid = _to_int(body.get("maintenance_id")) if "maintenance_id" in body else old["maintenance_id"]  # 0 = explicitly history only
+                    conn.execute(
+                        """UPDATE vehicle_records SET date=?, odometer=?, category=?, title=?, shop_or_store=?,
+                            part_numbers=?, warranty_info=?, cost=?, notes=?, maintenance_id=? WHERE id=?""",
+                        (
+                            new_date,
+                            new_odo,
+                            (body.get("category") if "category" in body else old["category"]) or "repair",
+                            str(title).strip(),
+                            (body.get("shop_or_store") if "shop_or_store" in body else old["shop_or_store"]) or "",
+                            (body.get("part_numbers") if "part_numbers" in body else old["part_numbers"]) or "",
+                            (body.get("warranty_info") if "warranty_info" in body else old["warranty_info"]) or "",
+                            round(max(0.0, _to_float(body.get("cost"))), 2) if "cost" in body else old["cost"],
+                            (body.get("notes") if "notes" in body else old["notes"]) or "",
+                            new_mid,
+                            rid,
+                        ),
+                    )
+                    if new_odo and new_odo > 0:  # a higher reading raises the car's odometer; it is never lowered
+                        vrow = conn.execute("SELECT odometer FROM vehicles WHERE id = ?", (old["vehicle_id"],)).fetchone()
+                        if vrow and new_odo > int(vrow["odometer"] or 0):
+                            conn.execute("UPDATE vehicles SET odometer=? WHERE id=?", (new_odo, old["vehicle_id"]))
+                    # Items whose last-done came from this record are re-derived; manual overrides are left alone
+                    for iid in stamped_before:
+                        _vs_recompute(conn, iid)
+                    if new_mid and new_date:
+                        _vs_apply(conn, new_mid, new_date, new_odo)
+                    conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
                 m = re.fullmatch(r"/api/vehicles/maintenance/(\d+)/complete", path)
                 if m:
                     mid = int(m.group(1))
@@ -9994,9 +10099,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     if body.get("save_record", True):
                         conn.execute(
                             """INSERT INTO vehicle_records (
-                                vehicle_id, date, odometer, category, title, shop_or_store, cost, notes, is_demo
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-                            (mrow["vehicle_id"], done_date, done_miles, mrow["category"], mrow["name"], shop, cost, notes),
+                                vehicle_id, date, odometer, category, title, shop_or_store, cost, notes, is_demo, maintenance_id
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)""",
+                            (mrow["vehicle_id"], done_date, done_miles, mrow["category"], mrow["name"], shop, cost, notes, mid),
                         )
                     if body.get("also_log_expense") and cost > 0:
                         acc_id = _to_int(body.get("expense_account_id"))
@@ -10652,6 +10757,19 @@ class PulseHandler(BaseHTTPRequestHandler):
                         conn.execute("UPDATE supplements SET servings_remaining = servings_remaining + 1 WHERE id=? AND servings_remaining IS NOT NULL", (int(lr["supplement_id"]),))
                     conn.execute("DELETE FROM supplement_logs WHERE id=?", (lid,))
                     conn.commit()
+                    self._send_json({"ok": True})
+                    return
+
+                m_vrdel = re.fullmatch(r"/api/vehicles/records/(\d+)", path)
+                if m_vrdel:
+                    rid = int(m_vrdel.group(1))
+                    rec = conn.execute("SELECT * FROM vehicle_records WHERE id = ?", (rid,)).fetchone()
+                    if rec:
+                        stamped = _vs_stamped_by(conn, rec)  # items whose last-done came from this record
+                        conn.execute("DELETE FROM vehicle_records WHERE id = ?", (rid,))
+                        for iid in stamped:
+                            _vs_recompute(conn, iid)
+                        conn.commit()
                     self._send_json({"ok": True})
                     return
 

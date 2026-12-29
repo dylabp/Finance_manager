@@ -597,21 +597,23 @@ def _detect_life_alerts(conn: sqlite3.Connection, dismissed: set[tuple[str, str]
                      f"Registration {'overdue' if diff < 0 else 'due soon'}: {v['name']}",
                      f"Due {rd.isoformat()} ({'overdue' if diff < 0 else f'in {diff} days'}).",
                      "vehicles", rd.isoformat())
-        for m in conn.execute("SELECT id, vehicle_id, name, interval_miles, interval_months, last_done_date, last_done_miles FROM vehicle_maintenance").fetchall():
+        for m in conn.execute("SELECT id, vehicle_id, name, interval_miles, interval_months, last_done_date, last_done_miles, baseline_date, baseline_miles FROM vehicle_maintenance").fetchall():
             v = vmap.get(int(m["vehicle_id"] or 0))
             if not v:
                 continue
+            from .vehicle_service import effective_last as _eff_last
+            eff = _eff_last(dict(m))  # real last service, else the tracking-start baseline (estimate)
             due_msg = []
             sev = "warn"
-            if m["interval_miles"] and m["last_done_miles"] is not None:
-                next_mi = int(m["last_done_miles"]) + int(m["interval_miles"])
+            if m["interval_miles"] and eff["miles"] is not None:
+                next_mi = int(eff["miles"]) + int(m["interval_miles"])
                 rem = next_mi - int(v.get("odometer") or 0)
                 if rem <= 500:
                     due_msg.append(f"{'overdue by ' + str(abs(rem)) if rem < 0 else 'due in ' + str(rem)} mi")
                     if rem <= 0:
                         sev = "high"
-            if m["interval_months"] and m["last_done_date"]:
-                ld = _parse_iso_date(m["last_done_date"])
+            if m["interval_months"] and eff["date"]:
+                ld = _parse_iso_date(eff["date"])
                 if ld:
                     next_dt = ld + dt.timedelta(days=int(m["interval_months"]) * 30)
                     rem_d = (next_dt - today).days

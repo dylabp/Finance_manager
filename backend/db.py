@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "12.21.11"
+APP_VERSION = "12.21.12"
 SCHEMA_VERSION = 35
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -1137,6 +1137,8 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 notes TEXT DEFAULT '',
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                baseline_date TEXT,
+                baseline_miles INTEGER,
                 FOREIGN KEY (vehicle_id) REFERENCES vehicles(id) ON DELETE CASCADE
             );
 
@@ -1154,6 +1156,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 notes TEXT DEFAULT '',
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                maintenance_id INTEGER,
                 FOREIGN KEY (vehicle_id) REFERENCES vehicles(id) ON DELETE CASCADE
             );
 
@@ -1713,6 +1716,15 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 _auto_cat = auto_disc_category(_drow["speed"], _drow["glide"], _drow["turn"], _drow["fade"])
                 if (_drow["category"] or "") != _auto_cat:
                     conn.execute("UPDATE disc_golf_discs SET category = ? WHERE id = ?", (_auto_cat, int(_drow["id"])))
+        # Vehicle history fix: "tracking started" baseline (estimate only) + which maintenance item a record serviced
+        _vm_cols = [r["name"] for r in conn.execute("PRAGMA table_info(vehicle_maintenance)").fetchall()]
+        if _vm_cols and "baseline_date" not in _vm_cols:
+            conn.execute("ALTER TABLE vehicle_maintenance ADD COLUMN baseline_date TEXT")
+        if _vm_cols and "baseline_miles" not in _vm_cols:
+            conn.execute("ALTER TABLE vehicle_maintenance ADD COLUMN baseline_miles INTEGER")
+        _vr_cols = [r["name"] for r in conn.execute("PRAGMA table_info(vehicle_records)").fetchall()]
+        if _vr_cols and "maintenance_id" not in _vr_cols:
+            conn.execute("ALTER TABLE vehicle_records ADD COLUMN maintenance_id INTEGER")
         shoe_cols = [r["name"] for r in conn.execute("PRAGMA table_info(running_shoes)").fetchall()]
         if "photo_data" not in shoe_cols:
             conn.execute("ALTER TABLE running_shoes ADD COLUMN photo_data TEXT DEFAULT ''")
@@ -2764,6 +2776,8 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         apply_phone_pings_default_on_migration(conn)
         from .vehicle_service import move_car_upkeep_to_vehicles
         move_car_upkeep_to_vehicles(conn)  # one-time: car-looking Home Upkeep items -> vehicle maintenance (backed up, restorable)
+        from .vehicle_service import repair_seed_stamps
+        repair_seed_stamps(conn)  # one-time: undo "done on the day the car was added" stamps (backed up, restorable)
     with get_conn() as conn:
         _dg_ai_row = conn.execute("SELECT value FROM settings WHERE key = 'dg_auto_import_courses'").fetchone()
         if _dg_ai_row is None or str(_dg_ai_row["value"]).strip().lower() not in ("0", "false", "no", "off"):

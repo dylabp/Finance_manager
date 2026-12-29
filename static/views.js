@@ -2905,7 +2905,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.11")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.12")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8140,7 +8140,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.11")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.12")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8252,7 +8252,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.11")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.12")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8892,7 +8892,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.21.11",
+                  appVersion: diag.app_version || "10.21.12",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -9165,8 +9165,11 @@ window.PulseViews = (function () {
                         const leftTxt = [
                           m.miles_left !== null ? (m.miles_left <= 0 ? `${Math.abs(m.miles_left).toLocaleString()} mi overdue` : `${m.miles_left.toLocaleString()} mi left (at ${m.next_due_miles.toLocaleString()})`) : "",
                           m.days_left !== null ? (m.days_left <= 0 ? `${Math.abs(m.days_left)}d overdue` : `${m.days_left}d left (${m.next_due_date})`) : "",
-                        ].filter(Boolean).join(" • ");
-                        return `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${m.status === "overdue" ? "var(--red)" : m.status === "due_soon" ? "var(--amber)" : "var(--border)"}">
+                        ].filter(Boolean).join(" • ") + (m.last_done_estimated && (m.miles_left !== null || m.days_left !== null) ? " (est.)" : "");
+                        const lastHtml = m.last_done_date
+                          ? `Last done: <strong>${esc(m.last_done_date)}</strong>${m.last_done_miles != null ? ` · <strong>${Number(m.last_done_miles).toLocaleString()} mi</strong>` : ""}`
+                          : `Not logged yet${m.baseline_date ? ` · counting from ${esc(m.baseline_date)}${m.baseline_miles != null ? ` · ${Number(m.baseline_miles).toLocaleString()} mi` : ""} (est.)` : ""} <button type="button" class="link-btn" data-set-last-done="${m.id}">Set last done</button>`;
+                        return `<div class="card" data-maint-detail="${m.id}" title="Click for details, history and editing" style="padding:14px;cursor:pointer;background:var(--surface-2);border-color:${m.status === "overdue" ? "var(--red)" : m.status === "due_soon" ? "var(--amber)" : "var(--border)"}">
                           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
                             <div style="min-width:0;flex:1 1 150px">
                               <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
@@ -9185,7 +9188,7 @@ window.PulseViews = (function () {
                           </div>
                           <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-top:6px;gap:8px;flex-wrap:wrap">
                             <span class="${m.status === "overdue" ? "neg" : m.status === "due_soon" ? "" : "muted"}">${leftTxt || "No due calculation"}</span>
-                            <span class="muted">Last: ${esc(m.last_done_date || "—")}${m.last_done_miles !== null ? ` @ ${Number(m.last_done_miles).toLocaleString()} mi` : ""}</span>
+                            <span class="muted">${lastHtml}</span>
                           </div>
                           ${m.notes ? `<div class="list-sub mt-12" style="margin-top:6px">${esc(m.notes)}</div>` : ""}
                         </div>`;
@@ -9227,14 +9230,14 @@ window.PulseViews = (function () {
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Date</th><th>Record / Part</th><th>Category</th><th>Shop / Store</th><th>Part # / Warranty</th><th class="right">Miles</th><th class="right">Cost</th><th></th></tr></thead>
+                <thead><tr><th>Date</th><th>Record / Part</th><th>Category</th><th>Shop / Store</th><th>Part # / Warranty</th><th class="right">Odometer</th><th class="right">Cost</th><th></th></tr></thead>
                 <tbody>
                   ${
                     filteredRecords.length
                       ? filteredRecords
                           .map(
-                            (r) => `<tr>
-                              <td class="muted num">${esc(r.date)}</td>
+                            (r) => `<tr data-vrec-detail="${r.id}" title="Click to view, edit or delete" style="cursor:pointer">
+                              <td class="num">${esc(r.date)}</td>
                               <td><strong>${esc(r.title)}</strong>${r.notes ? `<div class="list-sub">${esc(r.notes)}</div>` : ""}</td>
                               <td><span class="badge badge-neutral">${esc(r.category.replace(/_/g, " "))}</span></td>
                               <td class="secondary">${esc(r.shop_or_store || "—")}</td>
@@ -9243,7 +9246,7 @@ window.PulseViews = (function () {
                                 ${r.warranty_info ? `<span class="badge badge-blue">${esc(r.warranty_info)}</span>` : ""}
                                 ${!r.part_numbers && !r.warranty_info ? "—" : ""}
                               </td>
-                              <td class="right num muted">${r.odometer ? Number(r.odometer).toLocaleString() : "—"}</td>
+                              <td class="right num">${r.odometer != null && r.odometer !== "" ? `<strong>${Number(r.odometer).toLocaleString()}</strong> <span class="muted">mi</span>` : `<span class="muted">—</span>`}</td>
                               <td class="right num"><strong>${money(r.cost)}</strong></td>
                               <td class="right"><button class="link-btn danger" data-del-vrec="${r.id}">×</button></td>
                             </tr>`
@@ -9312,6 +9315,7 @@ window.PulseViews = (function () {
         ${odoHistory}
       </div>` : ""}`;
     const maintenanceTab = activeV ? `
+      ${data.seed_fix_count ? `<div class="ci-planline"><span>🔧 ${data.seed_fix_count} maintenance item${data.seed_fix_count === 1 ? " was" : "s were"} marked "done" on the day the car was added. That wasn't a real service, so ${data.seed_fix_count === 1 ? "it now says" : "they now say"} <strong>Not logged yet</strong> (or use your newest real service). Your originals are backed up.</span><button type="button" class="btn btn-ghost btn-sm" id="btn-restore-seed-fix">↺ Put them back</button></div>` : ""}
       <div class="card mb-16">
         <div class="card-header" style="flex-wrap:wrap">
           <div><div class="card-title">${esc(activeV.name)} · maintenance</div><div class="card-subtitle">Repeating schedule: check items off as you do them</div></div>
@@ -17337,7 +17341,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.21.11";
+    const appVer = meta.app_version || "10.21.12";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
