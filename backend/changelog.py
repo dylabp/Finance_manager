@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "12.20.7",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.20.7 — Social: partial rounds show on the feed, flagged",
+        "highlights": [
+            "Partial rounds (skipped / not-played holes) now appear on the Social feed, member round lists and round popups with a Partial badge, scored against the holes actually played",
+            "They still never count in your stats, records, averages, aces or any leaderboard; the server recomputes tagged-round totals from complete rounds only",
+            "New setting: Show partial rounds on the feed (on by default; Social > Privacy) - turning it off hides them from friends without deleting anything",
+            "Skip / not played: mobile live rounds get a per-hole Skip button, the mobile round editor and desktop scorecard explain it (desktop: leave blank or press S)",
+        ],
+    },
+    {
         "version": "12.20.6",
         "date": "2026-12-28",
         "channel": "release",
