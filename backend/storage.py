@@ -191,17 +191,29 @@ def get_storage_overview() -> dict[str, Any]:
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC"
         ).fetchall()
         backup_set = set(BACKUP_TABLES)
+        # dbstat lists every index as its own b-tree, so credit each index to the table it belongs to.
+        index_bytes_by_table: dict[str, int] = {}
+        try:
+            for ir in conn.execute("SELECT name, tbl_name FROM sqlite_master WHERE type='index'").fetchall():
+                owner = str(ir["tbl_name"])
+                index_bytes_by_table[owner] = index_bytes_by_table.get(owner, 0) + dbstat_sizes.get(str(ir["name"]), 0)
+        except Exception:
+            index_bytes_by_table = {}
         for tr in all_table_rows:
             tname = str(tr["name"])
             try:
                 rc = int(conn.execute(f'SELECT COUNT(*) FROM "{tname}"').fetchone()[0])
             except Exception:
                 rc = 0
-            sz = dbstat_sizes.get(tname, 0)
+            data_b = dbstat_sizes.get(tname, 0)
+            idx_b = index_bytes_by_table.get(tname, 0)
+            sz = data_b + idx_b  # table + its indexes
             tables_info.append({
                 "name": tname,
                 "rows": rc,
                 "size_bytes": sz,
+                "data_bytes": data_b,
+                "index_bytes": idx_b,
                 "size_kb": round(sz / 1024.0, 1),
                 "clearable": tname in backup_set and tname != "settings",
                 "in_backup": tname in backup_set,
@@ -209,6 +221,16 @@ def get_storage_overview() -> dict[str, Any]:
 
     tables_info.sort(key=lambda t: (t["size_bytes"], t["rows"]), reverse=True)
     total_rows = sum(t["rows"] for t in tables_info)
+    # Share of ALL tables combined (never of the largest table, never of a filtered subset). Bytes when dbstat works,
+    # otherwise rows; the two units are never mixed.
+    share_basis = "bytes" if has_dbstat else "rows"
+    tables_total_bytes = sum(t["size_bytes"] for t in tables_info)
+    share_total = tables_total_bytes if has_dbstat else total_rows
+    for t in tables_info:
+        part = t["size_bytes"] if has_dbstat else t["rows"]
+        t["share_pct"] = round(part * 100.0 / share_total, 2) if share_total > 0 else 0.0
+    # Pages dbstat reports that belong to no listed table (sqlite_schema, sqlite_sequence, ...).
+    schema_bytes = max(0, sum(dbstat_sizes.values()) - tables_total_bytes) if has_dbstat else 0
 
     # Check if backups dir lives outside DATA_DIR (custom backup folder)
     custom_backup_dir = False
@@ -253,6 +275,9 @@ def get_storage_overview() -> dict[str, Any]:
             "has_dbstat": has_dbstat,
             "table_count": len(tables_info),
             "total_rows": total_rows,
+            "tables_total_bytes": tables_total_bytes,
+            "schema_bytes": schema_bytes,
+            "share_basis": share_basis,
         },
         "files": {
             "log": {

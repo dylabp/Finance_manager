@@ -2645,7 +2645,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.20.7")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.20.8")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -7338,7 +7338,13 @@ window.PulseViews = (function () {
             const tables = (ov && ov.tables) || [];
             const tblFilter = String((state && state.storageTableSearch) || "").trim().toLowerCase();
             const filteredTables = tblFilter ? tables.filter((t) => t.name.toLowerCase().includes(tblFilter)) : tables;
-            const maxTblBytes = Math.max(1, ...tables.map((t) => Number(t.size_bytes || t.rows || 0)));
+            // Share = this table (with its indexes) / ALL tables combined. The backend sends `share_pct`; for an older backend
+            // compute it here from the full list (never the filtered one) on ONE basis, bytes or rows, never mixed.
+            const shareByBytes = Boolean(sq.has_dbstat);
+            const shareOf = (t) => Number(shareByBytes ? t.size_bytes : t.rows) || 0;
+            const shareTotal = tables.reduce((s, t) => s + shareOf(t), 0);
+            const tblShare = (t) => (t.share_pct != null ? Number(t.share_pct) : (shareTotal > 0 ? (shareOf(t) * 100) / shareTotal : 0));
+            const fmtShare = (v) => (v <= 0 ? "—" : (v < 0.1 ? "<0.1%" : `${v.toFixed(1)}%`));
             const mailRam = (ov && ov.mail_ram) || {};
             const syncUsed = me ? Number(me.storage_bytes || 0) : 0;
             const syncQuota = me ? Math.max(1, Number(me.quota_bytes || 1)) : 1;
@@ -7535,7 +7541,7 @@ window.PulseViews = (function () {
           <div class="card-header" style="flex-wrap:wrap;gap:8px">
             <div>
               <div class="card-title">🗄 SQLite Table Usage (${tables.length} tables • ${esc(sq.total_rows || 0)} rows)</div>
-              <div class="card-subtitle">${sq.has_dbstat ? "Exact page sizes measured via SQLite dbstat" : "Row counts (dbstat unavailable in this SQLite build)"}</div>
+              <div class="card-subtitle">${sq.has_dbstat ? `Exact page sizes measured via SQLite dbstat. Share = a table (with its indexes) ÷ all tables combined (${fmtB(sq.tables_total_bytes != null ? sq.tables_total_bytes : shareTotal)}); free pages ${fmtB(sq.reclaimable_bytes)}.` : "Row counts (dbstat unavailable in this SQLite build). Share = a table's rows ÷ all rows."}</div>
             </div>
             <input type="search" id="stor-table-search" value="${esc((state && state.storageTableSearch) || "")}" placeholder="Filter tables…" style="min-width:190px;max-width:240px" />
           </div>
@@ -7544,12 +7550,12 @@ window.PulseViews = (function () {
               <thead><tr><th>Table</th><th class="right">Rows</th><th class="right">Size</th><th>Share</th><th class="right">Action</th></tr></thead>
               <tbody>
                 ${filteredTables.map((t) => {
-                  const pct = Math.min(100, Math.round((Number(t.size_bytes || t.rows || 0) / maxTblBytes) * 100));
+                  const pct = Math.max(0, Math.min(100, tblShare(t)));
                   return `<tr>
                     <td><code>${esc(t.name)}</code>${!t.in_backup ? ` <span class="badge badge-neutral" style="font-size:9px">local-only</span>` : ""}</td>
                     <td class="right num">${esc(t.rows)}</td>
-                    <td class="right num">${sq.has_dbstat ? fmtB(t.size_bytes) : "—"}</td>
-                    <td style="white-space:nowrap"><span class="storage-mini-bar"><span class="storage-mini-fill" style="width:${pct}%"></span></span><span class="muted num" style="font-size:11px">${pct}%</span></td>
+                    <td class="right num" ${sq.has_dbstat && t.data_bytes != null ? `title="Data ${esc(fmtB(t.data_bytes))} + indexes ${esc(fmtB(t.index_bytes))}"` : ""}>${sq.has_dbstat ? fmtB(t.size_bytes) : "—"}</td>
+                    <td style="white-space:nowrap"><span class="storage-mini-bar"><span class="storage-mini-fill" style="width:${pct.toFixed(2)}%"></span></span><span class="muted num" style="font-size:11px">${fmtShare(pct)}</span></td>
                     <td class="right">${t.clearable && t.rows > 0 ? `<button type="button" class="link-btn danger" data-stor-clear-table="${esc(t.name)}">Clear</button>` : `<span class="muted">—</span>`}</td>
                   </tr>`;
                 }).join("")}
@@ -7861,7 +7867,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.20.7")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.20.8")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -7973,7 +7979,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.20.7")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.20.8")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8613,7 +8619,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.20.7",
+                  appVersion: diag.app_version || "10.20.8",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -16941,7 +16947,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.20.7";
+    const appVer = meta.app_version || "10.20.8";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
