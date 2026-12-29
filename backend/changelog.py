@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "12.21.0",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.21.0 — Smart Detector automations: duplicates, bills & alert reminders",
+        "highlights": [
+            "Duplicate transactions are now grouped and judged: charges your bank listed separately (like several Google One purchases in one day) are recognised as real repeat purchases instead of being flagged as duplicates",
+            "New Automations card in Smart Detectors: optional auto-merge of certain duplicates, auto-tracking of steady recurring bills, and reminders for serious alerts. Each is off by default, previews first, and every run can be undone",
+            "CSV/OFX import now keeps repeated identical lines from one file (five identical charges import as five); re-importing the same file still skips them",
+        ],
+    },
+    {
         "version": "12.20.11",
         "date": "2026-12-28",
         "channel": "release",

@@ -44,7 +44,7 @@ PLAID_HOSTS: dict[str, str] = {
 }
 VALID_REFRESH_HOURS = (0, 1, 4, 6, 12, 24)
 _CFG_LOCK = threading.Lock()
-_UA = "LifeLedger-Desktop/10.20.11"
+_UA = "LifeLedger-Desktop/10.21.0"
 
 
 class PlaidError(RuntimeError):
@@ -895,17 +895,20 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
         inv_res = sync_plaid_investments(c, enrollment_id=enrollment_id, days=90)
         matched_loan_payments = 0
         auto_categorized = 0
+        auto_merged_duplicates = 0
         if imported or updated:
             mres = match_transfers(c)
             matched = int(mres.get("matched_pairs") or 0)
             lres = match_loan_payments(c, require_enabled=True)
             matched_loan_payments = int(lres.get("matched_payments") or 0)
             try:
-                from .smart_detectors import auto_categorize_after_sync
-                cres = auto_categorize_after_sync(c)
+                from .dup_automation import run_post_sync_automations
+                cres = run_post_sync_automations(c, "plaid_sync")
                 auto_categorized = int(cres.get("updated") or 0)
+                auto_merged_duplicates = int(cres.get("merged") or 0)
             except Exception:
                 auto_categorized = 0
+                auto_merged_duplicates = 0
             c.commit()
         balance_locked_skipped = len(bal_locked_seen)
         summary = {
@@ -921,10 +924,11 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
             "matched_transfers": matched,
             "matched_loan_payments": matched_loan_payments,
             "auto_categorized": auto_categorized,
+            "auto_merged_duplicates": auto_merged_duplicates,
             "errors": len(errors),
         }
         changed = bool(
-            imported or updated or removed_cnt or balances_updated
+            imported or updated or removed_cnt or balances_updated or auto_merged_duplicates
             or inv_res.get("holdings_synced") or inv_res.get("inv_transactions_imported") or inv_res.get("ira_contributions_added")
         )
         early_matched = 0

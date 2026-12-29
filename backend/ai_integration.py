@@ -1625,7 +1625,7 @@ DATA_DOMAINS: list[dict[str, Any]] = [
     {"key": "medications", "label": "Medications & Plans", "sensitive": False, "tables": ["medications", "medication_plans", "medication_logs"], "order": "id DESC"},
     {"key": "diet", "label": "Diet, Macros, Water & Fasting", "sensitive": False, "tables": ["diet_entries", "diet_foods", "diet_goals", "diet_fasts"], "order": "id DESC"},
     {"key": "running_disc_golf", "label": "Running & Disc Golf", "sensitive": False, "tables": ["runs", "running_shoes", "disc_golf_discs", "disc_golf_courses", "disc_golf_rounds", "disc_golf_scores", "personal_best_overrides"], "order": "id DESC"},
-    {"key": "household_misc", "label": "Household, People & Roadmap", "sensitive": False, "tables": ["saved_people", "household_members", "joint_scopes", "dev_plans", "detector_dismissals", "hunter_logs"], "order": "id DESC"},
+    {"key": "household_misc", "label": "Household, People & Roadmap", "sensitive": False, "tables": ["saved_people", "household_members", "joint_scopes", "dev_plans", "detector_dismissals", "detector_runs", "hunter_logs"], "order": "id DESC"},
     {"key": "settings_safe", "label": "App Preferences (Non-Secret)", "sensitive": False, "tables": ["settings"], "order": "key ASC"},
     # Sensitive domains (STRICTLY BLOCKED unless dev override + disclaimer accepted)
     {"key": "sensitive_passwords", "label": "Password Manager (Encrypted Index Only)", "sensitive": True, "tables": ["vault_items"], "order": "id DESC"},

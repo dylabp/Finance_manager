@@ -1010,6 +1010,24 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"plans": list_plans(conn), "repos": GITHUB_REPOS, "presets": QUICK_LINK_PRESETS})
                     return
 
+                if path == "/api/detectors/automations/preview":
+                    kind = str(qs.get("kind") or "duplicates").lower()
+                    if kind == "bills":
+                        from .bill_alert_automation import preview_bills
+                        self._send_json(preview_bills(conn))
+                    elif kind == "alerts":
+                        from .bill_alert_automation import preview_alerts
+                        self._send_json(preview_alerts(conn))
+                    else:
+                        from .dup_automation import preview_duplicate_automation
+                        self._send_json(preview_duplicate_automation(conn))
+                    return
+
+                if path == "/api/detectors/automations/runs":
+                    from .dup_automation import list_runs
+                    self._send_json({"runs": list_runs(conn)})
+                    return
+
                 if path == "/api/detectors/merges":
                     from .smart_detectors import list_merges
                     self._send_json({"merges": list_merges(conn)})
@@ -4101,6 +4119,30 @@ class PulseHandler(BaseHTTPRequestHandler):
                         self._send_error(str(exc), 400)
                     return
 
+                if path == "/api/detectors/automations/run":
+                    from .dup_automation import run_post_sync_automations
+                    self._send_json(run_post_sync_automations(conn, "manual"))
+                    return
+
+                if path == "/api/detectors/automations/undo-run":
+                    from .dup_automation import undo_run
+                    try:
+                        self._send_json(undo_run(conn, str((body or {}).get("run_id") or "")))
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/detectors/dismiss-cluster":
+                    from .dup_automation import dismiss_cluster
+                    raw_ids = (body or {}).get("ids")
+                    try:
+                        n = dismiss_cluster(conn, raw_ids if isinstance(raw_ids, list) else [], str((body or {}).get("note") or ""))
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                        return
+                    self._send_json({"ok": True, "dismissed_pairs": n})
+                    return
+
                 if path == "/api/detectors/dismiss":
                     from .smart_detectors import dismiss_finding
                     try:
@@ -4149,19 +4191,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     due = str((body or {}).get("due_date") or "").strip()[:10]
                     notes = str((body or {}).get("notes") or "").strip()[:500]
-                    existing = conn.execute(
-                        "SELECT id FROM reminders WHERE title = ? AND COALESCE(due_date, '') = ? AND is_completed = 0",
-                        (title, due),
-                    ).fetchone()
-                    if existing:
-                        self._send_json({"ok": True, "duplicate": True, "id": int(existing["id"])})
+                    from .bill_alert_automation import create_alert_reminder
+                    rem_id, existed = create_alert_reminder(conn, title, due, notes)
+                    if existed:
+                        self._send_json({"ok": True, "duplicate": True, "id": rem_id})
                         return
-                    cur = conn.execute(
-                        "INSERT INTO reminders (title, notes, due_date, priority) VALUES (?, ?, ?, 1)",
-                        (title, notes, due),
-                    )
                     conn.commit()
-                    self._send_json({"ok": True, "id": int(cur.lastrowid)}, 201)
+                    self._send_json({"ok": True, "id": rem_id}, 201)
                     return
 
                 if path == "/api/financial-plans":

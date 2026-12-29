@@ -289,82 +289,6 @@ def _detect_recurring(
     return findings, price_hikes
 
 
-def _detect_duplicates(txns: list[dict[str, Any]], dismissed: set[tuple[str, str]], today: dt.date) -> list[dict[str, Any]]:
-    cutoff = today - dt.timedelta(days=150)
-    buckets: dict[tuple[Any, str, int], list[tuple[dt.date, dict[str, Any], str]]] = defaultdict(list)
-    for tx in txns:
-        if tx.get("is_transfer"):
-            continue
-        d = _parse_iso_date(tx.get("date"))
-        if not d or d < cutoff:
-            continue
-        amt_cents = int(round(abs(float(tx.get("amount") or 0)) * 100))
-        if amt_cents <= 0:
-            continue
-        key, _ = _norm_merchant(tx)
-        buckets[(tx.get("account_id"), str(tx.get("type") or "expense").lower(), amt_cents)].append((d, tx, key))
-
-    out: list[dict[str, Any]] = []
-    seen_pairs: set[tuple[int, int]] = set()
-    for _, entries in buckets.items():
-        if len(entries) < 2:
-            continue
-        entries.sort(key=lambda e: (e[0], int(e[1].get("id") or 0)))
-        for i in range(len(entries)):
-            d1, t1, k1 = entries[i]
-            id1 = int(t1.get("id") or 0)
-            for j in range(i + 1, len(entries)):
-                d2, t2, k2 = entries[j]
-                if (d2 - d1).days > 2:
-                    break
-                id2 = int(t2.get("id") or 0)
-                if id1 == id2:
-                    continue
-                pair = (min(id1, id2), max(id1, id2))
-                if pair in seen_pairs:
-                    continue
-                # Require matching or overlapping merchant text (avoid flagging two distinct $5 coffees with totally different vendors)
-                if k1 and k2 and k1 != k2 and k1 not in k2 and k2 not in k1:
-                    continue
-                # Tighter rules: a pending charge that later posts is the same purchase settling, not a double charge,
-                # and rows from the same source only count as doubles on the same or next day.
-                stat = {str(t1.get("status") or "").lower(), str(t2.get("status") or "").lower()}
-                if "pending" in stat and stat != {"pending"}:
-                    continue
-                if str(t1.get("source") or "manual") == str(t2.get("source") or "manual") and (d2 - d1).days > 1:
-                    continue
-                fp = _fp("duplicate", pair[0], pair[1])
-                if ("duplicate", fp) in dismissed:
-                    continue
-                seen_pairs.add(pair)
-                out.append({
-                    "kind": "duplicate",
-                    "fingerprint": fp,
-                    "amount": round(abs(float(t1.get("amount") or 0)), 2),
-                    "type": str(t1.get("type") or "expense"),
-                    "account_id": t1.get("account_id"),
-                    "days_apart": (d2 - d1).days,
-                    "tx_a": {
-                        "id": id1,
-                        "date": str(t1.get("date") or ""),
-                        "description": str(t1.get("description") or ""),
-                        "merchant": str(t1.get("merchant") or ""),
-                        "source": str(t1.get("source") or "manual"),
-                        "category": str(t1.get("category") or ""),
-                    },
-                    "tx_b": {
-                        "id": id2,
-                        "date": str(t2.get("date") or ""),
-                        "description": str(t2.get("description") or ""),
-                        "merchant": str(t2.get("merchant") or ""),
-                        "source": str(t2.get("source") or "manual"),
-                        "category": str(t2.get("category") or ""),
-                    },
-                })
-    out.sort(key=lambda x: x["tx_b"]["date"], reverse=True)
-    return out[:60]
-
-
 def _detect_fees_and_spikes(
     txns: list[dict[str, Any]],
     dismissed: set[tuple[str, str]],
@@ -763,7 +687,12 @@ def run_all_detectors(conn: sqlite3.Connection, *, include_dismissed: bool = Fal
     income_streams, _ = _detect_recurring(
         txns, [], dismissed, today=today, tx_type_target="income", kind="income_stream"
     )
-    duplicates = _detect_duplicates(txns, dismissed, today)
+    # Duplicates are grouped into clusters with a verdict each (see dup_automation.py). Charges your bank itself listed as
+    # separate are real repeat purchases, so they are not "possible duplicates"; they get their own quiet group instead.
+    from .dup_automation import _build_protected, classify_duplicate_clusters, get_dup_mode
+    clusters = classify_duplicate_clusters(txns, dismissed, today, protected=_build_protected(conn))
+    duplicate_clusters = [c for c in clusters if c["status"] != "separate"][:60]
+    separate_clusters = [c for c in clusters if c["status"] == "separate"][:60]
     fee_spikes = _detect_fees_and_spikes(txns, dismissed, today)
     anomalies = price_hikes + fee_spikes
     category_suggestions = _build_category_suggestions(conn, txns, dismissed)
@@ -782,16 +711,20 @@ def run_all_detectors(conn: sqlite3.Connection, *, include_dismissed: bool = Fal
         "dismissed_count": dismissed_count,
         "summary": {
             "recurring_bills": len(recurring_bills),
-            "duplicates": len(duplicates),
+            "duplicates": len(duplicate_clusters),
+            "duplicate_clusters": len(duplicate_clusters),
+            "separate_clusters": len(separate_clusters),
             "anomalies": len(anomalies),
             "income_streams": len(income_streams),
             "category_suggestions": len(category_suggestions),
             "cashflow_alerts": len(cashflow_alerts),
             "life_alerts": len(life_alerts),
-            "total": len(recurring_bills) + len(duplicates) + len(anomalies) + len(category_suggestions) + len(cashflow_alerts) + len(life_alerts),
+            "total": len(recurring_bills) + len(duplicate_clusters) + len(anomalies) + len(category_suggestions) + len(cashflow_alerts) + len(life_alerts),
         },
         "recurring_bills": recurring_bills,
-        "duplicates": duplicates,
+        "duplicate_clusters": duplicate_clusters,
+        "separate_clusters": separate_clusters,
+        "dup_auto_mode": get_dup_mode(conn),
         "anomalies": anomalies,
         "income_streams": income_streams,
         "category_suggestions": category_suggestions,
@@ -803,8 +736,10 @@ def run_all_detectors(conn: sqlite3.Connection, *, include_dismissed: bool = Fal
 _GENERIC_CATS = {"", "other", "uncategorized"}
 
 
-def merge_transactions(conn: sqlite3.Connection, kept_id: int, removed_id: int) -> dict[str, Any]:
-    """Merge a duplicate into the transaction to keep. The removed row is stored whole in transaction_merge_log so it can be restored."""
+def merge_transactions(conn: sqlite3.Connection, kept_id: int, removed_id: int, *, auto: bool = False, run_id: str = "", reason: str = "") -> dict[str, Any]:
+    """Merge a duplicate into the transaction to keep. The removed row is stored whole in transaction_merge_log so it can be restored.
+
+    `auto`/`run_id`/`reason` mark merges done by the duplicate automation so a whole run can be undone."""
     if int(kept_id) == int(removed_id):
         raise ValueError("Pick two different transactions.")
     kept = conn.execute("SELECT * FROM transactions WHERE id = ?", (int(kept_id),)).fetchone()
@@ -819,8 +754,9 @@ def merge_transactions(conn: sqlite3.Connection, kept_id: int, removed_id: int) 
         if not str(kd.get(col) or "").strip() and str(gd.get(col) or "").strip():
             patch[col] = gd.get(col)
     cur = conn.execute(
-        "INSERT INTO transaction_merge_log (kept_id, removed_id, removed_json, kept_before_json) VALUES (?, ?, ?, ?)",
-        (int(kept_id), int(removed_id), json.dumps(gd, default=str), json.dumps({k: kd.get(k) for k in patch}, default=str)),
+        "INSERT INTO transaction_merge_log (kept_id, removed_id, removed_json, kept_before_json, auto, run_id, reason) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (int(kept_id), int(removed_id), json.dumps(gd, default=str), json.dumps({k: kd.get(k) for k in patch}, default=str),
+         1 if auto else 0, str(run_id or "")[:64], str(reason or "")[:200]),
     )
     if patch:
         sets = ", ".join(f"{c} = ?" for c in patch)
@@ -870,8 +806,12 @@ def list_merges(conn: sqlite3.Connection, limit: int = 20) -> list[dict[str, Any
             rem = json.loads(r["removed_json"] or "{}")
         except ValueError:
             rem = {}
+        keys = r.keys()
         out.append({"id": r["id"], "kept_id": r["kept_id"], "removed_id": r["removed_id"], "merged_at": r["merged_at"],
-                    "date": rem.get("date"), "merchant": rem.get("merchant") or rem.get("description"), "amount": rem.get("amount")})
+                    "date": rem.get("date"), "merchant": rem.get("merchant") or rem.get("description"), "amount": rem.get("amount"),
+                    "auto": bool(r["auto"]) if "auto" in keys else False,
+                    "run_id": (r["run_id"] if "run_id" in keys else "") or "",
+                    "reason": (r["reason"] if "reason" in keys else "") or ""})
     return out
 
 

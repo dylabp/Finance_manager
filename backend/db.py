@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "12.20.11"
+APP_VERSION = "12.21.0"
 SCHEMA_VERSION = 35
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -404,6 +404,9 @@ DEFAULT_SETTINGS = {
     "shortcuts_icloud_links_json": "{}",
     "trends_config": "",
     "exp_auto_categorize_on_sync": "false",
+    "exp_dup_auto_mode": "off",
+    "exp_auto_track_bills": "false",
+    "exp_auto_alert_reminders": "false",
     "dev_plans_tab_enabled": "false",
     "dev_github_token": "",
     "auto_update_main_enabled": "false",
@@ -2444,6 +2447,24 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 UNIQUE(kind, fingerprint)
             )"""
         )
+        # Smart Detector automations: audit trail for automatic merges (additive; old rows keep the defaults)
+        mlog_cols = {r["name"] for r in conn.execute("PRAGMA table_info(transaction_merge_log)").fetchall()}
+        if "auto" not in mlog_cols:
+            conn.execute("ALTER TABLE transaction_merge_log ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
+        if "run_id" not in mlog_cols:
+            conn.execute("ALTER TABLE transaction_merge_log ADD COLUMN run_id TEXT NOT NULL DEFAULT ''")
+        if "reason" not in mlog_cols:
+            conn.execute("ALTER TABLE transaction_merge_log ADD COLUMN reason TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS detector_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_id TEXT NOT NULL UNIQUE,
+                kind TEXT NOT NULL DEFAULT 'duplicates',
+                trigger TEXT NOT NULL DEFAULT '',
+                summary_json TEXT NOT NULL DEFAULT '{}',
+                started_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
         conn.execute(
             """CREATE TABLE IF NOT EXISTS financial_plans (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -3051,6 +3072,7 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "school_items",
             "school_semesters",
             "transaction_merge_log",
+            "detector_runs",
             "transactions",
             "spark_entries",
             "paystubs",
@@ -3277,6 +3299,7 @@ BACKUP_TABLES = [
     "diet_fasts",
     "dev_plans",
     "detector_dismissals",
+    "detector_runs",
     "transaction_merge_log",
     "financial_plans",
     "financial_plan_items",

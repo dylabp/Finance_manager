@@ -1007,14 +1007,17 @@ def sync_all_enabled(
     match_res = match_transfers(conn, focus_ids=touched_ids if touched_ids else None)
     matched_pairs = int(match_res.get("matched_pairs") or 0)
     auto_categorized = 0
+    auto_merged_duplicates = 0
     if total_imported or total_updated:
         try:
-            from .smart_detectors import auto_categorize_after_sync
-            cres = auto_categorize_after_sync(conn)
+            from .dup_automation import run_post_sync_automations
+            cres = run_post_sync_automations(conn, "teller_sync")
             auto_categorized = int(cres.get("updated") or 0)
+            auto_merged_duplicates = int(cres.get("merged") or 0)
         except Exception:
             auto_categorized = 0
-    sync_needed = bool(total_imported or total_updated or matched_pairs or auto_categorized)
+            auto_merged_duplicates = 0
+    sync_needed = bool(total_imported or total_updated or matched_pairs or auto_categorized or auto_merged_duplicates)
 
     summary = {
         "imported": total_imported,
@@ -1025,6 +1028,7 @@ def sync_all_enabled(
         "balance_locked_skipped": total_bal_locked_skipped,
         "matched_transfers": matched_pairs,
         "auto_categorized": auto_categorized,
+        "auto_merged_duplicates": auto_merged_duplicates,
         "errors": len(errors),
     }
     _record_sync_meta(

@@ -666,6 +666,14 @@ def _is_footer_row(desc: str, date_raw: str) -> bool:
     return False
 
 
+def _occurrence_hash(base: str, seen: dict[str, int]) -> str:
+    """Identical lines inside one file are separate purchases (five $2.99 charges on one day). The first keeps the
+    plain hash, later ones get `#2`, `#3`... so re-importing the same file still skips every one of them."""
+    n = seen.get(base, 0) + 1
+    seen[base] = n
+    return base if n == 1 else f"{base}#{n}"
+
+
 def preview_import(
     content: str,
     filename: str,
@@ -837,6 +845,7 @@ def preview_import(
     }
 
     parsed_rows = []
+    seen_in_file: dict[str, int] = {}
     filtered_out = 0
     dup_count = 0
     cleaned_count = 0
@@ -873,7 +882,7 @@ def preview_import(
         if tx_type not in ("transfer", "payment", "investment"):
             tx_type = default_type
 
-        ihash = compute_import_hash(r_date, round(abs(signed), 2), raw_desc, check_acc_id)
+        ihash = _occurrence_hash(compute_import_hash(r_date, round(abs(signed), 2), raw_desc, check_acc_id), seen_in_file)
         is_dup = ihash in existing_hashes
         if is_dup:
             dup_count += 1
@@ -951,6 +960,7 @@ def commit_import(
 
     imported = 0
     imported_ids: list[int] = []
+    seen_in_file: dict[str, int] = {}
     skipped = 0
     skipped_protected = 0
     excluded = 0
@@ -981,7 +991,7 @@ def commit_import(
         status = str(r.get("status") or "cleared")
         is_ded = 1 if r.get("is_tax_deductible") else 0
 
-        ihash = compute_import_hash(date, amount, desc, account_id)
+        ihash = _occurrence_hash(compute_import_hash(date, amount, desc, account_id), seen_in_file)
         if skip_duplicates:
             exists = conn.execute("SELECT 1 FROM transactions WHERE import_hash = ?", (ihash,)).fetchone()
             if exists:
@@ -1048,6 +1058,11 @@ def commit_import(
         try:
             from .gig_platforms import reconcile_gig_deposits
             reconcile_gig_deposits(conn)
+        except Exception:
+            pass
+        try:
+            from .dup_automation import run_post_sync_automations
+            run_post_sync_automations(conn, "import", categorize=False)  # no-op unless the user turned the duplicate automation on
         except Exception:
             pass
     return {
