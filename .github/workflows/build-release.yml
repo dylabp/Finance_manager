@@ -5,7 +5,8 @@ name: Build & Release
 # can be tested before it is promoted to main.
 #
 # Release files: portable zip, Windows Setup.exe (also repairs an existing install), Windows portable zip,
-# AppImage (Ubuntu / Arch / CachyOS), .deb, Arch .pkg.tar.zst, macOS .dmg + .zip.
+# AppImage (Ubuntu / Arch / CachyOS), .deb, Arch .pkg.tar.zst.
+# (No macOS files: this repo publishes immutable releases, so a macOS build finishing after publish can never be attached.)
 # Re-run a failed publish: Actions -> Build & Release -> Run workflow on main, tick "republish".
 
 on:
@@ -239,38 +240,6 @@ jobs:
             dist/LifeLedger-Windows-portable.zip
           if-no-files-found: error
 
-  # ------------------------------------------------------------------ macOS (best effort, never blocks a release)
-  macos:
-    needs: meta
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            arch: arm64
-          - os: macos-15-intel
-            arch: x64
-    runs-on: ${{ matrix.os }}
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - name: Build macOS .dmg and .zip (${{ matrix.arch }})
-        env:
-          ELECTRON: ${{ needs.meta.outputs.electron }}
-        run: |
-          chmod +x installers/build_macos_dmg.sh
-          ELECTRON_VER="v${ELECTRON}" MAC_ARCH="${{ matrix.arch }}" ./installers/build_macos_dmg.sh
-      - uses: actions/upload-artifact@v7
-        with:
-          name: macos-installers-${{ matrix.arch }}
-          path: |
-            dist/LifeLedger-macOS-${{ matrix.arch }}.dmg
-            dist/LifeLedger-macOS-${{ matrix.arch }}.zip
-          if-no-files-found: warn
-
   # ------------------------------------------------------------------ release files (every branch) + publish (main only, once per version)
   release:
     needs: [meta, zip, linux, windows]
@@ -324,25 +293,3 @@ jobs:
             release-assets/LifeLedger-CachyOS-Arch-x86_64.AppImage
             release-assets/LifeLedger-Ubuntu-amd64.deb
             release-assets/LifeLedger-CachyOS-Arch-x86_64.pkg.tar.zst
-
-  # ------------------------------------------------------------------ macOS files are added to the release whenever they finish
-  attach-macos:
-    needs: [meta, release, macos]
-    if: ${{ always() && needs.meta.outputs.publish == 'true' && needs.release.result == 'success' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        continue-on-error: true
-        with:
-          pattern: macos-installers-*
-          path: mac-assets
-          merge-multiple: true
-      - name: Upload whatever macOS built to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.meta.outputs.version }}
-        run: |
-          shopt -s nullglob
-          files=(mac-assets/*)
-          if [ ${#files[@]} -eq 0 ]; then echo "No macOS files were built; release stays without them."; exit 0; fi
-          gh release upload "v${VERSION}" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"

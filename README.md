@@ -1,9 +1,9 @@
-# LifeLedger (`v12.21.12`)
+# LifeLedger (`v12.21.13`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v12.21.12` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.21.12`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v12.21.13` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.21.13`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -28,7 +28,7 @@ Every push to `main` builds all of these automatically and publishes them on **[
 | **Windows** (no install) | `LifeLedger-Windows-portable.zip` | Unzip anywhere, double-click `run.bat`. |
 | **Ubuntu / Debian** | `LifeLedger-Ubuntu-amd64.deb` or `LifeLedger-x86_64.AppImage` | AppImage: `chmod +x` it and double-click. |
 | **Arch / CachyOS / Manjaro** | `LifeLedger-x86_64.AppImage` or `LifeLedger-CachyOS-Arch-x86_64.pkg.tar.zst` | `sudo pacman -U` for the package. |
-| **macOS** | `LifeLedger-macOS-arm64.dmg` / `-x64.dmg` | Unsigned: right-click, Open the first time. |
+| **macOS** | _(no prebuilt app)_ | Run from source: `./run.sh` (see below). |
 | **Anything with Python 3.10+** | `lifeledger-portable.zip` | Unzip, then `run.sh` / `run.bat`. |
 
 Your personal `data/` folder lives inside the app folder (AppImage: `~/.local/share/lifeledger/data`), so backing up or moving computers is just copying one folder. Installing, repairing, updating or uninstalling never touches it.
@@ -198,7 +198,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v12.21.12` (Current)** — Fixed: adding a car no longer marks every maintenance item as done on the day it was added. Unknown items now say Not logged yet and count down from when tracking started (shown as an estimate).; Fixed: logging a past service now really updates its repeating item with the true date and odometer, on desktop and phone.; Items wrongly stamped on the day a car was added are repaired once automatically (backed up, with a Put them back button).; Maintenance items and service records are clickable on desktop and phone: see odometer, date and history, then edit or delete. Deleting or editing a record recalculates the item it counted for. (`Life_Ledger_Server v10.21.12`).
+- **`v12.21.13` (Current)** — Release builds no longer include macOS app files: this repo's releases are immutable, so macOS files finishing after publish could never be attached and every run ended red. macOS runs from source (run.sh).; Includes the vehicle history fix and maintenance records overhaul from the previous version, which did not get a GitHub release of its own. (`Life_Ledger_Server v10.21.13`).
+- **`v12.21.12`** — Fixed: adding a car no longer marks every maintenance item as done on the day it was added. Unknown items now say Not logged yet and count down from when tracking started (shown as an estimate).; Fixed: logging a past service now really updates its repeating item with the true date and odometer, on desktop and phone.; Items wrongly stamped on the day a car was added are repaired once automatically (backed up, with a Put them back button).; Maintenance items and service records are clickable on desktop and phone: see odometer, date and history, then edit or delete. Deleting or editing a record recalculates the item it counted for. (`Life_Ledger_Server v10.21.12`).
 - **`v12.21.11`** — Click an app's name in the sidebar (Health, School, Vehicles, Disc Golf, Taxes) to open it; the small chevron next to it only shows or hides its shortcuts; Shortcuts jump straight to that app's tab, and both the app and the tab are highlighted; Sidebar trees start collapsed, and opening an app expands only its own tree so they no longer pile up; Category menu and the compact icon rail follow the same open/peek split (`Life_Ledger_Server v10.21.11`).
 - **`v12.21.10`** — Cash advances are detected from card transfers to checking, ATM cash, convenience checks and advance apps, and kept out of income and spending totals; Cash-advance fees and interest get their own category and link to the advance; apps like EarnIn are review-only; New Cash Advances card in Smart Detectors (off / review / auto, default review) with undo, plus a checkbox in the transaction editor and a cash-advance line on card accounts, on desktop and mobile; Fixed the transfer matcher relabelling a cash advance deposit as a credit card payment; existing mislabelled pairs are repaired (`Life_Ledger_Server v10.21.10`).
 - **`v12.21.9`** — Financial Plans moved into the Finance Dashboard as a Dashboard / Financial Plans tab: no separate sidebar entry or app tile; Mobile: Plans is now a segment of the Money tab next to Bills; New on/off switch: Finance Dashboard: Financial Plans (default on, turning it off only hides the tab); Old Financial Plans links, search results and saved layouts redirect to the new tab (`Life_Ledger_Server v10.21.9`).
