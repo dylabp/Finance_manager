@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "12.21.5",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.21.5 — Vehicles is its own app",
+        "highlights": [
+            "Vehicles has its own sidebar group and tree: Garage, Maintenance, Service Records",
+            "Garage tab holds your cars, specs, linked loan and odometer log; Maintenance and Records are their own tabs",
+            "Mobile: Vehicles tab gets Garage / Maintenance / Records chips; More splits into separate School and Vehicles zones",
+            "Settings, launcher and sidebar customizer no longer say School & Life",
+        ],
+    },
+    {
         "version": "12.21.4",
         "date": "2026-12-28",
         "channel": "release",

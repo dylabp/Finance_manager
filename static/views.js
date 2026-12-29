@@ -2436,7 +2436,7 @@ window.PulseViews = (function () {
     ["taxes", "Taxes", "Income", "In-depth 2026 federal, SE & state tax estimate"],
     ["school", "School", "School", "Classes, grades, degree plan, costs, scholarships & linked loans"],
     ["assignments", "Homework (inside School)", "School", "Homework, exams, priority sorting & per-class checkboxes"],
-    ["vehicles", "Vehicles & Maintenance", "Life & Assets", "Multi-car garage, odometer, repeating maintenance & records"],
+    ["vehicles", "Vehicles", "Vehicles", "Garage, odometer, repeating maintenance & service records"],
     ["schedule", "Home Upkeep", "Life & Assets", "Long-interval home jobs & renewals (lives inside Routines when that is on)"],
     ["notes", "Notes", "Life & Assets", "Folders, tags, account-linked notes & reminders"],
     ["ai_assistant", "AI Assistant (Dev)", "System", "Experimental opt-in AI module (hardware calculator, Ollama/API setup, all non-sensitive data context, agent review before commits)"],
@@ -2814,7 +2814,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.4")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.5")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6495,13 +6495,25 @@ window.PulseViews = (function () {
                 ],
               },
               {
-                title: "School, Life & Assets",
+                title: "School",
                 kind: "section",
                 items: [
                   ["school", "🎓 School", "Classes, grades, degree plan, semesters, costs & aid."],
                   ["assignments", "📝 Homework (tab in School)", "Homework, exams & priority sorting."],
-                  ["vehicles", "🚗 Vehicles", "Multi-car garage, odometer & maintenance."],
+                ],
+              },
+              {
+                title: "Vehicles & Home",
+                kind: "section",
+                items: [
+                  ["vehicles", "🚗 Vehicles", "Garage, repeating maintenance & service records."],
                   ["schedule", "🏠 Home Upkeep", "Long-interval home jobs & renewals (shows inside Routines)."],
+                ],
+              },
+              {
+                title: "Tools & Security",
+                kind: "section",
+                items: [
                   ["passwords", "🔑 Passwords", "Zero-knowledge password manager (uses Vault lock)."],
                 ],
               },
@@ -8035,7 +8047,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.4")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.5")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8147,7 +8159,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.4")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.5")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8787,7 +8799,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.21.4",
+                  appVersion: diag.app_version || "10.21.5",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -8987,7 +8999,7 @@ window.PulseViews = (function () {
     const s = data.summary;
     const selId = state.selectedVehicleId;
     const activeV = vehicles.find((v) => String(v.id) === String(selId)) || vehicles[0] || null;
-    const vTab = state.vehicleTab || "maintenance";
+    const vTab = (["garage", "maintenance", "records"].includes(state.vehicleTab) && (activeV || state.vehicleTab === "garage")) ? state.vehicleTab : "garage";
 
     const statusBadge = (st) => {
       if (st === "overdue") return `<span class="badge badge-red">Overdue</span>`;
@@ -9008,30 +9020,150 @@ window.PulseViews = (function () {
         })
       : [];
 
-    return `
-      <div class="grid g-4 mb-16">
-        <div class="kpi-card">
-          <div class="kpi-label">Garage Vehicles</div>
-          <div class="kpi-value num">${s.vehicle_count}</div>
-          <div class="kpi-meta">${activeV ? `Active: ${esc(activeV.name)}` : "Add your first car"}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Overdue Maintenance</div>
-          <div class="kpi-value ${s.overdue_count > 0 ? "neg" : "pos"} num">${s.overdue_count}</div>
-          <div class="kpi-meta">${s.due_soon_count} due soon</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">${activeV ? `${esc(activeV.name)} Odometer` : "Odometer"}</div>
-          <div class="kpi-value num">${activeV ? Number(activeV.odometer).toLocaleString("en-US") : "0"} <span style="font-size:13px;color:var(--text-muted)">mi</span></div>
-          <div class="kpi-meta">${activeV ? `<button class="link-btn" data-update-odo="${activeV.id}">Update odometer →</button>` : "—"}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Total Logged Spend</div>
-          <div class="kpi-value num">${money(activeV ? activeV.total_spent : s.total_spent)}</div>
-          <div class="kpi-meta">${activeV && activeV.cost_per_mile > 0 ? `${money(activeV.cost_per_mile)}/mi tracked` : "All records & parts"}</div>
-        </div>
-      </div>
+    // Three tabs: Garage (cars, specs, odometer) · Maintenance (repeating schedule) · Service Records (parts & receipts)
+    const tabStrip = `<div class="subtab-bar" style="margin-bottom:14px">
+        <button type="button" class="subtab-btn ${vTab === "garage" ? "active" : ""}" data-veh-tab="garage">🚗 Garage (${vehicles.length})</button>
+        ${activeV ? `<button type="button" class="subtab-btn ${vTab === "maintenance" ? "active" : ""}" data-veh-tab="maintenance">🔧 Maintenance (${activeV.maintenance.length})</button>
+        <button type="button" class="subtab-btn ${vTab === "records" ? "active" : ""}" data-veh-tab="records">🧾 Service Records (${activeV.records.length})</button>` : ""}
+      </div>`;
+    const picker = vTab !== "garage" && vehicles.length > 1 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><span class="muted" style="font-size:12px">Vehicle:</span>${vehicles.map((v) => `<button type="button" class="btn ${activeV && v.id === activeV.id ? "btn-primary" : "btn-ghost"} btn-sm" data-select-vehicle="${v.id}">${esc(v.name)}</button>`).join("")}</div>` : "";
+    const odoBtn = activeV ? `<button class="btn btn-ghost btn-sm" data-update-odo="${activeV.id}">↻ Update Odometer</button>` : "";
+    const catBtn = activeV ? `<button class="btn btn-ghost btn-sm" data-veh-catalog="${activeV.id}" title="Load specs &amp; recommended maintenance schedule for this vehicle">📚 Vehicle Database &amp; Schedule</button>` : "";
+    const specGrid = activeV ? `
+            <!-- Vehicle Spec Grid -->
+            <div class="grid g-4 mb-16" style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px;font-size:12.5px">
+              <div><div class="muted">Year / Make / Model</div><strong>${esc([activeV.year, activeV.make, activeV.model, activeV.trim].filter(Boolean).join(" ") || "—")}</strong></div>
+              <div><div class="muted">VIN</div><strong class="num" style="font-size:11.5px">${esc(activeV.vin || "—")}</strong></div>
+              <div><div class="muted">License Plate / Color</div><strong>${esc(activeV.license_plate || "—")} ${activeV.color ? `• ${esc(activeV.color)}` : ""}</strong></div>
+              <div><div class="muted">Fuel Type</div><strong>${esc(activeV.fuel_type || "—")}</strong></div>
+              <div><div class="muted">Oil Spec</div><strong>${esc(activeV.oil_spec || "—")}</strong></div>
+              <div><div class="muted">Tire Size</div><strong>${esc(activeV.tire_size || "—")}</strong></div>
+              <div><div class="muted">Reg. / Inspection Due</div><strong>${esc(activeV.registration_due || "—")}${activeV.inspection_due && activeV.inspection_due !== activeV.registration_due ? ` / ${esc(activeV.inspection_due)}` : ""}</strong></div>
+              <div>
+                <div class="muted">Linked Car Loan</div>
+                ${activeV.linked_loan_name ? `<strong class="neg num">${esc(activeV.linked_loan_name)} (${money(activeV.linked_loan_balance)})</strong> <button class="link-btn" data-make-payment="${activeV.linked_loan_id}">Pay</button>` : `<span class="muted">None</span>`}
+              </div>
+              ${(() => {
+                const VCat = window.LifeLedgerVehicleCatalog;
+                const catInfo = VCat ? VCat.getSchedule(activeV) : null;
+                const sp = catInfo && catInfo.specs;
+                if (!sp) return "";
+                return `<div style="grid-column:1 / -1;display:flex;gap:12px;flex-wrap:wrap;padding-top:8px;margin-top:4px;border-top:1px solid var(--border);font-size:11.5px">
+                  <span class="badge badge-blue">📚 DB Match: ${esc(catInfo.match.make)} ${esc(catInfo.match.model)} (${esc(catInfo.match.years || "")})</span>
+                  ${sp.coolant_spec ? `<span><strong>Coolant:</strong> ${esc(sp.coolant_spec)}</span>` : ""}
+                  ${sp.trans_fluid ? `<span><strong>Trans:</strong> ${esc(sp.trans_fluid)}</span>` : ""}
+                  ${sp.brake_fluid ? `<span><strong>Brakes:</strong> ${esc(sp.brake_fluid)}</span>` : ""}
+                  ${sp.wiper_sizes ? `<span><strong>Wipers:</strong> ${esc(sp.wiper_sizes)}</span>` : ""}
+                  ${sp.battery_group ? `<span><strong>Battery:</strong> ${esc(sp.battery_group)}</span>` : ""}
+                </div>`;
+              })()}
+            </div>
 
+` : "";
+    const maintList = activeV ? `
+            <!-- Repeating Maintenance Checklist -->
+            <div class="card-title mb-12">Repeating Maintenance Schedule</div>
+            <div class="grid g-2">
+              ${
+                activeV.maintenance.length
+                  ? activeV.maintenance
+                      .map((m) => {
+                        const intTxt = [m.interval_miles ? `every ${Number(m.interval_miles).toLocaleString()} mi` : "", m.interval_months ? `every ${m.interval_months} mo` : ""].filter(Boolean).join(" or ");
+                        const leftTxt = [
+                          m.miles_left !== null ? (m.miles_left <= 0 ? `${Math.abs(m.miles_left).toLocaleString()} mi overdue` : `${m.miles_left.toLocaleString()} mi left (at ${m.next_due_miles.toLocaleString()})`) : "",
+                          m.days_left !== null ? (m.days_left <= 0 ? `${Math.abs(m.days_left)}d overdue` : `${m.days_left}d left (${m.next_due_date})`) : "",
+                        ].filter(Boolean).join(" • ");
+                        return `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${m.status === "overdue" ? "var(--red)" : m.status === "due_soon" ? "var(--amber)" : "var(--border)"}">
+                          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+                            <div style="min-width:0;flex:1 1 150px">
+                              <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                                <strong style="font-size:14px">${esc(m.name)}</strong>
+                                ${statusBadge(m.status)}
+                              </div>
+                              <div class="list-sub">${esc(m.category)} • ${intTxt || "manual"}</div>
+                            </div>
+                            <div style="display:flex;gap:8px;align-items:center;white-space:nowrap">
+                              <button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-complete-maint="${m.id}">✓ Check Off</button>
+                              <button class="link-btn danger" data-del-maint="${m.id}">×</button>
+                            </div>
+                          </div>
+                          <div class="progress-track mt-12">
+                            <div class="progress-fill ${m.status === "overdue" ? "danger" : m.status === "due_soon" ? "warn" : ""}" style="width:${m.progress_pct}%"></div>
+                          </div>
+                          <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-top:6px;gap:8px;flex-wrap:wrap">
+                            <span class="${m.status === "overdue" ? "neg" : m.status === "due_soon" ? "" : "muted"}">${leftTxt || "No due calculation"}</span>
+                            <span class="muted">Last: ${esc(m.last_done_date || "—")}${m.last_done_miles !== null ? ` @ ${Number(m.last_done_miles).toLocaleString()} mi` : ""}</span>
+                          </div>
+                          ${m.notes ? `<div class="list-sub mt-12" style="margin-top:6px">${esc(m.notes)}</div>` : ""}
+                        </div>`;
+                      })
+                      .join("")
+                  : `<div class="muted" style="grid-column:1/-1;padding:18px 0">No repeating maintenance items yet. Add Oil Change, Tire Rotation, Filters, etc.!</div>`
+              }
+            </div>
+
+` : "";
+    const odoHistory = activeV ? `
+            <!-- Odometer History -->
+            <div class="mt-20" style="padding-top:14px;border-top:1px solid var(--border-subtle)">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                <strong style="font-size:13px">Recent Odometer Log</strong>
+                <button class="link-btn" data-update-odo="${activeV.id}">+ Log Reading</button>
+              </div>
+              ${
+                activeV.odometer_logs.length
+                  ? `<div style="display:flex;flex-wrap:wrap;gap:8px">
+                      ${activeV.odometer_logs.slice(0, 8).map((o) => `<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:9px;padding:6px 10px;font-size:12px">
+                        <strong class="num">${Number(o.odometer).toLocaleString()} mi</strong>
+                        <span class="muted"> • ${esc(o.date)}</span>
+                        ${o.notes ? `<span class="secondary"> (${esc(o.notes)})</span>` : ""}
+                      </div>`).join("")}
+                    </div>`
+                  : `<div class="muted" style="font-size:12px">No odometer history yet.</div>`
+              }
+            </div>
+` : "";
+    const recordsPane = activeV ? `
+            <!-- AutoZone-style Service & Parts Records -->
+            <div class="filter-bar">
+              <input type="text" id="vrec-search" placeholder="Search title, part #, shop, warranty..." value="${esc(state.vehicleRecSearch || "")}" style="flex:1;min-width:200px" />
+              <select id="vrec-cat">
+                <option value="">All categories</option>
+                ${["oil_change", "repair", "part_purchase", "tires", "brakes", "battery", "fluids", "filters", "body_paint", "recall", "registration", "insurance", "inspection", "wash_detail", "other"].map((c) => `<option value="${c}" ${recCat === c ? "selected" : ""}>${c.replace(/_/g, " ")}</option>`).join("")}
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Date</th><th>Record / Part</th><th>Category</th><th>Shop / Store</th><th>Part # / Warranty</th><th class="right">Miles</th><th class="right">Cost</th><th></th></tr></thead>
+                <tbody>
+                  ${
+                    filteredRecords.length
+                      ? filteredRecords
+                          .map(
+                            (r) => `<tr>
+                              <td class="muted num">${esc(r.date)}</td>
+                              <td><strong>${esc(r.title)}</strong>${r.notes ? `<div class="list-sub">${esc(r.notes)}</div>` : ""}</td>
+                              <td><span class="badge badge-neutral">${esc(r.category.replace(/_/g, " "))}</span></td>
+                              <td class="secondary">${esc(r.shop_or_store || "—")}</td>
+                              <td style="font-size:11.5px">
+                                ${r.part_numbers ? `<div><code>${esc(r.part_numbers)}</code></div>` : ""}
+                                ${r.warranty_info ? `<span class="badge badge-blue">${esc(r.warranty_info)}</span>` : ""}
+                                ${!r.part_numbers && !r.warranty_info ? "—" : ""}
+                              </td>
+                              <td class="right num muted">${r.odometer ? Number(r.odometer).toLocaleString() : "—"}</td>
+                              <td class="right num"><strong>${money(r.cost)}</strong></td>
+                              <td class="right"><button class="link-btn danger" data-del-vrec="${r.id}">×</button></td>
+                            </tr>`
+                          )
+                          .join("")
+                      : `<tr><td colspan="8" class="empty-state">No service records match. Add parts, repairs, oil changes, warranties, registrations — anything!</td></tr>`
+                  }
+                </tbody>
+              </table>
+            </div>
+` : "";
+
+    const garageTab = `
       ${data.moved_upkeep_count ? `<div class="ci-planline"><span>🔧 ${data.moved_upkeep_count} car item${data.moved_upkeep_count === 1 ? "" : "s"} moved here from Home Upkeep (car wash, tires, etc.). Your originals are backed up.</span><button type="button" class="btn btn-ghost btn-sm" id="btn-restore-moved-upkeep">↺ Put them back</button></div>` : ""}
       <!-- Vehicle Selector Cards -->
       <div class="card mb-16">
@@ -9077,161 +9209,63 @@ window.PulseViews = (function () {
         </div>
       </div>
 
-      ${
-        activeV
-          ? `
-        <!-- Specs & Sub-tabs -->
-        <div class="card mb-16">
-          <div class="card-header" style="flex-wrap:wrap">
-            <div class="subtabs">
-              ${activeV ? `<button class="subtab-btn ${vTab === "maintenance" ? "active" : ""}" data-veh-tab="maintenance">Overview &amp; Maintenance (${activeV.maintenance.length})</button>` : ""}
-              ${activeV ? `<button class="subtab-btn ${vTab === "records" ? "active" : ""}" data-veh-tab="records">Service Records (${activeV.records.length})</button>` : ""}
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button class="btn btn-ghost btn-sm" data-veh-catalog="${activeV.id}" title="Load specs &amp; recommended maintenance schedule for this vehicle">📚 Vehicle Database &amp; Schedule</button>
-              <button class="btn btn-ghost btn-sm" data-update-odo="${activeV.id}">↻ Update Odometer</button>
-              <button class="btn btn-ghost btn-sm" data-add-maint="${activeV.id}">+ Maintenance Item</button>
-              <button class="btn btn-ghost btn-sm" data-past-service="${activeV.id}" title="Log work you did in the past, like 'changed CVT fluid 15,000 miles ago'. It updates that item's last-done.">⏪ Log Past Service</button>
-              <button class="btn btn-primary btn-sm" data-add-vrec="${activeV.id}">+ Add Record / Part</button>
-            </div>
-          </div>
 
-          ${
-            vTab === "maintenance"
-              ? `
-            <!-- Vehicle Spec Grid -->
-            <div class="grid g-4 mb-16" style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px;font-size:12.5px">
-              <div><div class="muted">Year / Make / Model</div><strong>${esc([activeV.year, activeV.make, activeV.model, activeV.trim].filter(Boolean).join(" ") || "—")}</strong></div>
-              <div><div class="muted">VIN</div><strong class="num" style="font-size:11.5px">${esc(activeV.vin || "—")}</strong></div>
-              <div><div class="muted">License Plate / Color</div><strong>${esc(activeV.license_plate || "—")} ${activeV.color ? `• ${esc(activeV.color)}` : ""}</strong></div>
-              <div><div class="muted">Fuel Type</div><strong>${esc(activeV.fuel_type || "—")}</strong></div>
-              <div><div class="muted">Oil Spec</div><strong>${esc(activeV.oil_spec || "—")}</strong></div>
-              <div><div class="muted">Tire Size</div><strong>${esc(activeV.tire_size || "—")}</strong></div>
-              <div><div class="muted">Reg. / Inspection Due</div><strong>${esc(activeV.registration_due || "—")}${activeV.inspection_due && activeV.inspection_due !== activeV.registration_due ? ` / ${esc(activeV.inspection_due)}` : ""}</strong></div>
-              <div>
-                <div class="muted">Linked Car Loan</div>
-                ${activeV.linked_loan_name ? `<strong class="neg num">${esc(activeV.linked_loan_name)} (${money(activeV.linked_loan_balance)})</strong> <button class="link-btn" data-make-payment="${activeV.linked_loan_id}">Pay</button>` : `<span class="muted">None</span>`}
-              </div>
-              ${(() => {
-                const VCat = window.LifeLedgerVehicleCatalog;
-                const catInfo = VCat ? VCat.getSchedule(activeV) : null;
-                const sp = catInfo && catInfo.specs;
-                if (!sp) return "";
-                return `<div style="grid-column:1 / -1;display:flex;gap:12px;flex-wrap:wrap;padding-top:8px;margin-top:4px;border-top:1px solid var(--border);font-size:11.5px">
-                  <span class="badge badge-blue">📚 DB Match: ${esc(catInfo.match.make)} ${esc(catInfo.match.model)} (${esc(catInfo.match.years || "")})</span>
-                  ${sp.coolant_spec ? `<span><strong>Coolant:</strong> ${esc(sp.coolant_spec)}</span>` : ""}
-                  ${sp.trans_fluid ? `<span><strong>Trans:</strong> ${esc(sp.trans_fluid)}</span>` : ""}
-                  ${sp.brake_fluid ? `<span><strong>Brakes:</strong> ${esc(sp.brake_fluid)}</span>` : ""}
-                  ${sp.wiper_sizes ? `<span><strong>Wipers:</strong> ${esc(sp.wiper_sizes)}</span>` : ""}
-                  ${sp.battery_group ? `<span><strong>Battery:</strong> ${esc(sp.battery_group)}</span>` : ""}
-                </div>`;
-              })()}
-            </div>
-
-            <!-- Repeating Maintenance Checklist -->
-            <div class="card-title mb-12">Repeating Maintenance Schedule</div>
-            <div class="grid g-2">
-              ${
-                activeV.maintenance.length
-                  ? activeV.maintenance
-                      .map((m) => {
-                        const intTxt = [m.interval_miles ? `every ${Number(m.interval_miles).toLocaleString()} mi` : "", m.interval_months ? `every ${m.interval_months} mo` : ""].filter(Boolean).join(" or ");
-                        const leftTxt = [
-                          m.miles_left !== null ? (m.miles_left <= 0 ? `${Math.abs(m.miles_left).toLocaleString()} mi overdue` : `${m.miles_left.toLocaleString()} mi left (at ${m.next_due_miles.toLocaleString()})`) : "",
-                          m.days_left !== null ? (m.days_left <= 0 ? `${Math.abs(m.days_left)}d overdue` : `${m.days_left}d left (${m.next_due_date})`) : "",
-                        ].filter(Boolean).join(" • ");
-                        return `<div class="card" style="padding:14px;background:var(--surface-2);border-color:${m.status === "overdue" ? "var(--red)" : m.status === "due_soon" ? "var(--amber)" : "var(--border)"}">
-                          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
-                            <div style="min-width:0;flex:1 1 150px">
-                              <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
-                                <strong style="font-size:14px">${esc(m.name)}</strong>
-                                ${statusBadge(m.status)}
-                              </div>
-                              <div class="list-sub">${esc(m.category)} • ${intTxt || "manual"}</div>
-                            </div>
-                            <div style="display:flex;gap:8px;align-items:center;white-space:nowrap">
-                              <button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:11.5px" data-complete-maint="${m.id}">✓ Check Off</button>
-                              <button class="link-btn danger" data-del-maint="${m.id}">×</button>
-                            </div>
-                          </div>
-                          <div class="progress-track mt-12">
-                            <div class="progress-fill ${m.status === "overdue" ? "danger" : m.status === "due_soon" ? "warn" : ""}" style="width:${m.progress_pct}%"></div>
-                          </div>
-                          <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-top:6px;gap:8px;flex-wrap:wrap">
-                            <span class="${m.status === "overdue" ? "neg" : m.status === "due_soon" ? "" : "muted"}">${leftTxt || "No due calculation"}</span>
-                            <span class="muted">Last: ${esc(m.last_done_date || "—")}${m.last_done_miles !== null ? ` @ ${Number(m.last_done_miles).toLocaleString()} mi` : ""}</span>
-                          </div>
-                          ${m.notes ? `<div class="list-sub mt-12" style="margin-top:6px">${esc(m.notes)}</div>` : ""}
-                        </div>`;
-                      })
-                      .join("")
-                  : `<div class="muted" style="grid-column:1/-1;padding:18px 0">No repeating maintenance items yet. Add Oil Change, Tire Rotation, Filters, etc.!</div>`
-              }
-            </div>
-
-            <!-- Odometer History -->
-            <div class="mt-20" style="padding-top:14px;border-top:1px solid var(--border-subtle)">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-                <strong style="font-size:13px">Recent Odometer Log</strong>
-                <button class="link-btn" data-update-odo="${activeV.id}">+ Log Reading</button>
-              </div>
-              ${
-                activeV.odometer_logs.length
-                  ? `<div style="display:flex;flex-wrap:wrap;gap:8px">
-                      ${activeV.odometer_logs.slice(0, 8).map((o) => `<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:9px;padding:6px 10px;font-size:12px">
-                        <strong class="num">${Number(o.odometer).toLocaleString()} mi</strong>
-                        <span class="muted"> • ${esc(o.date)}</span>
-                        ${o.notes ? `<span class="secondary"> (${esc(o.notes)})</span>` : ""}
-                      </div>`).join("")}
-                    </div>`
-                  : `<div class="muted" style="font-size:12px">No odometer history yet.</div>`
-              }
-            </div>
-            `
-              : `
-            <!-- AutoZone-style Service & Parts Records -->
-            <div class="filter-bar">
-              <input type="text" id="vrec-search" placeholder="Search title, part #, shop, warranty..." value="${esc(state.vehicleRecSearch || "")}" style="flex:1;min-width:200px" />
-              <select id="vrec-cat">
-                <option value="">All categories</option>
-                ${["oil_change", "repair", "part_purchase", "tires", "brakes", "battery", "fluids", "filters", "body_paint", "recall", "registration", "insurance", "inspection", "wash_detail", "other"].map((c) => `<option value="${c}" ${recCat === c ? "selected" : ""}>${c.replace(/_/g, " ")}</option>`).join("")}
-              </select>
-            </div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Date</th><th>Record / Part</th><th>Category</th><th>Shop / Store</th><th>Part # / Warranty</th><th class="right">Miles</th><th class="right">Cost</th><th></th></tr></thead>
-                <tbody>
-                  ${
-                    filteredRecords.length
-                      ? filteredRecords
-                          .map(
-                            (r) => `<tr>
-                              <td class="muted num">${esc(r.date)}</td>
-                              <td><strong>${esc(r.title)}</strong>${r.notes ? `<div class="list-sub">${esc(r.notes)}</div>` : ""}</td>
-                              <td><span class="badge badge-neutral">${esc(r.category.replace(/_/g, " "))}</span></td>
-                              <td class="secondary">${esc(r.shop_or_store || "—")}</td>
-                              <td style="font-size:11.5px">
-                                ${r.part_numbers ? `<div><code>${esc(r.part_numbers)}</code></div>` : ""}
-                                ${r.warranty_info ? `<span class="badge badge-blue">${esc(r.warranty_info)}</span>` : ""}
-                                ${!r.part_numbers && !r.warranty_info ? "—" : ""}
-                              </td>
-                              <td class="right num muted">${r.odometer ? Number(r.odometer).toLocaleString() : "—"}</td>
-                              <td class="right num"><strong>${money(r.cost)}</strong></td>
-                              <td class="right"><button class="link-btn danger" data-del-vrec="${r.id}">×</button></td>
-                            </tr>`
-                          )
-                          .join("")
-                      : `<tr><td colspan="8" class="empty-state">No service records match. Add parts, repairs, oil changes, warranties, registrations — anything!</td></tr>`
-                  }
-                </tbody>
-              </table>
-            </div>
-            `
-          }
+      ${activeV ? `<div class="card mb-16">
+        <div class="card-header" style="flex-wrap:wrap">
+          <div><div class="card-title">${esc(activeV.name)} · details</div><div class="card-subtitle">Specs, linked loan and recent odometer readings</div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">${catBtn}${odoBtn}<button class="btn btn-ghost btn-sm" data-edit-vehicle="${activeV.id}">✎ Edit</button></div>
         </div>
-        `
-          : ""
-      }
+        ${specGrid}
+        ${odoHistory}
+      </div>` : ""}`;
+    const maintenanceTab = activeV ? `
+      <div class="card mb-16">
+        <div class="card-header" style="flex-wrap:wrap">
+          <div><div class="card-title">${esc(activeV.name)} · maintenance</div><div class="card-subtitle">Repeating schedule: check items off as you do them</div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${catBtn}${odoBtn}
+            <button class="btn btn-ghost btn-sm" data-past-service="${activeV.id}" title="Log work you did in the past, like 'changed CVT fluid 15,000 miles ago'. It updates that item's last-done.">⏪ Log Past Service</button>
+            <button class="btn btn-primary btn-sm" data-add-maint="${activeV.id}">+ Maintenance Item</button>
+          </div>
+        </div>
+        ${maintList}
+      </div>` : "";
+    const recordsTab = activeV ? `
+      <div class="card mb-16">
+        <div class="card-header" style="flex-wrap:wrap">
+          <div><div class="card-title">${esc(activeV.name)} · service records</div><div class="card-subtitle">Parts, repairs, warranties, registrations: anything you want to keep</div></div>
+          <button class="btn btn-primary btn-sm" data-add-vrec="${activeV.id}">+ Add Record / Part</button>
+        </div>
+        ${recordsPane}
+      </div>` : "";
+
+    return `
+      <div class="grid g-4 mb-16">
+        <div class="kpi-card">
+          <div class="kpi-label">Garage Vehicles</div>
+          <div class="kpi-value num">${s.vehicle_count}</div>
+          <div class="kpi-meta">${activeV ? `Active: ${esc(activeV.name)}` : "Add your first car"}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Overdue Maintenance</div>
+          <div class="kpi-value ${s.overdue_count > 0 ? "neg" : "pos"} num">${s.overdue_count}</div>
+          <div class="kpi-meta">${s.due_soon_count} due soon</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">${activeV ? `${esc(activeV.name)} Odometer` : "Odometer"}</div>
+          <div class="kpi-value num">${activeV ? Number(activeV.odometer).toLocaleString("en-US") : "0"} <span style="font-size:13px;color:var(--text-muted)">mi</span></div>
+          <div class="kpi-meta">${activeV ? `<button class="link-btn" data-update-odo="${activeV.id}">Update odometer →</button>` : "—"}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Logged Spend</div>
+          <div class="kpi-value num">${money(activeV ? activeV.total_spent : s.total_spent)}</div>
+          <div class="kpi-meta">${activeV && activeV.cost_per_mile > 0 ? `${money(activeV.cost_per_mile)}/mi tracked` : "All records & parts"}</div>
+        </div>
+      </div>
+
+      ${tabStrip}
+      ${picker}
+      ${vTab === "maintenance" ? maintenanceTab : vTab === "records" ? recordsTab : garageTab}
     `;
   }
 
@@ -15936,7 +15970,7 @@ window.PulseViews = (function () {
     { view: "tax_center", label: "Taxes", icon: "§", grad: "linear-gradient(135deg,#64748b,#334155)", sec: "taxes" },
     { view: "school", label: "School", icon: "🎓", grad: "linear-gradient(135deg,#6366f1,#4338ca)", sec: "school" },
     { view: "assignments", label: "Homework", icon: "📝", grad: "linear-gradient(135deg,#f97316,#c2410c)", sec: "assignments" },
-    { view: "vehicles", label: "Cars", icon: "🚗", grad: "linear-gradient(135deg,#ef4444,#b91c1c)", sec: "vehicles" },
+    { view: "vehicles", label: "Vehicles", icon: "🚗", grad: "linear-gradient(135deg,#ef4444,#b91c1c)", sec: "vehicles" },
     { view: "notes", label: "Notes", icon: "✎", grad: "linear-gradient(135deg,#eab308,#ca8a04)", sec: "notes" },
     { view: "file_cabinet", label: "Files", icon: "🗄", grad: "linear-gradient(135deg,#0f766e,#115e59)", sec: "file_cabinet" },
     { view: "passwords", label: "Passwords", icon: "🔑", grad: "linear-gradient(135deg,#475569,#1e293b)", sec: "passwords" },
@@ -15961,9 +15995,11 @@ window.PulseViews = (function () {
   const SIMPLE_DIVISIONS = [
     { label: "Daily Hub & Inbox", views: ["complete_overview", "my_day", "daily_checkin", "email", "calendar", "planner", "reminders", "routines", "shopping", "wrapped"] },
     { label: "Finance & Wealth", views: ["overview", "transactions", "accounts", "goals", "financial_plans", "credit", "investments"] },
-    { label: "Work, Gig & School", views: ["spark", "paystubs", "tax_center", "school", "assignments"] },
+    { label: "Work & Gig", views: ["spark", "paystubs", "tax_center"] },
+    { label: "School", views: ["school", "assignments"] },
     { label: "Health & Sports", views: ["wellness", "medications", "diet_tracker", "cycle_tracker", "running", "disc_golf"] },
-    { label: "Life, Cars & Security", views: ["vehicles", "schedule", "notes", "file_cabinet", "passwords"] },
+    { label: "Vehicles & Home", views: ["vehicles", "schedule"] },
+    { label: "Notes, Files & Security", views: ["notes", "file_cabinet", "passwords"] },
     { label: "System, Data & Help", views: ["household", "server_admin", "my_data", "settings", "ai_assistant", "dev_plans", "everything", "help"] },
   ];
 
@@ -15994,9 +16030,9 @@ window.PulseViews = (function () {
     spark: "Gig shifts & mileage",
     paystubs: "Paychecks & deductions",
     tax_center: "Tax estimates & forms",
-    school: "Classes & GPA",
+    school: "Classes, grades & degree plan",
     assignments: "Homework & deadlines",
-    vehicles: "Fuel, service & specs",
+    vehicles: "Garage, maintenance & records",
     notes: "Docs & quick notes",
     file_cabinet: "Encrypted file archive",
     passwords: "Login vault",
@@ -16683,7 +16719,7 @@ window.PulseViews = (function () {
     { key: "work_schedule", icon: "◴", defaultLabel: "Work Schedule", group: "Income" },
     { key: "tree:taxes", icon: "§", defaultLabel: "Taxes", group: "Income" },
     { key: "tree:school", icon: "🎓", defaultLabel: "School & Homework", group: "School" },
-    { key: "vehicles", icon: "🚗", defaultLabel: "Vehicles", group: "Life & Assets" },
+    { key: "tree:vehicles", icon: "🚗", defaultLabel: "Vehicles", group: "Vehicles" },
     { key: "schedule", icon: "🏠", defaultLabel: "Home Upkeep", group: "Life & Assets" },
     { key: "notes", icon: "✎", defaultLabel: "Notes", group: "Life & Assets" },
     { key: "file_cabinet", icon: "🗄", defaultLabel: "File Cabinet", group: "Tools & Security" },
@@ -17206,7 +17242,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.21.4";
+    const appVer = meta.app_version || "10.21.5";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

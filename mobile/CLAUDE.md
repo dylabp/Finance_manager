@@ -26,6 +26,7 @@ A standalone, installable PWA: vanilla ES6 JS + CSS, no framework, no build step
 - Money is the `money` tab with an Overview & Transactions · Bills & Subs segment control (`state.moneySeg`). The old `bills` tab key stays as an alias that opens Money on the Bills segment (saved nav bars, presets, quick add and search still use it), and its on/off toggle controls whether the segment shows.
 - Health & Wellness is the `wellness` tab with Overview · Sleep · Activity · Body · Hydration · Mood chips (`state.wellSeg`, each follows its `wellness_*_enabled` toggle) plus shortcut chips to `workouts` and `meds`. Running is its own app (`run_*` tabs, hub group "Sports & Activities"); the legacy `fitness_nav_mode` value `combined` is read as `separate`.
 - School is one app (`school` tab): Overview · Homework · Schedule · Classes · Grades · Degree · Study · Terms chips (`state.schoolSub`, remembered via `openSchoolSub()` / pref `school_sub`). Homework is a chip, not a tab: shortcuts use `data-m-school-sub="assignments"` or a `__school:assignments` Divisions link. Desktop mirrors this as the `tree:school` sidebar tree; the legacy `assignments` view is an alias for School > Homework.
+- Vehicles is its own app (`vehicles` tab) with Garage · Maintenance · Records chips (`state.vehSeg`, `openVehSeg()` / pref `veh_seg`); More has separate School and Vehicles zones, and shortcuts use `data-m-veh-sub`. Desktop mirrors it as the `tree:vehicles` sidebar tree (`vehicleTab` = garage | maintenance | records).
 
 ## Files
 | File | Role |

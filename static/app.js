@@ -19,7 +19,7 @@
     notesSearch: "",
     activeNoteId: "",
     selectedVehicleId: "",
-    vehicleTab: "maintenance",
+    vehicleTab: "garage",
     vehicleRecSearch: "",
     vehicleRecCat: "",
     scheduleTab: "upkeep",
@@ -73,7 +73,7 @@
     creditBureau: "average",
     checkinDate: "",
     garminMfaPending: null,
-    openTrees: { disc_golf: false, wellness: true, school: true, taxes: false },
+    openTrees: { disc_golf: false, wellness: true, school: true, vehicles: true, taxes: false },
     taxCenterYear: "",
     rtTab: "today",
     rtCat: "all",
@@ -177,7 +177,11 @@
     file_cabinet: ["File Cabinet", () => "Virtual filing cabinet for scans, PDFs, receipts & records — local-first with opt-in E2EE sync & double encryption"],
     safe_vault: ["Legacy Vault (Dev)", () => "Legacy encrypted safe (disabled by default — data preserved; replaced by File Cabinet)"],
     passwords: ["Passwords", () => "Zero-knowledge local password manager & generator sharing your vault lock"],
-    vehicles: ["Vehicles & Maintenance", () => "Multi-vehicle garage, repeating maintenance & AutoZone-style service records"],
+    vehicles: ["Vehicles", () => ({
+      garage: "Your cars, specs, linked loans & odometer",
+      maintenance: "Repeating maintenance schedule: check items off as you do them",
+      records: "Parts, repairs, warranties & service records",
+    }[["garage", "maintenance", "records"].includes(state.vehicleTab) ? state.vehicleTab : "garage"])],
     schedule: ["Home Upkeep", () => "Long-interval home jobs & renewals: filters, deep cleans, renewals"],
     calendar: ["Calendar", () => "Master schedule combining shifts, paydays, bills, school, hobbies & synced iCloud/Google/.ics calendars"],
     planner: ["Planner", () => "Day blocks, weekly board & agenda linked to your hub"],
@@ -202,7 +206,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.4"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.5"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2144,7 +2148,7 @@
     goals: "money", financial_plans: "money", credit: "money", investments: "money", metrics: "money",
     paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
     "tree:wellness": "health", running: "sports", "tree:disc_golf": "sports",
-    "tree:school": "school", vehicles: "vehicles", schedule: "school",
+    "tree:school": "school", "tree:vehicles": "vehicles", schedule: "daily",
     file_cabinet: "tools", passwords: "tools", safe_vault: "system",
     household: "system", server_admin: "system", my_data: "system", settings: "system", help: "system", dev_plans: "system", ai_assistant: "system", changelog: "system",
   };
@@ -2153,7 +2157,7 @@
   const DEFAULT_SB_PARENTS = {};
   // Keys that older saved sidebar layouts used: map them onto the current node keys.
   // School + Homework are one app now (tree:school); Homework is a child of the tree, not a sidebar node.
-  const SB_KEY_ALIASES = { "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "" };
+  const SB_KEY_ALIASES = { "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "", vehicles: "tree:vehicles" };
 
   function _getSidebarLayout(s) {
     let raw = {};
@@ -2312,6 +2316,8 @@
     if (healthTree) putNode("tree:wellness", healthTree);
     const schoolTree = navList.querySelector("#nav-school-tree");
     if (schoolTree) putNode("tree:school", schoolTree);
+    const vehiclesTree = navList.querySelector("#nav-vehicles-tree");
+    if (vehiclesTree) putNode("tree:vehicles", vehiclesTree);
 
     // Build custom link/file buttons
     const customNodes = [];
@@ -2689,6 +2695,7 @@
         (c.dataset.view === "disc_golf" && state.view === "disc_golf" && c.dataset.subtab === state.dgTab) ||
         (c.dataset.view === "wellness" && state.view === "wellness" && (c.dataset.subtab === state.wellnessTab || (c.dataset.subtabAlso && c.dataset.subtabAlso === state.wellnessTab))) ||
         (c.dataset.view === "school" && state.view === "school" && c.dataset.subtab === (state.schoolTab || "overview")) ||
+        (c.dataset.view === "vehicles" && state.view === "vehicles" && c.dataset.subtab === (["garage", "maintenance", "records"].includes(state.vehicleTab) ? state.vehicleTab : "garage")) ||
         (!c.dataset.subtab && c.dataset.view === state.view);
       c.classList.toggle("active", subMatch);
     });
@@ -12536,7 +12543,7 @@
             notes: "daily", complete_overview: "daily",
             overview: "money", transactions: "money", accounts: "money", subscriptions: "money", goals: "money",
             investments: "money",
-            paystubs: "work", "tree:school": "work", vehicles: "work",
+            paystubs: "work", "tree:school": "work", "tree:vehicles": "work",
             "tree:wellness": "health", running: "health", "tree:disc_golf": "health",
             file_cabinet: "system", passwords: "system", settings: "system",
           };
@@ -12544,7 +12551,7 @@
             planner: "calendar", routines: "daily_checkin", shopping: "reminders",
             metrics: "overview", credit: "investments",
             work_schedule: "paystubs", spark: "paystubs", "tree:taxes": "paystubs",
-            vehicles: "tree:school", schedule: "tree:school",
+            schedule: "tree:school",
             household: "settings", my_data: "settings", help: "settings", changelog: "settings",
           };
           next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "complete_overview", "overview", "transactions", "accounts", "goals", "investments", "paystubs", "tree:school", "tree:wellness", "running", "tree:disc_golf", "file_cabinet", "passwords", "settings"];
@@ -12556,7 +12563,7 @@
             { id: "work", label: "Work & School" },
             { id: "system", label: "System" },
           ];
-          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, my_day: "__none__", email: "__none__", daily_checkin: "__none__", "tree:school": "work", vehicles: "work", file_cabinet: "system", passwords: "system" };
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, my_day: "__none__", email: "__none__", daily_checkin: "__none__", "tree:school": "work", "tree:vehicles": "work", file_cabinet: "system", passwords: "system" };
           next.parents = { routines: "daily_checkin", planner: "calendar", shopping: "reminders", credit: "investments", help: "settings", changelog: "settings" };
           next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "planner"];
         } else if (pid === "finance") {
@@ -12567,7 +12574,7 @@
             { id: "health", label: "Health & Life" },
             { id: "system", label: "System" },
           ];
-          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, overview: "money", transactions: "money", accounts: "money", subscriptions: "money", investments: "money", credit: "money", goals: "money", metrics: "money", "tree:school": "health", vehicles: "health", schedule: "health", safe_vault: "system", passwords: "system" };
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, overview: "money", transactions: "money", accounts: "money", subscriptions: "money", investments: "money", credit: "money", goals: "money", metrics: "money", "tree:school": "health", "tree:vehicles": "health", schedule: "health", safe_vault: "system", passwords: "system" };
           next.parents = { help: "settings", changelog: "settings" };
         } else if (pid === "student_work") {
           next.headers = [
@@ -12577,7 +12584,7 @@
             { id: "health", label: "Health & Hobbies" },
             { id: "system", label: "System" },
           ];
-          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, paystubs: "school", work_schedule: "school", spark: "school", "tree:taxes": "money", vehicles: "school", safe_vault: "system", passwords: "system" };
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, paystubs: "school", work_schedule: "school", spark: "school", "tree:taxes": "money", "tree:vehicles": "school", safe_vault: "system", passwords: "system" };
           next.parents = { help: "settings", changelog: "settings" };
         } else if (pid === "health") {
           next.headers = [
@@ -12586,7 +12593,7 @@
             { id: "money", label: "Money & Bills" },
             { id: "system", label: "System" },
           ];
-          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, daily_checkin: "health", routines: "health", paystubs: "money", work_schedule: "money", spark: "money", "tree:taxes": "money", "tree:school": "daily", vehicles: "daily", schedule: "daily", safe_vault: "system", passwords: "system" };
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, daily_checkin: "health", routines: "health", paystubs: "money", work_schedule: "money", spark: "money", "tree:taxes": "money", "tree:school": "daily", "tree:vehicles": "daily", schedule: "daily", safe_vault: "system", passwords: "system" };
           next.parents = { help: "settings", changelog: "settings" };
         } else if (pid === "advanced_full") {
           // Advanced: every single feature visible & unnested under clean headers!
@@ -19148,6 +19155,8 @@ Script.complete();`;
           state.wellnessTab = navBtn.dataset.subtab;
         } else if (state.view === "school") {
           state.schoolTab = navBtn.dataset.subtab;
+        } else if (state.view === "vehicles") {
+          state.vehicleTab = navBtn.dataset.subtab;
         } else if (state.view === "running") {
           state.runTab = navBtn.dataset.subtab;
         }
@@ -19156,6 +19165,7 @@ Script.complete();`;
         state.openTrees.wellness = true;
       }
       if (state.view === "school" || state.view === "assignments") state.openTrees.school = true;
+      if (state.view === "vehicles") state.openTrees.vehicles = true;
       document.getElementById("sidebar").classList.remove("open");
       renderCurrentView();
       return;
@@ -21242,6 +21252,7 @@ Script.complete();`;
         }
         if (targetView === "vehicles" && (it.subtab || it.view === "upkeep")) {
           state.vehicleTab = it.subtab || "upkeep";
+          state.openTrees.vehicles = true;
         }
         if (targetView === "school" && it.subtab) {
           state.schoolTab = it.subtab;
@@ -24599,7 +24610,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.21.4";
+      s.src = "/ai_assistant.js?v=12.21.5";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
