@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "12.19.5",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.19.5 — Hide any round, run or workout from Social",
+        "highlights": [
+            "New check on the round, run and workout forms: 'Hide this ... from Social'. It stays on your device only: it never shows in the feed or on your profile and is not sent to friends.",
+            "Hidden rounds show a 'Hidden from Social' tag. Unticking brings it back. Nothing is ever deleted.",
+            "Stored in the synced setting social_hidden_json, so desktop and phone agree.",
+        ],
+    },
+    {
         "version": "12.19.4",
         "date": "2026-12-28",
         "channel": "release",

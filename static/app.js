@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.19.4"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.19.5"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -7378,6 +7378,7 @@
     const elapVal = existing && existing.elapsed_sec ? fmtDurShort(existing.elapsed_sec) : "";
 
     let selectedTeammates = existing && Array.isArray(existing.teammates) ? [...existing.teammates] : [];
+    let runHide = Boolean(existing && isSocialHidden("run", existing.id));
     const runBuddies = ((state.lastData.running && state.lastData.running.saved_people) || []).filter((p) => !p.is_me);
 
     const renderForm = () => {
@@ -7442,6 +7443,7 @@
             <div class="form-field full"><label>Notes (optional)</label><input name="notes" value="${V.esc(r.notes || "")}" placeholder="Quick note about this run..." /></div>
             `
           }
+          <div class="form-field full">${hideSocialField(runHide, "run")}</div>
           <div class="modal-actions full">
             <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
             <button type="submit" class="btn btn-primary">${existing ? "Save Changes" : "Log Run"}</button>
@@ -7515,13 +7517,18 @@
           source: existing ? existing.source : mode === "advanced" || mode === "all" ? "manual_advanced" : "manual_basic",
         };
         try {
+          const hideIt = Boolean(fd.hide_social);
+          runHide = hideIt;
+          let savedId = existing ? existing.id : null;
           if (existing) {
             await api(`/api/running/runs/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
             toast("Run updated!");
           } else {
-            await api("/api/running/runs", { method: "POST", body: JSON.stringify(payload) });
+            const created = await api("/api/running/runs", { method: "POST", body: JSON.stringify(payload) });
+            savedId = created && created.id;
             toast("Run logged!");
           }
+          await setSocialHidden("run", savedId, hideIt);
           closeModal();
           renderCurrentView();
         } catch (err) {
@@ -8464,9 +8471,12 @@
           ` : ""}
           ${w.exercises ? `<div class="telemetry-panel"><div class="telemetry-title" style="margin-bottom:6px">Exercises / Details</div><div style="font-size:13px;white-space:pre-wrap">${V.esc(w.exercises)}</div></div>` : ""}
           ${w.notes ? `<div style="padding:10px 12px;border-radius:8px;background:var(--surface-2);font-size:12.5px"><strong>Notes:</strong> ${V.esc(w.notes)}</div>` : ""}
+          <div style="margin-top:12px">${hideSocialField(isSocialHidden("wo", w.id), "workout")}</div>
         </div>`;
 
       openModal(w.title, html, isAdv, { skipAutoMode: true });
+      const wkHide = document.getElementById("hide-social-cb");
+      if (wkHide) wkHide.onchange = async () => { await setSocialHidden("wo", w.id, wkHide.checked); toast(wkHide.checked ? "🙈 Hidden from Social" : "Shown on Social again"); };
       document.getElementById("wk-det-basic").onclick = () => { if (wMode !== "basic") { wMode = "basic"; renderView(); } };
       document.getElementById("wk-det-adv").onclick = () => { if (wMode !== "advanced") { wMode = "advanced"; renderView(); } };
 
@@ -9027,6 +9037,7 @@
       weather: (existing && existing.weather) || "",
       wind: (existing && existing.wind) || "",
       notes: (existing && existing.notes) || "",
+      hide_social: Boolean(existing && isSocialHidden("dg", existing.id)),
     };
     let teamStatsState = (() => {
       try {
@@ -9054,6 +9065,7 @@
       formMeta.weather = fd.weather || "";
       formMeta.wind = fd.wind || "";
       formMeta.notes = fd.notes || "";
+      formMeta.hide_social = Boolean(fd.hide_social);
       formMeta.course_par = Number(fd.course_par || holesCount * 3);
       form.querySelectorAll("[data-dg-attr-h]").forEach((sel) => {
         const hk = String(sel.dataset.dgAttrH);
@@ -9270,6 +9282,7 @@
             })() : ""}
           </div>
           <div class="form-field full"><label>Notes</label><input name="notes" value="${V.esc(formMeta.notes)}" placeholder="Best shots, disc notes, course conditions..." /></div>
+          <div class="form-field full">${hideSocialField(formMeta.hide_social, "round")}</div>
           <div class="modal-actions full">
             <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
             <button type="submit" class="btn btn-primary">${existing ? "Save Changes" : "Save Round"}</button>
@@ -9513,14 +9526,18 @@
             }),
         };
         try {
+          const hideIt = Boolean((document.getElementById("hide-social-cb") || {}).checked);
+          let savedId = existing ? existing.id : null;
           if (existing) {
             await api(`/api/disc-golf/rounds/${existing.id}`, { method: "PUT", body: JSON.stringify(payload) });
             toast("Round updated!");
           } else {
-            await api("/api/disc-golf/rounds", { method: "POST", body: JSON.stringify(payload) });
+            const created = await api("/api/disc-golf/rounds", { method: "POST", body: JSON.stringify(payload) });
+            savedId = created && created.id;
             toast("Round saved!");
           }
-          autoShareSavedRound(payload);
+          await setSocialHidden("dg", savedId, hideIt);
+          if (!hideIt) autoShareSavedRound(payload);
           closeModal();
           state.dgTab = "rounds";
           renderCurrentView();
@@ -9551,6 +9568,7 @@
       <div class="form-field"><label>Mood After (1–5)</label><input type="number" min="1" max="5" name="mood_after" value="4" /></div>
       <div class="form-field"><label>Exercises / Sets / Reps</label><input name="exercises" placeholder="Bench 4×8, Rows 4×10..." /></div>
       <div class="form-field full"><label>Notes</label><input name="notes" /></div>
+      <div class="form-field full">${hideSocialField(false, "workout")}</div>
       <div class="modal-actions full">
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
         <button type="submit" class="btn btn-primary">Save Workout</button>
@@ -9561,7 +9579,11 @@
     document.getElementById("workout-form").onsubmit = async (e) => {
       e.preventDefault();
       try {
-        await api("/api/wellness/workouts", { method: "POST", body: JSON.stringify(formToObj(e.target)) });
+        const body = formToObj(e.target);
+        const hideIt = Boolean(body.hide_social);
+        delete body.hide_social;
+        const created = await api("/api/wellness/workouts", { method: "POST", body: JSON.stringify(body) });
+        if (hideIt) await setSocialHidden("wo", created && created.id, true);
         closeModal();
         toast("Workout logged!");
         renderCurrentView();
@@ -19298,7 +19320,7 @@ Script.complete();`;
             disc_golf_discs: myDiscs,
             runs: rnData.runs || [],
             running_shoes: myShoes,
-            workouts: (wkData && wkData.workouts) || [],
+            workouts: (wkData && wkData.workouts) || [], hidden_social: (state.meta && state.meta.settings && state.meta.settings.social_hidden_json) || "",
           }, mp);
           const prevRds = Number((((mp.summary || {}).disc_golf) || {}).rounds_count || 0);
           const nextRds = Number((((summary || {}).disc_golf) || {}).rounds_count || 0);
@@ -24136,7 +24158,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.19.4";
+      s.src = "/ai_assistant.js?v=12.19.5";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27603,7 +27625,7 @@ Script.complete();`;
       disc_golf_discs: myDiscs,
       runs: rnData.runs || [],
       running_shoes: myShoes,
-      workouts: (wkData && wkData.workouts) || [],
+      workouts: (wkData && wkData.workouts) || [], hidden_social: (state.meta && state.meta.settings && state.meta.settings.social_hidden_json) || "",
     }, {
       share_disc_golf: true, share_dg_bag: true, share_dg_extras: true, share_dg_rounds: true,
       share_dg_courses: true, share_running: true, share_runs_detail: true, share_running_shoes: true,
@@ -28334,7 +28356,7 @@ Script.complete();`;
           disc_golf_discs: myDiscs,
           runs: rnData.runs || [],
           running_shoes: myShoes,
-          workouts: (wkData && wkData.workouts) || [],
+          workouts: (wkData && wkData.workouts) || [], hidden_social: (state.meta && state.meta.settings && state.meta.settings.social_hidden_json) || "",
         }, opts) : {};
         try {
           const sv = await syncRelay("PUT", "/sync/v1/community/profile", { ...opts, summary });
@@ -28483,6 +28505,28 @@ Script.complete();`;
       };
     });
   }
+
+  // ── "Hide from Social" (per round / run / workout). Kept in the synced setting social_hidden_json; the public summary
+  // drops hidden records, and a hidden round is not sent to the friends on it. Never deletes the record itself. ──
+  function isSocialHidden(kind, id) {
+    const C = window.LifeLedgerCommunity;
+    const raw = (state.meta && state.meta.settings && state.meta.settings.social_hidden_json) || "{}";
+    return Boolean(C && C.isHidden && C.isHidden(raw, kind, id));
+  }
+  async function setSocialHidden(kind, id, on) {
+    const C = window.LifeLedgerCommunity;
+    if (!C || !C.setHidden || id == null || id === "") return;
+    if (isSocialHidden(kind, id) === Boolean(on)) return;
+    const raw = (state.meta && state.meta.settings && state.meta.settings.social_hidden_json) || "{}";
+    try {
+      state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ social_hidden_json: C.setHidden(raw, kind, id, on) }) });
+      if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
+    } catch (err) { toast("Could not save the Social hide setting: " + ((err && err.message) || err), true); }
+  }
+  window._llIsSocialHidden = isSocialHidden;
+  window._llSetSocialHidden = setSocialHidden;
+  const hideSocialField = (checked, what) => `<label class="checkbox-row full" title="Keeps this ${what} on your device only. It never appears in the Social feed or on your profile, and is not sent to friends.">
+      <input type="checkbox" name="hide_social" id="hide-social-cb" ${checked ? "checked" : ""} /> 🙈 Hide this ${what} from Social <span class="muted" style="font-size:11.5px">(stays on your device only)</span></label>`;
 
   // After a round is saved: send it to the friends on it (matched to members by name, typos and first names included),
   // then publish so the detail is up to date. Guesses wait ~10s behind an Undo toast.

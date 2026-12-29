@@ -1,9 +1,9 @@
-# LifeLedger (`v12.19.4`)
+# LifeLedger (`v12.19.5`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v12.19.4` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.19.4`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v12.19.5` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v10.19.5`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -148,7 +148,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v12.19.4` (Current)** — Live round: tapping In Basket away from the marked pin now asks whether it is a different, new or moved pin (skips when GPS is poor, or you're not at the hole). Switch in Disc Golf settings, on by default; Loans and cards: new 'Next payment due (one time)' date on desktop and phone fixes a wrongly skipped month; once you pay it, your normal due day takes over again; Bills: moving a due date earlier now sticks (the old payment that skipped it no longer re-matches) (`Life_Ledger_Server v10.19.4`).
+- **`v12.19.5` (Current)** — New check on the round, run and workout forms: 'Hide this ... from Social'. It stays on your device only: it never shows in the feed or on your profile and is not sent to friends.; Hidden rounds show a 'Hidden from Social' tag. Unticking brings it back. Nothing is ever deleted.; Stored in the synced setting social_hidden_json, so desktop and phone agree. (`Life_Ledger_Server v10.19.5`).
+- **`v12.19.4`** — Live round: tapping In Basket away from the marked pin now asks whether it is a different, new or moved pin (skips when GPS is poor, or you're not at the hole). Switch in Disc Golf settings, on by default; Loans and cards: new 'Next payment due (one time)' date on desktop and phone fixes a wrongly skipped month; once you pay it, your normal due day takes over again; Bills: moving a due date earlier now sticks (the old payment that skipped it no longer re-matches) (`Life_Ledger_Server v10.19.4`).
 - **`v12.19.3`** — Live round no longer drops the course's saved tee and pin when a round starts, so the pin distance and shot #1 tee distance are right; The 'Shot #1 missing Tee GPS distance' warning only appears for the first shot, and clears (filling the distance) once the tee is marked; When your GPS is miles from the hole the live card says how far away you are instead of a fake distance, shots keep their score but save no distance, and Mark Tee/Pin asks before changing the course (`Life_Ledger_Server v10.19.3`).
 - **`v12.19.2`** — Collab live round: the Card tab always shows every player's scores and the leaderboard, not just yours; Only the room owner can override hole pars in a collab round; the owner's changes reach everyone live, and the finished round uses them; Server: additive par_overrides_json on collab rooms; non-owner par changes are ignored (`Life_Ledger_Server v10.19.2`).
 - **`v12.19.1`** — Pins and tees you map (or move) on any course sync to the server automatically; every member's copy stays current, including tee-only changes and brand-new courses; Server copy is the latest: moved pins/tees are applied, logged and shown in Admin Console > Social Admin > Course changes with Keep / Revert; New 'Share my course pins & tees with the group' switch (on by default; off pauses sharing, deletes nothing) and admin alert toggle (`Life_Ledger_Server v10.19.1`).
