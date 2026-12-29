@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "12.21.9"
+APP_VERSION = "12.21.10"
 SCHEMA_VERSION = 35
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -408,6 +408,8 @@ DEFAULT_SETTINGS = {
     "exp_dup_auto_mode": "off",
     "exp_auto_track_bills": "false",
     "exp_auto_alert_reminders": "false",
+    "exp_cash_advance_mode": "review",
+    "cash_advance_keywords": "",
     "dev_plans_tab_enabled": "false",
     "dev_github_token": "",
     "auto_update_main_enabled": "false",
@@ -456,6 +458,8 @@ DEFAULT_CATEGORIES = [
     "Shopping & Retail",
     "Pay in 4 Installment",
     "Credit Card Payment",
+    "Cash Advance",
+    "Cash Advance Fees & Interest",
     "Loan Payment",
     "Student Loan",
     "Car Payment",

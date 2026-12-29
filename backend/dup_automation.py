@@ -453,9 +453,12 @@ def run_post_sync_automations(conn: sqlite3.Connection, trigger: str = "sync", *
     cat = auto_categorize_after_sync(conn) if categorize else {"ok": True, "skipped": True, "updated": 0}
     bills = auto_track_bills(conn, trigger)
     alerts = auto_alert_reminders(conn, trigger)
+    from .cash_advance import auto_classify_cash_advances
+    cash = auto_classify_cash_advances(conn, trigger)
     return {
-        "ok": all(bool(x.get("ok", True)) for x in (dup, cat, bills, alerts)),
+        "ok": all(bool(x.get("ok", True)) for x in (dup, cat, bills, alerts, cash)),
         "updated": int(cat.get("updated") or 0),
+        "cash_advances": int(cash.get("count") or 0),
         "merged": int(dup.get("merged") or 0),
         "bills_tracked": int(bills.get("count") or 0),
         "reminders_created": int(alerts.get("count") or 0),
@@ -463,6 +466,7 @@ def run_post_sync_automations(conn: sqlite3.Connection, trigger: str = "sync", *
         "categories": cat,
         "bills": bills,
         "alerts": alerts,
+        "cash": cash,
     }
 
 
@@ -494,6 +498,14 @@ def undo_run(conn: sqlite3.Connection, run_id: str) -> dict[str, Any]:
         summ0 = json.loads(run["summary_json"] or "{}")
     except ValueError:
         summ0 = {}
+    if run["kind"] == "cash_advance":
+        from .cash_advance import undo_run as _undo_cash
+        res = _undo_cash(conn, rid, summ0)
+        summ0["undone_at"] = dt.datetime.now().isoformat(timespec="seconds")
+        summ0.update(res)
+        conn.execute("UPDATE detector_runs SET summary_json = ? WHERE run_id = ?", (json.dumps(summ0), rid))
+        conn.commit()
+        return {"ok": True, "restored": res["restored"], "skipped": res["kept"], "kind": "cash_advance"}
     if run["kind"] in ("bills", "alerts"):
         from .bill_alert_automation import undo_alerts_run, undo_bills_run
         res = undo_bills_run(conn, rid, summ0) if run["kind"] == "bills" else undo_alerts_run(conn, summ0)

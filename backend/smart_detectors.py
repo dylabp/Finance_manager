@@ -29,7 +29,7 @@ from .importer import (
 FEE_KEYWORD_RE = re.compile(
     r"\b(overdraft|nsf\s*fee|insufficient\s*funds|late\s*fee|returned\s*(?:item|check)|"
     r"monthly\s*(?:maintenance|service)\s*fee|atm\s*fee|foreign\s*transaction\s*fee|"
-    r"wire\s*(?:transfer\s*)?fee|annual\s*fee|finance\s*charge|interest\s*charge|penalty\s*fee)\b",
+    r"wire\s*(?:transfer\s*)?fee|annual\s*fee|finance\s*charge|interest\s*charge|penalty\s*fee|cash\s*adv(?:ance)?\s*(?:fee|interest|chg|charge))\b",
     re.IGNORECASE,
 )
 
@@ -698,6 +698,9 @@ def run_all_detectors(conn: sqlite3.Connection, *, include_dismissed: bool = Fal
     category_suggestions = _build_category_suggestions(conn, txns, dismissed)
     cashflow_alerts = _detect_cashflow_alerts(accounts, subs, dismissed, today)
     life_alerts = _detect_life_alerts(conn, dismissed, today)
+    from .cash_advance import KIND as _CA_KIND, detect_for_conn as _ca_detect, get_mode as _ca_mode
+    cash_mode = _ca_mode(conn)
+    cash_advances = _ca_detect(conn, {fp for (k, fp) in dismissed if k == _CA_KIND}) if cash_mode != "off" else []
 
     dismissed_count = 0
     try:
@@ -719,7 +722,8 @@ def run_all_detectors(conn: sqlite3.Connection, *, include_dismissed: bool = Fal
             "category_suggestions": len(category_suggestions),
             "cashflow_alerts": len(cashflow_alerts),
             "life_alerts": len(life_alerts),
-            "total": len(recurring_bills) + len(duplicate_clusters) + len(anomalies) + len(category_suggestions) + len(cashflow_alerts) + len(life_alerts),
+            "cash_advances": len(cash_advances),
+            "total": len(recurring_bills) + len(duplicate_clusters) + len(anomalies) + len(category_suggestions) + len(cashflow_alerts) + len(life_alerts) + len(cash_advances),
         },
         "recurring_bills": recurring_bills,
         "duplicate_clusters": duplicate_clusters,
@@ -730,6 +734,8 @@ def run_all_detectors(conn: sqlite3.Connection, *, include_dismissed: bool = Fal
         "category_suggestions": category_suggestions,
         "cashflow_alerts": cashflow_alerts,
         "life_alerts": life_alerts,
+        "cash_advances": cash_advances,
+        "cash_advance_mode": cash_mode,
     }
 
 

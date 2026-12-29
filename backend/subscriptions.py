@@ -734,9 +734,21 @@ def find_account_payment_in_cycle(
         for lr in conn.execute(f"SELECT id, account_id FROM transactions WHERE id IN ({ph})", tuple(missing_links)).fetchall():
             tx_acc_map[int(lr["id"])] = int(lr["account_id"]) if lr["account_id"] is not None else -1
 
+    # A charge on this card matched with money landing elsewhere is a cash advance, not a payment toward the bill.
+    adv_legs: set[int] = set()
+    for r in rows:
+        if str(r["category"] or "").strip().lower() == "cash advance":
+            adv_legs.add(int(r["id"]))
+        if (int(r["is_transfer"] or 0) == 1 and str(r["type"] or "").lower() == "expense" and r["account_id"] is not None
+                and int(r["account_id"]) == aid and r["linked_transaction_id"] is not None):
+            adv_legs.add(int(r["id"]))
+            adv_legs.add(int(r["linked_transaction_id"]))
+
     best: dict[str, Any] | None = None
     best_score = 0
     for r in rows:
+        if int(r["id"]) in adv_legs:
+            continue
         t_amt = abs(float(r["amount"] or 0.0))
         if t_amt <= 0:
             continue

@@ -511,12 +511,14 @@ window.PulseViews = (function () {
                   ? txData.transactions
                       .map((t) => {
                         const isIn = ["income", "deposit", "refund"].includes(t.type);
+                        const isCashAdv = /^cash advance$/i.test(String(t.category || "").trim());
                         return `<tr>
                           <td class="muted num">${esc(t.date)}</td>
                           <td>
                             <strong>${esc(t.description)}</strong>
                             ${t.status === "pending" ? `<span class="badge badge-amber" style="margin-left:5px;font-size:9.5px">Pending</span>` : ""}
-                            ${t.is_transfer ? `<span class="badge badge-purple" style="margin-left:5px;font-size:9.5px" title="${esc(t.linked_account_name ? `Linked to ${t.linked_account_name} (${t.linked_date || ""})` : "Matched internal transfer / CC payment — excluded from income & spending totals")}">⇄ Transfer</span>` : ""}
+                            ${isCashAdv ? `<span class="badge badge-purple" style="margin-left:5px;font-size:9.5px" title="${esc(t.is_transfer ? (t.linked_account_name ? `Borrowed money moving between ${t.account_name || "this account"} and ${t.linked_account_name}. Not income or spending.` : "Borrowed money. Not income or spending.") : "Cash taken on a card. Counted as spending because it is cash you will spend; paying the card back is not counted again.")}">💳 Cash advance</span>` : ""}
+                            ${t.is_transfer && !isCashAdv ? `<span class="badge badge-purple" style="margin-left:5px;font-size:9.5px" title="${esc(t.linked_account_name ? `Linked to ${t.linked_account_name} (${t.linked_date || ""})` : "Matched internal transfer / CC payment — excluded from income & spending totals")}">⇄ Transfer</span>` : ""}
                             ${t.manual_override ? `<span class="badge badge-amber" style="margin-left:5px;font-size:9.5px" title="Manually edited — protected from automatic bank sync overwrites">🔒 Protected</span>` : ""}
                             ${t.is_tax_deductible ? `<span class="badge badge-amber" style="margin-left:5px">Tax Ded.</span>` : ""}
                             ${t.notes ? `<div class="list-sub">${esc(t.notes)}</div>` : ""}
@@ -1019,6 +1021,9 @@ window.PulseViews = (function () {
         </div>`;
       }
 
+      if (a.type === "credit_card" && (Number(a.cash_advance_90d || 0) > 0 || Number(a.cash_advance_fees_90d || 0) > 0)) {
+        extra += `<div class="muted" style="font-size:11.5px;margin-top:8px" title="Cash advances usually have a fee of about 5% (often $10 minimum) and start charging interest the same day, with no grace period.">💳 Cash advances (90 days): <strong>${money(a.cash_advance_90d || 0)}</strong> · fees &amp; interest <strong>${money(a.cash_advance_fees_90d || 0)}</strong></div>`;
+      }
       return `<div class="card acc-card">
         <div class="acc-card-head">
           <div class="acc-card-ident">
@@ -2751,7 +2756,7 @@ window.PulseViews = (function () {
       sections: ["turn on", "turn off", "sections on off", "enable", "disable", "hide tab", "master switch", "modules", "disc golf", "running", "workouts", "wellness", "medications", "routines", "shopping list", "school", "work", "spark", "vehicles", "email", "mail", "vault", "lockdown", "joint", "household", "sync", "calendar", "anger", "401k"],
       categories: ["category pack", "basic", "advanced", "max", "clean slate", "budget", "tags", "emoji", "group", "income category", "expense category", "rules"],
       graphs: ["chart", "analytics", "sparkline", "trend", "line graph", "bar chart", "pie", "forecast", "net worth chart", "tooltip", "analyst"],
-      finance: ["accounts", "credit card", "utilization", "subscriptions", "recurring bills", "recurring transaction", "smart detector", "smart detectors", "auto recognize", "loan payment", "auto categorize", "duplicate", "fee alert", "price hike", "quick pay", "bank app link", "credit helper", "credit monitoring", "alert parser", "goals", "savings", "debt", "pay in 4", "401k", "ira", "roth", "investments", "brokerage", "budget", "cashflow", "net worth", "shopping prices"],
+      finance: ["accounts", "credit card", "utilization", "subscriptions", "recurring bills", "recurring transaction", "smart detector", "smart detectors", "cash advance", "auto recognize", "loan payment", "auto categorize", "duplicate", "fee alert", "price hike", "quick pay", "bank app link", "credit helper", "credit monitoring", "alert parser", "goals", "savings", "debt", "pay in 4", "401k", "ira", "roth", "investments", "brokerage", "budget", "cashflow", "net worth", "shopping prices"],
       bank_sync: ["plaid", "bank sync", "automatic bank", "free bank sync", "trial plan", "client_id", "secret", "proxy", "stateless proxy", "access token", "connect bank", "chase", "amex", "capital one", "credit union", "pending", "posted", "transfer matching", "credit card payment", "auto recognize", "loan payment", "auto categorize", "smart detector", "recurring", "teller", "deprecated", "legacy"],
       income: ["taxes", "w-2", "1099", "spark", "odometer", "irs", "mileage", "standard deduction", "tax bracket", "tax season", "shift", "hourly rate", "overtime", "time off", "paycheck", "withholding"],
       gig_work: ["gig", "spark", "walmart spark", "doordash", "instacart", "uber", "uber eats", "lyft", "grubhub", "amazon flex", "shipt", "stride", "mileage", "tips", "delivery", "rideshare", "preset", "every sunday", "daily", "custom days", "reminder", "custom platform"],
@@ -2900,7 +2905,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.9")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.10")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8135,7 +8140,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.9")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.10")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8247,7 +8252,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.9")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.10")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8887,7 +8892,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.21.9",
+                  appVersion: diag.app_version || "10.21.10",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17332,7 +17337,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.21.9";
+    const appVer = meta.app_version || "10.21.10";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

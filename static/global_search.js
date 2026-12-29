@@ -29,7 +29,7 @@
     { group: "Pages", icon: "⇄", title: "Transactions & Bills", subtitle: "Ledger, CSV/OFX import, bank sync, recurring bills & subscriptions", view: "transactions", kw: "transactions ledger csv ofx import plaid bills subscriptions recurring autopay detectors cash flow" },
     { group: "Pages", icon: "▤", title: "Accounts", subtitle: "Checking, savings, cards, loans & balances", view: "accounts", kw: "accounts checking savings credit card loan" },
     { group: "Pages", icon: "↻", title: "Bills & Subscriptions", subtitle: "A tab of Transactions & Bills: recurring bills, auto-pay & due dates", view: "subscriptions", kw: "bills subscriptions recurring autopay" },
-    { group: "Pages", icon: "🛰️", title: "Smart Detectors", subtitle: "A tab of Transactions & Bills: recurring bills, duplicates, fees & auto-categorize", view: "smart_detectors", kw: "smart detectors duplicates recurring fee hike" },
+    { group: "Pages", icon: "🛰️", title: "Smart Detectors", subtitle: "A tab of Transactions & Bills: recurring bills, duplicates, fees, cash advances & auto-categorize", view: "smart_detectors", kw: "smart detectors duplicates recurring fee hike cash advance earnin dave borrowed" },
     { group: "Pages", icon: "◎", title: "Goals", subtitle: "Savings targets & payoff progress", view: "goals", kw: "goals savings target emergency" },
     { group: "Pages", icon: "🗺️", title: "Financial Plans", subtitle: "Finance Dashboard → Financial Plans tab (debt, school, car & savings)", view: "financial_plans", kw: "financial plans roadmap debt payoff" },
     { group: "Pages", icon: "★", title: "Credit Monitoring", subtitle: "Scores, utilization & alerts", view: "credit", kw: "credit score fico utilization" },

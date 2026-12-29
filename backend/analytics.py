@@ -166,6 +166,16 @@ def fetch_accounts_summary(conn: sqlite3.Connection) -> dict[str, Any]:
                 cc_balance += bal
                 cc_limit += _safe_float(a.get("credit_limit"))
                 a["utilization"] = (bal / a["credit_limit"] * 100.0) if _safe_float(a.get("credit_limit")) > 0 else 0.0
+                try:  # cash advances taken on this card in the last 90 days, and what they cost (shown on the card)
+                    _since = (dt.date.today() - dt.timedelta(days=90)).isoformat()
+                    _ca = conn.execute(
+                        "SELECT COALESCE(SUM(CASE WHEN category = 'Cash Advance' AND type = 'expense' THEN amount END), 0) AS adv, "
+                        "COALESCE(SUM(CASE WHEN category = 'Cash Advance Fees & Interest' THEN (CASE WHEN type = 'refund' THEN -amount ELSE amount END) END), 0) AS fees "
+                        "FROM transactions WHERE account_id = ? AND date >= ?", (a["id"], _since)).fetchone()
+                    a["cash_advance_90d"] = round(_safe_float(_ca["adv"]), 2)
+                    a["cash_advance_fees_90d"] = round(_safe_float(_ca["fees"]), 2)
+                except Exception:
+                    a["cash_advance_90d"] = a["cash_advance_fees_90d"] = 0.0
             elif t == "pay_in_4":
                 pay_in_4_balance += bal
             elif t == "student_loan":

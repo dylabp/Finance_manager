@@ -28,6 +28,8 @@ BASIC_CATS = [
     ("Shopping & Retail", "🛍", "#a78bfa", "spending", 0),
     ("Auto & Maintenance", "🚗", "#f59e0b", "bills", 1),
     ("Credit Card Payment", "💳", "#3b82f6", "debt", 1),
+    ("Cash Advance", "💳", "#a855f7", "transfer", 0),
+    ("Cash Advance Fees & Interest", "🏦", "#64748b", "bills", 0),
     ("Loan Payment", "🏦", "#6366f1", "debt", 1),
     ("Health & Medical", "♥", "#10b981", "bills", 1),
     ("Entertainment", "🎬", "#c084fc", "spending", 0),

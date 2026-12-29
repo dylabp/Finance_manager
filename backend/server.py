@@ -4143,6 +4143,26 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True, "dismissed_pairs": n})
                     return
 
+                if path == "/api/detectors/cash-advances/apply":
+                    from .cash_advance import apply_findings, detect_for_conn
+                    fps = (body or {}).get("fingerprints")
+                    want = {str(x) for x in fps} if isinstance(fps, list) else set()
+                    only_high = str((body or {}).get("min_confidence") or "").lower() == "high"
+                    if not want and not only_high:
+                        self._send_error("Pick at least one finding.", 400)
+                        return
+                    todo = [f for f in detect_for_conn(conn) if (f["fingerprint"] in want) or (only_high and not want and f["confidence"] == "high")]
+                    self._send_json(apply_findings(conn, todo, trigger="manual"))
+                    return
+
+                if path == "/api/detectors/cash-advances/mark":
+                    from .cash_advance import mark_transaction
+                    try:
+                        self._send_json(mark_transaction(conn, _to_int((body or {}).get("id")), (body or {}).get("on") not in (False, 0, "0", "false", "off")))
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
                 if path == "/api/detectors/dismiss":
                     from .smart_detectors import dismiss_finding
                     try:

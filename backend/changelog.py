@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "12.21.10",
+        "date": "2026-12-29",
+        "channel": "release",
+        "title": "Release v12.21.10 — Cash advance detection",
+        "highlights": [
+            "Cash advances are detected from card transfers to checking, ATM cash, convenience checks and advance apps, and kept out of income and spending totals",
+            "Cash-advance fees and interest get their own category and link to the advance; apps like EarnIn are review-only",
+            "New Cash Advances card in Smart Detectors (off / review / auto, default review) with undo, plus a checkbox in the transaction editor and a cash-advance line on card accounts, on desktop and mobile",
+            "Fixed the transfer matcher relabelling a cash advance deposit as a credit card payment; existing mislabelled pairs are repaired",
+        ],
+    },
+    {
         "version": "12.21.9",
         "date": "2026-12-29",
         "channel": "release",

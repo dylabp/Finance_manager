@@ -217,7 +217,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.9"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.10"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -4236,6 +4236,7 @@
     const devAll = settings.dev_show_all_form_fields === "true";
     const isAdvMode = ["advanced", "analyst"].includes(String(settings.mode || "basic").toLowerCase());
     const tx = existing || { date: todayISO(), type: "expense", category: "Groceries", status: "cleared", account_id: state.accounts[0]?.id || "" };
+    const wasCashAdv = Boolean(existing && /^cash advance$/i.test(String(existing.category || "").trim()));
     const isSyncedTx = Boolean(existing && (["plaid", "teller", "csv", "ofx", "qfx"].includes(String(existing.source || "").toLowerCase()) || existing.external_id || Number(existing.manual_override) === 1));
     const html = `<form id="tx-modal-form" class="form-grid">
       <div class="form-field">
@@ -4291,6 +4292,10 @@
       <div class="form-field" data-tx-field="is_tax_deductible">
         <label class="checkbox-row"><input type="checkbox" name="is_tax_deductible" ${tx.is_tax_deductible ? "checked" : ""} /> Tax deductible (1099 / business)</label>
       </div>
+      <div class="form-field full hidden" data-tx-field="cash_advance">
+        <label class="checkbox-row"><input type="checkbox" name="cash_advance" ${wasCashAdv ? "checked" : ""} /> 💳 Cash advance (borrowed money)</label>
+        <div class="muted" style="font-size:11.5px;margin-top:2px">Not income when it arrives and not spending when you pay it back. Its fee and interest still count as spending.</div>
+      </div>
       ${!existing ? `<div class="form-field"><label class="checkbox-row"><input type="checkbox" name="update_balance" checked /> Update account balance</label></div>` : ""}
       ${isSyncedTx ? `<div class="form-field full"><label class="checkbox-row"><input type="checkbox" name="manual_override" checked /> 🔒 Protect from auto-sync overwrite (keeps your edits if bank re-syncs)</label></div>` : ""}
       ${buildJointAssignField("transactions", existing ? existing.id : null)}
@@ -4321,7 +4326,12 @@
       setTxVis("status", advOn || Boolean(existing && tx.status && tx.status !== "cleared"));
       setTxVis("notes", advOn || Boolean(existing && tx.notes));
       setTxVis("is_tax_deductible", showAll || ((advOn || Boolean(existing && tx.is_tax_deductible)) && ["expense", "refund"].includes(ty)));
+      const accSel = formEl.querySelector('[name="account_id"]');
+      const pickedAcc = (state.accounts || []).find((a) => String(a.id) === String(accSel && accSel.value));
+      setTxVis("cash_advance", !isTr && (showAll || advOn || wasCashAdv || Boolean(pickedAcc && pickedAcc.type === "credit_card")));
     };
+    const accSelEl = formEl.querySelector('[name="account_id"]');
+    if (accSelEl) accSelEl.addEventListener("change", applyTxFieldVis);
     typeSel.addEventListener("change", applyTxFieldVis);
     formEl.addEventListener("ll-modal-mode", applyTxFieldVis);
     applyTxFieldVis();
@@ -4329,6 +4339,10 @@
       e.preventDefault();
       const payload = formToObj(e.target);
       delete payload.joint_assign;
+      const caBox = formEl.querySelector('[name="cash_advance"]');
+      const caWrap = formEl.querySelector('[data-tx-field="cash_advance"]');
+      const caChoice = caBox && caWrap && !caWrap.classList.contains("hidden") ? Boolean(caBox.checked) : null;
+      delete payload.cash_advance;
       if (!devAll) {
         formEl.querySelectorAll("[data-tx-field].hidden input, [data-tx-field].hidden select").forEach((inp) => {
           if (inp.name) delete payload[inp.name];
@@ -4347,6 +4361,9 @@
           savedId = created && created.id;
         }
         if (savedId) await applyJointAssignFromForm(e.target, "transactions", savedId);
+        if (savedId && caChoice !== null && caChoice !== wasCashAdv) {
+          await api("/api/detectors/cash-advances/mark", { method: "POST", body: JSON.stringify({ id: savedId, on: caChoice }) });
+        }
         closeModal();
         toast(existing ? (isSyncedTx && payload.manual_override !== false ? "Transaction updated & protected from sync 🔒" : "Transaction updated") : "Transaction added");
         await renderCurrentView();
@@ -24874,7 +24891,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.21.9";
+      s.src = "/ai_assistant.js?v=12.21.10";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

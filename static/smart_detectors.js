@@ -55,6 +55,7 @@
         ["recurring", `${nm("recurring", "Bills & Subs")} (${sum.recurring_bills || 0})`],
         ["duplicates", `${nm("duplicates", "Duplicates")} (${sum.duplicates || 0})`],
         ["anomalies", `${nm("anomalies", "Fees & Spikes")} (${sum.anomalies || 0})`],
+        ...((r.cash_advance_mode || "review") === "off" ? [] : [["cash", `${nm("cash", "Cash advances")} (${sum.cash_advances || 0})`]]),
         ["categories", `${nm("categories", "Auto-Categorize")} (${sum.category_suggestions || 0})`],
         ["cashflow", `${nm("cashflow", "Income & Cashflow")} (${(sum.income_streams || 0) + (sum.cashflow_alerts || 0)})`],
         ["life", `${nm("life", "Life & Health")} (${sum.life_alerts || 0})`],
@@ -191,6 +192,35 @@
           </div>`
         : "";
 
+      const cashMode = r.cash_advance_mode || "review";
+      const cashList = r.cash_advances || [];
+      const cashKinds = (L && L.cashKinds) || {};
+      const cashHighN = cashList.filter((f) => f.confidence === "high").length;
+      const cashHtml = show("cash") && cashMode !== "off"
+        ? `<div class="card" style="margin-bottom:14px">
+            <div class="card-header" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+              <div>
+                <div class="card-title">💳 Cash Advances <span class="badge badge-neutral">${cashList.length}</span></div>
+                <div class="muted" style="font-size:11.5px;max-width:75ch">Borrowed cash from a credit card or an advance app. Marking one keeps it out of your income and spending totals (the fee and interest still count as spending), and a card-to-bank advance stays linked as a transfer. Cards usually start charging interest on day one.</div>
+              </div>
+              ${cashHighN > 1 ? `<button type="button" class="btn btn-primary btn-sm" id="btn-sd-ca-all">Mark all ${cashHighN} high-confidence</button>` : ""}
+            </div>
+            ${cashList.length
+              ? `<div style="display:flex;flex-direction:column;gap:8px">${cashList.map((f) => `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px">
+                  <div style="flex:1;min-width:240px">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="badge ${f.confidence === "high" ? "badge-green" : "badge-amber"}">${f.confidence === "high" ? "Confident" : "Worth a look"}</span> <strong>${esc(f.title)}</strong> <span class="badge badge-neutral">${esc(cashKinds[f.subtype] || f.subtype)}</span></div>
+                    <div class="muted" style="font-size:11.5px;margin-top:3px">${esc(f.date)}${f.account_name ? " · " + esc(f.account_name) : ""} · ${money(f.amount)}${(f.fee_ids || []).length && !/^fee/.test(f.subtype) ? ` · ${f.fee_ids.length} linked fee${f.fee_ids.length === 1 ? "" : "s"}` : ""}${f.repayment_id ? " · paid back" : ""}${(f.create || []).length ? ` · ${money(f.create.reduce((s, c) => s + Number(c.amount || 0), 0))} extra counted as a fee` : ""}</div>
+                    <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(f.reason)}</div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-primary btn-sm" data-sd-ca-apply="${esc(f.fingerprint)}">Mark as cash advance</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-sd-ca-no="${esc(f.fingerprint)}">Not a cash advance</button>
+                  </div>
+                </div>`).join("")}</div>`
+              : `<div class="muted" style="font-size:12.5px;padding:6px 0">No cash advances found. If you take one (a card advance to your bank, or an app like EarnIn), it will show up here after your next bank sync.</div>`}
+          </div>`
+        : "";
+
       const catHtml = show("categories")
         ? `<div class="card" style="margin-bottom:14px">
             <div class="card-header" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
@@ -315,7 +345,7 @@
               <div class="card-title">⚙️ Automations</div>
               <div class="muted" style="font-size:11.5px">Let Smart Detectors do the routine clean-up after each bank sync. Each one is off until you turn it on, shows you a preview first, and every change can be undone.</div>
             </div>
-            ${dupMode === "auto" || autoBillsOn || autoAlertsOn ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sd-run-now" title="Run every automation that is on, right now">Run now</button>` : ""}
+            ${dupMode === "auto" || autoBillsOn || autoAlertsOn || cashMode === "auto" ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sd-run-now" title="Run every automation that is on, right now">Run now</button>` : ""}
           </div>
           <div style="display:flex;flex-direction:column;gap:12px">
             <div style="padding:10px 12px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px">
@@ -334,6 +364,23 @@
                 </div>
               </div>
             </div>
+            <div style="padding:10px 12px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+                <div style="min-width:240px;flex:1">
+                  <strong>💳 Cash advances</strong>
+                  <div class="muted" style="font-size:11.5px;margin-top:2px">${esc((L && L.cashModes && L.cashModes[cashMode]) || "")}</div>
+                </div>
+                <select id="sel-sd-cashmode" class="input" style="max-width:260px">
+                  <option value="off" ${cashMode === "off" ? "selected" : ""}>Off — don't look</option>
+                  <option value="review" ${cashMode === "review" ? "selected" : ""}>List them, I'll approve</option>
+                  <option value="auto" ${cashMode === "auto" ? "selected" : ""}>Mark the clear-cut card ones</option>
+                </select>
+              </div>
+              ${cashMode !== "off" ? `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px">
+                <input id="inp-sd-cashkw" class="input" style="flex:1;min-width:220px" placeholder="Your bank's wording for advances, comma separated (optional)" value="${esc(cfg.cash_advance_keywords || "")}" />
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-sd-cashkw">Save wording</button>
+              </div>` : ""}
+            </div>
             <div style="padding:10px 12px;background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
               <label class="checkbox-row" style="margin:0;min-width:240px;flex:1"><input type="checkbox" id="chk-sd-auto-bills" ${autoBillsOn ? "checked" : ""} /> <span><strong>🔄 Track recurring bills automatically</strong><br/><span class="muted" style="font-size:11.5px">Only charges that repeat on a steady schedule at the same amount (3+ times). They are added to Bills &amp; Subscriptions with a note, and you can undo it.</span></span></label>
               <button type="button" class="btn btn-ghost btn-sm" data-sd-preview-kind="bills">Preview</button>
@@ -345,7 +392,7 @@
             <label class="checkbox-row" style="font-size:12.5px;margin:0"><input type="checkbox" id="chk-sd-autocat-sync" ${autoCatOn ? "checked" : ""} /> 🏷️ Auto-apply high-confidence categories on bank sync <span class="muted">(only blank / “Other” rows you haven't edited)</span></label>
             ${runs.length ? `<div style="margin-top:2px;border-top:1px solid var(--border-subtle);padding-top:8px">
                 <div style="font-weight:700;font-size:12px;margin-bottom:4px">Automation history</div>
-                ${runs.map((x) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;padding:2px 0"><span>${esc(fmtRun(x))} • ${x.kind === "bills" ? `tracked ${x.count} bill${x.count === 1 ? "" : "s"}` : x.kind === "alerts" ? `created ${x.count} reminder${x.count === 1 ? "" : "s"}` : `merged ${x.count} duplicate${x.count === 1 ? "" : "s"}`}${x.undone ? ` <span class="badge badge-neutral">undone</span>` : ""}</span>${x.undone ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-sd-undo-run="${esc(x.run_id)}">Undo this run</button>`}</div>`).join("")}
+                ${runs.map((x) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;padding:2px 0"><span>${esc(fmtRun(x))} • ${x.kind === "bills" ? `tracked ${x.count} bill${x.count === 1 ? "" : "s"}` : x.kind === "alerts" ? `created ${x.count} reminder${x.count === 1 ? "" : "s"}` : x.kind === "cash_advance" ? (x.trigger === "repair" ? `fixed ${x.count} cash advance${x.count === 1 ? "" : "s"} labelled as card payments` : `marked ${x.count} cash advance${x.count === 1 ? "" : "s"}`) : `merged ${x.count} duplicate${x.count === 1 ? "" : "s"}`}${x.undone ? ` <span class="badge badge-neutral">undone</span>` : ""}</span>${x.undone ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-sd-undo-run="${esc(x.run_id)}">Undo this run</button>`}</div>`).join("")}
               </div>` : ""}
           </div>
         </div>`;
@@ -369,7 +416,7 @@
           </div>
           ${tabWhat ? `<div style="font-size:12.5px;margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--surface-2)"><strong>What this looks for:</strong> ${esc(tabWhat)}</div>` : ""}
         </div>
-        ${automationsHtml}${recurringHtml}${dupHtml}${anomHtml}${catHtml}${cfHtml}${lifeHtml}
+        ${automationsHtml}${recurringHtml}${dupHtml}${anomHtml}${cashHtml}${catHtml}${cfHtml}${lifeHtml}
       `;
 
       container.querySelectorAll("[data-sd-tab]").forEach((b) => {
@@ -538,6 +585,48 @@
           }
         };
       });
+
+      // ---- Cash advances ----
+      const caApply = async (body, okMsg) => {
+        try {
+          const res = await api("/api/detectors/cash-advances/apply", { method: "POST", body: JSON.stringify(body) });
+          toast(res && res.count ? `${okMsg(res.count)} You can undo it under Automation history.` : "Nothing changed (those rows are protected or already marked).", !(res && res.count));
+          load();
+        } catch (err) { toast(err.message, true); }
+      };
+      container.querySelectorAll("[data-sd-ca-apply]").forEach((b) => { b.onclick = () => caApply({ fingerprints: [b.dataset.sdCaApply] }, () => "Marked as a cash advance."); });
+      const caAll = container.querySelector("#btn-sd-ca-all");
+      if (caAll) caAll.onclick = () => caApply({ min_confidence: "high" }, (n) => `Marked ${n} cash advance${n === 1 ? "" : "s"}.`);
+      container.querySelectorAll("[data-sd-ca-no]").forEach((b) => {
+        b.onclick = async () => {
+          try {
+            await api("/api/detectors/dismiss", { method: "POST", body: JSON.stringify({ kind: "cash_advance", fingerprint: b.dataset.sdCaNo, note: "not a cash advance" }) });
+            toast("Got it, this one is not a cash advance.");
+            load();
+          } catch (err) { toast(err.message, true); }
+        };
+      });
+      const cashSel = container.querySelector("#sel-sd-cashmode");
+      if (cashSel) {
+        cashSel.onchange = async () => {
+          const nv = cashSel.value;
+          await api("/api/settings", { method: "PUT", body: JSON.stringify({ exp_cash_advance_mode: nv }) });
+          if (state && state.meta && state.meta.settings) state.meta.settings.exp_cash_advance_mode = nv;
+          if (refreshSettings) refreshSettings();
+          toast(nv === "auto" ? "Clear-cut card cash advances will be marked after each sync." : nv === "review" ? "Cash advances will be listed for you to approve." : "Cash advance detection is off.");
+          load();
+        };
+      }
+      const cashKw = container.querySelector("#btn-sd-cashkw");
+      if (cashKw) {
+        cashKw.onclick = async () => {
+          const v = (container.querySelector("#inp-sd-cashkw") || {}).value || "";
+          await api("/api/settings", { method: "PUT", body: JSON.stringify({ cash_advance_keywords: v.trim() }) });
+          if (state && state.meta && state.meta.settings) state.meta.settings.cash_advance_keywords = v.trim();
+          toast("Saved. Rescanning…");
+          load();
+        };
+      }
 
       // ---- Automations card ----
       const showPreview = async (enableAfter) => {

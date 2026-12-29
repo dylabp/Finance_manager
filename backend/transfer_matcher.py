@@ -129,6 +129,12 @@ def _upgrade_transfer_to_payment(
     if l1 == l2:
         return False
     funding, liab = (r2, r1) if l1 else (r1, r2)
+    # A cash advance (card/loan CHARGE paired with a deposit into checking) is borrowed money arriving, not a payment
+    # to the card. Only a debt-reducing leg paired with money leaving the funding account is a payment.
+    if str(liab.get("type") or "").lower() not in ("payment", "income", "deposit", "refund"):
+        return False
+    if str(funding.get("type") or "").lower() in ("income", "deposit", "refund"):
+        return False
     if int(funding.get("manual_override") or 0) == 1:
         return False
     liab_aid = int(liab["account_id"])
@@ -176,6 +182,11 @@ def match_transfers(
 ) -> dict[str, Any]:
     """Scan unlinked transactions and auto-pair unambiguous transfers/CC payments."""
     acc_types = _load_account_types(conn)
+    try:
+        from .cash_advance import repair_misclassified_advances
+        repair_misclassified_advances(conn)  # older versions labelled a card cash advance's deposit as a card payment
+    except Exception:
+        pass
     upgraded_existing = _upgrade_existing_linked_transfers(conn, acc_types)
     rows = [
         dict(r)
