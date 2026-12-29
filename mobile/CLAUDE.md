@@ -24,6 +24,7 @@ A standalone, installable PWA: vanilla ES6 JS + CSS, no framework, no build step
 - Data-depth modes (Simple / Basic / Advanced / Analyst) and focus presets gate how much each tab shows. Theme attr is `data-mode="light|dark"` (desktop uses `data-polarity`).
 - Investments & Retirement is the `invest` tab: Overview · Stocks & IRAs · 401(k) segments, read-only (editing is on desktop).
 - Money is the `money` tab with an Overview & Transactions · Bills & Subs segment control (`state.moneySeg`). The old `bills` tab key stays as an alias that opens Money on the Bills segment (saved nav bars, presets, quick add and search still use it), and its on/off toggle controls whether the segment shows.
+- Health & Wellness is the `wellness` tab with Overview · Sleep · Activity · Body · Hydration · Mood chips (`state.wellSeg`, each follows its `wellness_*_enabled` toggle) plus shortcut chips to `workouts` and `meds`. Running is its own app (`run_*` tabs, hub group "Sports & Activities"); the legacy `fitness_nav_mode` value `combined` is read as `separate`.
 
 ## Files
 | File | Role |

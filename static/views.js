@@ -2760,7 +2760,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.2")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.3")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6689,10 +6689,9 @@ window.PulseViews = (function () {
                 </div>
               </div>
               <div class="form-field">
-                <label>Workouts &amp; Running Layout</label>
+                <label>Workouts (Health) &amp; Running (Sports) Menus</label>
                 <select name="fitness_nav_mode">
-                  <option value="combined" ${(!settings.fitness_nav_mode || settings.fitness_nav_mode === "combined") ? "selected" : ""}>Combined (Workouts &amp; Running hub — Default)</option>
-                  <option value="separate" ${settings.fitness_nav_mode === "separate" ? "selected" : ""}>Separate (Workouts + Running Log)</option>
+                  <option value="separate" ${(!settings.fitness_nav_mode || settings.fitness_nav_mode === "combined" || settings.fitness_nav_mode === "separate") ? "selected" : ""}>Both — Workouts in Health &amp; Wellness, Running in Sports &amp; Activities (Default)</option>
                   <option value="workouts_only" ${settings.fitness_nav_mode === "workouts_only" ? "selected" : ""}>Workouts Only (hides Running)</option>
                   <option value="running_only" ${settings.fitness_nav_mode === "running_only" ? "selected" : ""}>Running Only (hides Workouts)</option>
                 </select>
@@ -7982,7 +7981,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.3")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8094,7 +8093,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.2")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.3")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8734,7 +8733,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.21.2",
+                  appVersion: diag.app_version || "10.21.3",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -11953,6 +11952,96 @@ window.PulseViews = (function () {
   /* =====================================================
    * 17. WELLNESS (Workouts, Daily Metrics & Streaks)
    * ===================================================== */
+  /* Dedicated Health & Wellness metric pages (Sleep, Activity & Steps, Body & Weight, Hydration, Mood & Energy).
+   * Built only from data the /api/wellness payload already carries (data.daily, newest first). */
+  function renderWellnessMetricPage(kind, data, state, st) {
+    const daily = Array.isArray(data.daily) ? data.daily : [];
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const isoAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+    const waterMl = (String(data.hydration_unit || st.hydration_unit || "oz").toLowerCase() === "ml");
+    const moodSeries = state.wellnessMoodSeries === "energy" ? "energy" : "mood";
+    const CFG = {
+      sleep: { icon: "😴", title: "Sleep", field: "sleep_hours", color: "#a78bfa", fmt: (v) => `${(Math.round(v * 10) / 10)}h`, hint: "Hours slept per night. Aim for a steady 7-9h." },
+      activity: { icon: "👣", title: "Activity & Steps", field: "steps", color: "#00c805", fmt: (v) => Number(Math.round(v)).toLocaleString(), hint: "Daily steps, plus your weekly active minutes from logged workouts." },
+      body: { icon: "⚖️", title: "Body & Weight", field: "weight_lbs", color: "#3b82f6", fmt: (v) => `${(Math.round(v * 10) / 10)} lb`, hint: "Weigh-ins over time. Trends matter more than any single day." },
+      hydration: { icon: "💧", title: "Hydration", field: "water_oz", color: "#06b6d4", fmt: (v) => waterMl ? `${Math.round(v * 29.5735)} mL` : `${Math.round(v * 10) / 10} oz`, hint: "Water logged per day. Use the quick-log buttons on the Overview to add drinks." },
+      mood: { icon: "🙂", title: "Mood & Energy", field: moodSeries, color: moodSeries === "energy" ? "#f59e0b" : "#22c55e", fmt: (v) => `${(Math.round(v * 10) / 10)}/5`, hint: "How you felt, 1 (low) to 5 (great). Switch between Mood and Energy." },
+    };
+    const c = CFG[kind];
+    if (!c) return "";
+    const rows = daily.filter((d) => d[c.field] != null && d[c.field] !== "" && Number(d[c.field]) > 0);
+    const vals = (fromIso) => rows.filter((d) => String(d.date) >= fromIso).map((d) => Number(d[c.field]));
+    const avg = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+    const v7 = vals(isoAgo(6)), v30 = vals(isoAgo(29));
+    const latest = rows[0];
+    const a7 = avg(v7), a30 = avg(v30);
+    const best = v30.length ? (kind === "body" ? Math.min(...v30) : Math.max(...v30)) : null;
+    const low = v30.length ? (kind === "body" ? Math.max(...v30) : Math.min(...v30)) : null;
+    const goalOz = Number(data.hydration_goal_oz || st.checkin_water_goal_oz || 80);
+    const goalDays = kind === "hydration" && v30.length ? v30.filter((v) => v >= goalOz).length : 0;
+    const oldest30 = rows.filter((d) => String(d.date) >= isoAgo(29)).slice(-1)[0];
+    const delta30 = kind === "body" && latest && oldest30 && latest !== oldest30 ? Number(latest[c.field]) - Number(oldest30[c.field]) : null;
+    const kpi = (label, val, meta, accent) => `<div class="kpi-card" style="border-left:3px solid ${accent || c.color}"><div class="kpi-label"><span>${label}</span></div><div class="kpi-value num">${val}</div><div class="kpi-meta">${meta || ""}</div></div>`;
+    const heroVal = latest ? c.fmt(Number(latest[c.field])) : "—";
+    const moodToggle = kind === "mood" ? `<div class="subtabs"><button class="subtab-btn ${moodSeries === "mood" ? "active" : ""}" data-well-mood-series="mood">Mood</button><button class="subtab-btn ${moodSeries === "energy" ? "active" : ""}" data-well-mood-series="energy">Energy</button></div>` : "";
+    const activityExtra = kind === "activity" ? `
+      <div class="grid g-2 mb-16">
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px">
+            <div class="card-title">Weekly Active Minutes (Last 8 Weeks)</div>
+            ${chartTypePills("chart_type_wellness_minutes", "bar")}
+          </div>
+          <div class="chart-box"><canvas id="well-bars-chart"></canvas><div class="chart-tooltip" id="well-bars-tip"></div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Workout Type Breakdown (Minutes)</div></div>
+          <div class="donut-wrap">
+            <div>${PulseCharts.renderDonutSVG(data.type_breakdown || [], 155, "MINS", `${(data.type_breakdown || []).reduce((a, b) => a + b.value, 0)}`)}</div>
+            <div class="donut-legend">
+              ${(data.type_breakdown || []).map((t, i) => `<div class="legend-item"><span style="display:flex;align-items:center;gap:6px"><span class="legend-swatch" style="background:${PulseCharts.PALETTE[i % PulseCharts.PALETTE.length]}"></span>${esc(t.label)}</span><strong class="num">${t.value}m</strong></div>`).join("")}
+            </div>
+          </div>
+        </div>
+      </div>` : "";
+    const modeAdv = state && (state.mode === "advanced" || state.mode === "analyst");
+    return `
+      <div class="grid g-4 mb-16">
+        ${kpi(`${c.icon} Latest`, heroVal, latest ? esc(latest.date) : "Nothing logged yet")}
+        ${kpi("7-day average", a7 != null ? c.fmt(a7) : "—", `${v7.length} day(s) logged`)}
+        ${kpi("30-day average", a30 != null ? c.fmt(a30) : "—", `${v30.length} day(s) logged`)}
+        ${kpi(kind === "body" ? "Lowest (30d)" : "Best (30d)", best != null ? c.fmt(best) : "—", low != null ? `${kind === "body" ? "Highest" : "Lowest"}: ${c.fmt(low)}` : "")}
+      </div>
+      ${kind === "hydration" ? `<div class="card mb-16" style="padding:12px 16px"><span class="muted">Daily goal</span> <strong class="num">${c.fmt(goalOz)}</strong> <span class="muted">· met on</span> <strong class="num">${goalDays}</strong> <span class="muted">of the last ${v30.length} logged day(s)</span></div>` : ""}
+      ${delta30 != null ? `<div class="card mb-16" style="padding:12px 16px"><span class="muted">Change over the last 30 days</span> <strong class="num ${delta30 <= 0 ? "pos" : ""}">${delta30 > 0 ? "+" : ""}${Math.round(delta30 * 10) / 10} lb</strong></div>` : ""}
+      <div class="card-hero mb-16">
+        <div class="card-header" style="flex-wrap:wrap;margin-bottom:4px">
+          <div>
+            <div class="rh-eyebrow">${c.icon} ${esc(c.title)} trend</div>
+            <div class="rh-value" id="well-hero-val">${heroVal}</div>
+            <div class="rh-delta" id="well-hero-delta"><span class="rh-delta-label">${rows.length ? "Hover to inspect daily values" : esc(c.hint)}</span></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${moodToggle}<button type="button" class="btn btn-primary btn-sm" data-action="add-daily-wellness">+ Log today</button></div>
+        </div>
+        <div class="chart-box"><canvas id="well-trend-chart"></canvas></div>
+        ${rows.length ? "" : `<div class="muted" style="padding:8px 4px;font-size:13px">${esc(c.hint)} Tap <strong>+ Log today</strong> to add your first entry.</div>`}
+      </div>
+      ${activityExtra}
+      <div class="card">
+        <div class="card-header"><div class="card-title">${esc(c.title)} log</div><div class="muted" style="font-size:12px">Most recent ${Math.min(rows.length, modeAdv ? 90 : 30)} entries</div></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Date</th><th class="right">${esc(c.title)}</th>${kind === "mood" ? `<th class="right">${moodSeries === "mood" ? "Energy" : "Mood"}</th>` : ""}<th>Notes</th></tr></thead>
+          <tbody>
+            ${rows.slice(0, modeAdv ? 90 : 30).map((d) => `<tr>
+              <td class="muted num">${esc(d.date)}${d.date === todayStr ? ` <span class="badge badge-green" style="font-size:10px">Today</span>` : ""}</td>
+              <td class="right num">${c.fmt(Number(d[c.field]))}</td>
+              ${kind === "mood" ? `<td class="right num">${(moodSeries === "mood" ? d.energy : d.mood) ? `${moodSeries === "mood" ? d.energy : d.mood}/5` : "—"}</td>` : ""}
+              <td class="muted" style="font-size:12px">${esc(d.notes || "")}</td>
+            </tr>`).join("") || `<tr><td colspan="4" class="muted" style="padding:14px">No entries yet.</td></tr>`}
+          </tbody>
+        </table></div>
+      </div>`;
+  }
+
   function renderWellness(data, state) {
     const s = data.summary;
     const tab = state.wellnessTab || "metrics";
@@ -11963,6 +12052,11 @@ window.PulseViews = (function () {
     const weightOn = st.wellness_weight_enabled !== "false";
     const moodOn = st.wellness_mood_enabled !== "false";
     const suppsOn = st.wellness_supplements_enabled === "true";
+    const workoutsOn = String(st.fitness_nav_mode || "") !== "running_only";
+    const workoutPills = `<div class="card mb-16" style="padding:10px 14px"><div class="subtabs">
+        <button class="subtab-btn ${tab === "workouts" ? "active" : ""}" data-well-tab="workouts">Workout Log &amp; History (${s.total_workouts})</button>
+        <button class="subtab-btn ${tab === "plans" ? "active" : ""}" data-well-tab="plans">📋 Workout Plans</button>
+      </div></div>`;
     const availMetrics = [
       weightOn && ["weight", "Weight"],
       sleepOn && ["sleep", "Sleep"],
@@ -12062,9 +12156,13 @@ window.PulseViews = (function () {
       <div class="card mb-16">
         <div class="card-header" style="margin-bottom:0;flex-wrap:wrap">
           <div class="subtabs">
-            <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-well-tab="metrics">Health Summary</button>
-            <button class="subtab-btn ${tab === "workouts" ? "active" : ""}" data-well-tab="workouts">Workouts &amp; Logs (${s.total_workouts})</button>
-            <button class="subtab-btn ${tab === "plans" ? "active" : ""}" data-well-tab="plans">📋 Workout Plans</button>
+            <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-well-tab="metrics">♥ Overview</button>
+            ${sleepOn ? `<button class="subtab-btn ${tab === "sleep" ? "active" : ""}" data-well-tab="sleep">😴 Sleep</button>` : ""}
+            ${stepsOn ? `<button class="subtab-btn ${tab === "activity" ? "active" : ""}" data-well-tab="activity">👣 Activity &amp; Steps</button>` : ""}
+            ${weightOn ? `<button class="subtab-btn ${tab === "body" ? "active" : ""}" data-well-tab="body">⚖️ Body &amp; Weight</button>` : ""}
+            ${hydrationOn ? `<button class="subtab-btn ${tab === "hydration" ? "active" : ""}" data-well-tab="hydration">💧 Hydration</button>` : ""}
+            ${moodOn ? `<button class="subtab-btn ${tab === "mood" ? "active" : ""}" data-well-tab="mood">🙂 Mood &amp; Energy</button>` : ""}
+            ${workoutsOn ? `<button class="subtab-btn ${tab === "workouts" || tab === "plans" ? "active" : ""}" data-well-tab="workouts">💪 Workouts &amp; Plans (${s.total_workouts})</button>` : ""}
             ${suppsOn ? `<button class="subtab-btn ${tab === "supplements" ? "active" : ""}" data-well-tab="supplements">🧪 Supplements</button>` : ""}
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -12079,8 +12177,10 @@ window.PulseViews = (function () {
       ${
         tab === "supplements"
           ? (window.LifeLedgerSupplements ? window.LifeLedgerSupplements.renderView(state.lastData.supplements, state) : `<div class="card muted">Supplements module loading…</div>`)
+          : ["sleep", "activity", "body", "hydration", "mood"].includes(tab)
+          ? renderWellnessMetricPage(tab, data, state, st)
           : tab === "plans"
-          ? (window.LifeLedgerWorkoutPlans ? window.LifeLedgerWorkoutPlans.renderView(state.lastData.workoutPlans, state) : `<div class="card muted">Workout Plans module loading…</div>`)
+          ? workoutPills + (window.LifeLedgerWorkoutPlans ? window.LifeLedgerWorkoutPlans.renderView(state.lastData.workoutPlans, state) : `<div class="card muted">Workout Plans module loading…</div>`)
           : tab === "metrics"
           ? `
         <div class="card-hero mb-16">
@@ -12130,6 +12230,7 @@ window.PulseViews = (function () {
         </div>
         `
           : `
+        ${workoutPills}
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:8px"><div class="card-title">Workouts History</div>${(() => {
             const iso = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
@@ -12249,6 +12350,7 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "activities" ? "active" : ""}" data-run-tab="activities">Activities (${s.total_runs || 0})</button>
             <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-run-tab="pbs">Personal Bests</button>
             <button class="subtab-btn ${tab === "shoes" ? "active" : ""}" data-run-tab="shoes">My Shoes (${shoes.length})</button>
+            <button class="subtab-btn ${tab === "import" ? "active" : ""}" data-run-tab="import">⇪ Import &amp; Garmin</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             ${data.garmin && data.garmin.connected ? `<button class="btn btn-ghost btn-sm" id="btn-garmin-sync-top">⟳ Sync Garmin</button>` : ""}
@@ -13688,7 +13790,7 @@ window.PulseViews = (function () {
       const hints = {
         running: "Track your runs, miles, and personal bests here. Tap + Add Entry whenever you finish a run.",
         disc_golf: "Log your disc golf rounds and discs in your bag — green means under par!",
-        wellness: "Check your daily steps, workouts, sleep, and mood at a glance.",
+        wellness: "Pick Sleep, Activity, Body, Hydration, Mood or Workouts on the left, or check them all at a glance here.",
         spark: "Keep track of weekly Walmart Spark pay, tips, and tax-deductible miles.",
         paystubs: "Record your paychecks from each job to see how much you bring home.",
         taxes: "See your estimated taxes and key filing dates in plain numbers.",
@@ -15845,7 +15947,7 @@ window.PulseViews = (function () {
     file_cabinet: "Encrypted file archive",
     passwords: "Login vault",
     disc_golf: "Bag, courses & rounds",
-    wellness: "Workouts & metrics",
+    wellness: "Sleep, activity, body & workouts",
     medications: "Doses & schedule",
     cycle_tracker: "Cycle logging",
     diet_tracker: "Meals & macros",
@@ -16534,11 +16636,8 @@ window.PulseViews = (function () {
     { key: "safe_vault", icon: "🔐", defaultLabel: "Legacy Vault", group: "System" },
     { key: "passwords", icon: "🔑", defaultLabel: "Passwords", group: "Life & Assets" },
     { key: "tree:disc_golf", icon: "◎", defaultLabel: "Disc Golf", group: "Hobbies & Health" },
-    { key: "wellness", icon: "♥", defaultLabel: "Health & Wellness", group: "Hobbies & Health" },
-    { key: "medications", icon: "💊", defaultLabel: "Medications", group: "Hobbies & Health" },
-    { key: "diet_tracker", icon: "🥗", defaultLabel: "Diet Tracker", group: "Hobbies & Health" },
-    { key: "tree:wellness", icon: "💪", defaultLabel: "Workouts & Running", group: "Hobbies & Health" },
-    { key: "tree:running", icon: "🏃", defaultLabel: "Running Log", group: "Hobbies & Health" },
+    { key: "tree:wellness", icon: "♥", defaultLabel: "Health & Wellness", group: "Hobbies & Health" },
+    { key: "running", icon: "🏃", defaultLabel: "Running", group: "Hobbies & Health" },
     { key: "dev_plans", icon: "📋", defaultLabel: "Plans & Roadmap", group: "System" },
     { key: "ai_assistant", icon: "🤖", defaultLabel: "AI Assistant", group: "System" },
     { key: "settings", icon: "⚙", defaultLabel: "Settings & Rules", group: "System" },
@@ -17053,7 +17152,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.21.2";
+    const appVer = meta.app_version || "10.21.3";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

@@ -73,7 +73,7 @@
     creditBureau: "average",
     checkinDate: "",
     garminMfaPending: null,
-    openTrees: { disc_golf: false, wellness: false, running: false, taxes: false },
+    openTrees: { disc_golf: false, wellness: true, taxes: false },
     taxCenterYear: "",
     rtTab: "today",
     rtCat: "all",
@@ -178,7 +178,11 @@
     email: ["Mail", () => "Zero-storage live IMAP/SMTP inbox • 5 layouts & smart sorting"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     social: ["Social", () => "Profile, players, compare, feed, leaderboards, friends & privacy"],
-    wellness: ["Wellness", () => "Daily workouts, streaks, sleep, weight, water, steps & mood trends"],
+    wellness: ["Health & Wellness", () => {
+      const t = state.wellnessTab || "metrics";
+      const sub = { sleep: "Sleep", activity: "Activity & Steps", body: "Body & Weight", hydration: "Hydration", mood: "Mood & Energy", workouts: "Workouts", plans: "Workouts · Plans", supplements: "Supplements" }[t];
+      return sub ? `${sub}: trends, daily log & quick logging` : "Overview of sleep, activity, body, hydration, mood & workouts";
+    }],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
     cycle_tracker: ["Cycle & Period Tracker", () => "Private local-first period, symptom, intimacy, IUD & contraception tracker linked to meds & reminders"],
     diet_tracker: ["Diet & Nutrition Tracker", () => "Calories, macros, hydration, 60+ offline foods, fasting timer, trends & TDEE calculator"],
@@ -189,7 +193,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.2"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.3"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2117,6 +2121,7 @@
     { id: "money", label: "Money" },
     { id: "work", label: "Work & Taxes" },
     { id: "health", label: "Health & Fitness" },
+    { id: "sports", label: "Sports & Activities" },
     { id: "school", label: "School & Life" },
     { id: "tools", label: "Tools & Security" },
     { id: "system", label: "System" },
@@ -2128,23 +2133,34 @@
     overview: "money", transactions: "money", accounts: "money", trends: "daily",
     goals: "money", financial_plans: "money", credit: "money", investments: "money", metrics: "money",
     paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
-    wellness: "health", cycle_tracker: "health", diet_tracker: "health", medications: "health", "tree:wellness": "health", "tree:running": "health", "tree:disc_golf": "health",
+    "tree:wellness": "health", running: "sports", "tree:disc_golf": "sports",
     school: "school", assignments: "school", vehicles: "school", schedule: "school",
     file_cabinet: "tools", passwords: "tools", safe_vault: "system",
     household: "system", server_admin: "system", my_data: "system", settings: "system", help: "system", dev_plans: "system", ai_assistant: "system", changelog: "system",
   };
 
-  const DEFAULT_SB_PARENTS = {
-    medications: "wellness",
-  };
+  // Medications / Cycle / Diet are now children of the Health & Wellness tree (no sidebar nesting needed).
+  const DEFAULT_SB_PARENTS = {};
+  // Keys that older saved sidebar layouts used: map them onto the current node keys.
+  const SB_KEY_ALIASES = { "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "" };
 
   function _getSidebarLayout(s) {
     let raw = {};
     try { raw = JSON.parse((s && s.sidebar_layout_json) || "{}") || {}; } catch { raw = {}; }
     const headers = Array.isArray(raw.headers) && raw.headers.length ? raw.headers.filter((h) => h && h.id) : DEFAULT_SB_HEADERS.map((h) => ({ ...h }));
-    const assignments = { ...DEFAULT_SB_ASSIGNMENTS, ...(raw.assignments && typeof raw.assignments === "object" ? raw.assignments : {}) };
+    const hasSports = headers.some((h) => h.id === "sports");
+    const savedAssign = {};
+    if (raw.assignments && typeof raw.assignments === "object") {
+      Object.entries(raw.assignments).forEach(([k, g]) => {
+        const nk = Object.prototype.hasOwnProperty.call(SB_KEY_ALIASES, k) ? SB_KEY_ALIASES[k] : k;
+        if (nk) savedAssign[nk] = g;
+      });
+    }
+    const assignments = { ...DEFAULT_SB_ASSIGNMENTS, ...savedAssign };
+    // Custom header sets that predate "Sports & Activities" keep Running / Disc Golf in Health & Fitness.
+    if (!hasSports) Object.keys(assignments).forEach((k) => { if (assignments[k] === "sports") assignments[k] = "health"; });
     const parents = (raw.parents && typeof raw.parents === "object") ? { ...raw.parents } : { ...DEFAULT_SB_PARENTS };
-    const order = Array.isArray(raw.order) ? raw.order : [];
+    const order = (Array.isArray(raw.order) ? raw.order : []).map((k) => (Object.prototype.hasOwnProperty.call(SB_KEY_ALIASES, k) ? SB_KEY_ALIASES[k] : k)).filter(Boolean);
     const custom_items = Array.isArray(raw.custom_items) ? raw.custom_items.filter((x) => x && x.id && x.label) : [];
     return { headers, assignments, parents, order, custom_items };
   }
@@ -2278,10 +2294,8 @@
     if (taxWrap) putNode("tree:taxes", taxWrap);
     const dgWrap = navList.querySelector(':scope > [data-section-key="disc_golf"]');
     if (dgWrap) putNode("tree:disc_golf", dgWrap);
-    const runSep = navList.querySelector("#nav-running-separate");
-    if (runSep) putNode("tree:running", runSep);
-    const fitComb = navList.querySelector("#nav-fitness-combined");
-    if (fitComb) putNode("tree:wellness", fitComb);
+    const healthTree = navList.querySelector("#nav-health-tree");
+    if (healthTree) putNode("tree:wellness", healthTree);
 
     // Build custom link/file buttons
     const customNodes = [];
@@ -2466,6 +2480,28 @@
 
   // The old 401(k) page is now a tab of Investments & Retirement. Every entry point (sidebar, launcher,
   // search, quick add, saved start view, custom layouts) can still say "k401"; fold it into the merged app.
+  function fitnessNavMode(settings) {
+    const m = String((settings && settings.fitness_nav_mode) || "separate");
+    return m === "workouts_only" || m === "running_only" ? m : "separate"; // legacy "combined" == both, as separate entries
+  }
+
+  /** Health & Wellness: a metric tab whose toggle is off falls back to the Overview (data is kept). */
+  function normalizeHealthView() {
+    if (state.view !== "wellness") return;
+    const st = (state.meta && state.meta.settings) || {};
+    const on = {
+      sleep: st.wellness_sleep_enabled !== "false",
+      activity: st.wellness_steps_enabled !== "false",
+      body: st.wellness_weight_enabled !== "false",
+      hydration: st.wellness_hydration_enabled !== "false",
+      mood: st.wellness_mood_enabled !== "false",
+      supplements: st.wellness_supplements_enabled === "true",
+    };
+    const t = state.wellnessTab;
+    if (Object.prototype.hasOwnProperty.call(on, t) && !on[t]) state.wellnessTab = "metrics";
+    if ((t === "workouts" || t === "plans") && fitnessNavMode(st) === "running_only") state.wellnessTab = "metrics";
+  }
+
   function normalizeInvestView() {
     if (state.view === "k401") { state.view = "investments"; state.invTab = "k401"; }
     // Subscriptions & Bills and Smart Detectors are now tabs of Transactions & Bills.
@@ -2490,6 +2526,7 @@
     if (stAll.dev_everything_tab_enabled !== "true") disabled.add("everything");
     // Redirect gracefully if current view was disabled
     normalizeInvestView();
+    normalizeHealthView();
     if (state.view === "investments" ? (disabled.has("investments") && disabled.has("k401")) : disabled.has(state.view)) {
       state.view = "complete_overview";
     }
@@ -2566,16 +2603,31 @@
     document.querySelectorAll("[data-school-app]").forEach((el) => {
       if (schoolSingle) el.classList.add("hidden");
     });
-    // Fitness Navigation Mode: combined | separate | workouts_only | running_only (v4.1.0)
-    const fitMode = String(stAll.fitness_nav_mode || "combined");
-    const wellOn = !disabled.has("wellness");
-    const runOn = !disabled.has("running");
-    const fitCombEl = document.getElementById("nav-fitness-combined");
-    const fitWorkSep = document.getElementById("nav-workouts-separate");
-    const fitRunSep = document.getElementById("nav-running-separate");
-    if (fitCombEl) fitCombEl.classList.toggle("hidden", !(fitMode === "combined" && (wellOn || runOn)));
-    if (fitWorkSep) fitWorkSep.classList.toggle("hidden", !(wellOn && (fitMode === "separate" || fitMode === "workouts_only")));
-    if (fitRunSep) fitRunSep.classList.toggle("hidden", !(runOn && (fitMode === "separate" || fitMode === "running_only")));
+    // Health & Wellness tree children + standalone Running entry.
+    // fitness_nav_mode: separate (default; legacy "combined" reads the same) | workouts_only | running_only
+    const fitMode = fitnessNavMode(stAll);
+    const healthChildOn = {
+      sleep: stAll.wellness_sleep_enabled !== "false",
+      activity: stAll.wellness_steps_enabled !== "false",
+      body: stAll.wellness_weight_enabled !== "false",
+      hydration: stAll.wellness_hydration_enabled !== "false",
+      mood: stAll.wellness_mood_enabled !== "false",
+      workouts: fitMode !== "running_only",
+      supplements: stAll.wellness_supplements_enabled === "true",
+    };
+    document.querySelectorAll("#nav-health-tree [data-health-child]").forEach((el) => {
+      const k = el.dataset.healthChild;
+      if (Object.prototype.hasOwnProperty.call(healthChildOn, k)) {
+        el.classList.toggle("hidden", disabled.has("wellness") || !healthChildOn[k]);
+      }
+    });
+    const healthTreeEl = document.getElementById("nav-health-tree");
+    if (healthTreeEl) {
+      const anyChild = Array.from(healthTreeEl.querySelectorAll("[data-health-child]")).some((el) => !el.classList.contains("hidden"));
+      healthTreeEl.classList.toggle("hidden", !anyChild);
+    }
+    const runNavBtn = document.getElementById("nav-running-btn");
+    if (runNavBtn) runNavBtn.classList.toggle("hidden", disabled.has("running") || fitMode === "workouts_only");
     // Hide section group headers whose following buttons are all hidden
     document.querySelectorAll("[data-nav-group]").forEach((hdr) => {
       let next = hdr.nextElementSibling;
@@ -2603,8 +2655,8 @@
     document.querySelectorAll(".nav-tree-child").forEach((c) => {
       const subMatch =
         (c.dataset.view === "disc_golf" && state.view === "disc_golf" && c.dataset.subtab === state.dgTab) ||
-        (c.dataset.view === "wellness" && state.view === "wellness" && c.dataset.subtab === state.wellnessTab) ||
-        (c.dataset.view === "running" && state.view === "running" && c.dataset.subtab === state.runTab);
+        (c.dataset.view === "wellness" && state.view === "wellness" && (c.dataset.subtab === state.wellnessTab || (c.dataset.subtabAlso && c.dataset.subtabAlso === state.wellnessTab))) ||
+        (!c.dataset.subtab && c.dataset.view === state.view);
       c.classList.toggle("active", subMatch);
     });
     // Show/hide individual depth modes & ensure active mode is always enabled (v2.0.B-beta)
@@ -2714,6 +2766,7 @@
   }
   async function renderCurrentView() {
     normalizeInvestView();
+    normalizeHealthView();
     await flushNoteAutosave(); // never drop unsaved note edits when the view re-renders
     window.__llCurrentView = state.view;
     _recordDesktopModuleInteraction(state.view);
@@ -6200,19 +6253,36 @@
     });
   }
 
+  /** Daily series (oldest -> newest, last 60 logged days) for one Health & Wellness metric. */
+  function wellnessSeries(data, metric) {
+    const field = { weight: "weight_lbs", sleep: "sleep_hours", steps: "steps", water: "water_oz", mood: "mood", energy: "energy" }[metric];
+    if (!field) return [];
+    const rows = (data.daily || []).filter((d) => d[field] != null && d[field] !== "" && Number(d[field]) > 0).slice(0, 60).reverse();
+    return rows.map((d) => {
+      const dt = new Date(d.date + "T00:00:00");
+      return { date: d.date, label: isNaN(dt) ? d.date : dt.toLocaleDateString(undefined, { month: "short", day: "numeric" }), value: Number(d[field]) };
+    });
+  }
+
+  /** Which metric the current Health & Wellness tab charts (null = the Overview picker decides). */
+  function wellnessTabMetric() {
+    return { sleep: "sleep", body: "weight", activity: "steps", hydration: "water", mood: state.wellnessMoodSeries === "energy" ? "energy" : "mood" }[state.wellnessTab] || null;
+  }
+
   function drawWellnessCharts(data) {
-    const metric = state.wellnessMetric || "weight";
-    const pts = (data.trends && data.trends[metric]) || [];
+    const metric = wellnessTabMetric() || state.wellnessMetric || "weight";
+    const pts = (data.trends && data.trends[metric] && !wellnessTabMetric()) ? data.trends[metric] : wellnessSeries(data, metric);
     const el = document.getElementById("well-trend-chart");
     if (el) {
       const valEl = document.getElementById("well-hero-val");
       const deltaEl = document.getElementById("well-hero-delta");
-      const unit = metric === "weight" ? " lb" : metric === "sleep" ? "h" : metric === "water" ? " oz" : "";
+      const unit = metric === "weight" ? " lb" : metric === "sleep" ? "h" : metric === "water" ? " oz" : (metric === "mood" || metric === "energy") ? "/5" : "";
+      const colors = { weight: "#3b82f6", sleep: "#a78bfa", steps: "#00c805", water: "#06b6d4", mood: "#22c55e", energy: "#f59e0b" };
       C.drawRobinhoodLine(el, {
         height: 205,
         points: pts,
-        color: metric === "weight" ? "#3b82f6" : metric === "sleep" ? "#a78bfa" : "#00c805",
-        valueFormat: metric === "weight" || metric === "sleep" ? "number" : "integer",
+        color: colors[metric] || "#00c805",
+        valueFormat: metric === "weight" || metric === "sleep" || metric === "mood" || metric === "energy" ? "number" : "integer",
         unit,
         showYAxis: true,
         onHover: (pt) => {
@@ -12433,7 +12503,7 @@
             overview: "money", transactions: "money", accounts: "money", subscriptions: "money", goals: "money",
             investments: "money",
             paystubs: "work", school: "work",
-            wellness: "health", medications: "health", "tree:disc_golf": "health",
+            "tree:wellness": "health", running: "health", "tree:disc_golf": "health",
             file_cabinet: "system", passwords: "system", settings: "system",
           };
           next.parents = {
@@ -12441,10 +12511,9 @@
             metrics: "overview", credit: "investments",
             work_schedule: "paystubs", spark: "paystubs", "tree:taxes": "paystubs",
             assignments: "school", vehicles: "school", schedule: "school",
-            medications: "wellness", "tree:running": "wellness",
             household: "settings", my_data: "settings", help: "settings", changelog: "settings",
           };
-          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "complete_overview", "overview", "transactions", "accounts", "goals", "investments", "paystubs", "school", "wellness", "medications", "tree:disc_golf", "file_cabinet", "passwords", "settings"];
+          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "complete_overview", "overview", "transactions", "accounts", "goals", "investments", "paystubs", "school", "tree:wellness", "running", "tree:disc_golf", "file_cabinet", "passwords", "settings"];
         } else if (pid === "daily") {
           next.headers = [
             { id: "daily", label: "Daily Essentials" },
@@ -18888,6 +18957,7 @@ Script.complete();`;
     "[data-run-weeks]",
     "[data-well-tab]",
     "[data-well-metric]",
+    "[data-well-mood-series]",
     "[data-sub-tab]",
     "[data-sub-filter]",
     "[data-veh-tab]",
@@ -19040,13 +19110,12 @@ Script.complete();`;
           state.openTrees.disc_golf = true;
         } else if (state.view === "wellness") {
           state.wellnessTab = navBtn.dataset.subtab;
-          state.openTrees.wellness = true;
-          if (navBtn.dataset.subtab === "workouts") state.openTrees.fitness = true;
         } else if (state.view === "running") {
           state.runTab = navBtn.dataset.subtab;
-          state.openTrees.running = true;
-          state.openTrees.fitness = true;
         }
+      }
+      if (state.view === "wellness" || state.view === "medications" || state.view === "cycle_tracker" || state.view === "diet_tracker") {
+        state.openTrees.wellness = true;
       }
       document.getElementById("sidebar").classList.remove("open");
       renderCurrentView();
@@ -19996,6 +20065,8 @@ Script.complete();`;
     if (wellTab) { state.wellnessTab = wellTab.dataset.wellTab; renderCurrentView(); return; }
     const wellMet = e.target.closest("[data-well-metric]");
     if (wellMet) { state.wellnessMetric = wellMet.dataset.wellMetric; renderCurrentView(); return; }
+    const wellMood = e.target.closest("[data-well-mood-series]");
+    if (wellMood) { state.wellnessMoodSeries = wellMood.dataset.wellMoodSeries; renderCurrentView(); return; }
     const waterAddBtn = e.target.closest("[data-water-add-oz]");
     if (waterAddBtn) {
       const dz = Number(waterAddBtn.dataset.waterAddOz || 0);
@@ -24490,7 +24561,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.21.2";
+      s.src = "/ai_assistant.js?v=12.21.3";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

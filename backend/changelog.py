@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "12.21.3",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.21.3 — Roomier Health & Wellness + standalone Running",
+        "highlights": [
+            "Health & Wellness is now an expandable sidebar tree with its own pages for Overview, Sleep, Activity & Steps, Body & Weight, Hydration, Mood & Energy, Workouts & Plans, Supplements and Medications (Cycle/Diet when on)",
+            "Running is its own app under a new Sports & Activities group with Disc Golf (Overview, Activities, PBs, Shoes, Import & Garmin); all runs, shoes and Garmin syncs unchanged",
+            "Workout Plans moved inside Workouts; Workouts & Running layout setting is now Both / Workouts only / Running only (old Combined reads as Both)",
+            "Mobile: Health & Wellness gets Sleep/Activity/Body/Hydration/Mood segments; hub splits into Health & Wellness and Sports & Activities",
+        ],
+    },
+    {
         "version": "12.21.2",
         "date": "2026-12-28",
         "channel": "release",
