@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.19.3"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.19.4"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -4054,6 +4054,11 @@
         <label>Due Day (1–31)</label>
         <input type="number" min="1" max="31" name="due_day" value="${V.esc(a.due_day ?? "")}" />
       </div>
+      ${existing ? `<div class="form-field" data-acc-field="due_override">
+        <label>Next payment due (one time) <span class="muted" style="font-weight:400">(optional)</span></label>
+        <input type="date" name="due_override" value="${V.esc(a.due_override || "")}" />
+        <div class="muted" style="font-size:10.5px;margin-top:3px">Use this if the app picked the wrong month (for example it says February but January is still unpaid). It changes just this one payment; after you pay it, the app goes back to your Due Day. Clear the date to undo.</div>
+      </div>` : ""}
       <div class="form-field full" data-acc-field="payment_match_code">
         <label>Auto-Pay / Loan # Match Code(s) <span class="muted" style="font-weight:400">(optional)</span></label>
         <input type="text" name="payment_match_code" value="${V.esc(a.payment_match_code || "")}" maxlength="160" placeholder="e.g. 0220, Loan 0220" />
@@ -4114,6 +4119,7 @@
       setAccVis("apr", showAll || ((isCC || isLoan) && advOn));
       setAccVis("monthly_payment", showAll || isP4 || isLoan || (isCC && advOn));
       setAccVis("due_day", showAll || isCC || isLoan);
+      setAccVis("due_override", showAll || isCC || isLoan);
       setAccVis("payment_match_code", showAll || isCC || isLoan || isP4);
       setAccVis("loan_subsidy_type", showAll || ty === "student_loan" || (isLoan && advOn));
       setAccVis("payment_start_date", showAll || isLoan);
@@ -7214,7 +7220,7 @@
             .join("")}
         </select>
       </div>
-      <div class="form-field"><label>Next Due Date</label><input type="date" name="next_due_date" id="sub-due-date-inp" value="${V.esc(s.next_due_date || todayISO())}" required /></div>
+      <div class="form-field"><label>Next Due Date</label><input type="date" name="next_due_date" id="sub-due-date-inp" value="${V.esc(s.next_due_date || todayISO())}" required /><div class="muted" style="font-size:10.5px;margin-top:3px">Moving this earlier fixes just this one payment (for example if it skipped a month); your due day stays the same.</div></div>
       <div class="form-field"><label>Anchored Due Day (1–31)</label><input type="number" min="1" max="31" name="due_day" id="sub-due-day-inp" value="${V.esc(s.due_day ?? (s.next_due_date ? Number(String(s.next_due_date).slice(8, 10)) || "" : ""))}" placeholder="e.g. 25" /><div class="muted" style="font-size:10.5px;margin-top:3px">Paying early marks Paid early &amp; keeps this due date anchored.</div></div>
       <div class="form-field"><label>Pull From Account</label>
         <select name="account_id">
@@ -20695,6 +20701,14 @@ Script.complete();`;
       openLinkTransferModal(Number(linkTx.dataset.linkTx));
       return;
     }
+    const clrDue = e.target.closest("[data-clear-due-override]");
+    if (clrDue) {
+      e.preventDefault();
+      api(`/api/accounts/${clrDue.dataset.clearDueOverride}/due-override`, { method: "PUT", body: JSON.stringify({ date: "" }) })
+        .then(() => { toast("Back to your normal due day"); return renderCurrentView(); })
+        .catch((err) => toast(err.message, true));
+      return;
+    }
     const editAcc = e.target.closest("[data-edit-acc]");
     if (editAcc) {
       const item = state.accounts.find((x) => String(x.id) === editAcc.dataset.editAcc);
@@ -24122,7 +24136,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.19.3";
+      s.src = "/ai_assistant.js?v=12.19.4";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

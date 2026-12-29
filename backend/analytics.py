@@ -88,6 +88,17 @@ def _safe_float(v: Any, default: float = 0.0) -> float:
         return default
 
 
+def _acc_due_override(conn: sqlite3.Connection, account: dict[str, Any], overrides: dict[str, Any]) -> dt.date | None:
+    """User's one-time next-payment date for a loan/card (see subscriptions.set_due_override); None when not set/used up."""
+    try:
+        if not overrides or f"acc:{int(account['id'])}" not in overrides:
+            return None
+        from .subscriptions import account_due_override
+        return account_due_override(conn, account, overrides)
+    except Exception:
+        return None
+
+
 def _range_start_date(range_key: str, today: dt.date) -> dt.date:
     rk = (range_key or "3M").upper()
     if rk == "1W":
@@ -129,10 +140,17 @@ def fetch_accounts_summary(conn: sqlite3.Connection) -> dict[str, Any]:
     other_loan_balance = 0.0
     pending_deposits = 0.0
 
+    try:
+        from .subscriptions import load_due_overrides as _load_due_ovs_fas
+        _ovs_fas = _load_due_ovs_fas(conn)
+    except Exception:
+        _ovs_fas = {}
     for a in rows:
         bal = _safe_float(a["balance"])
         t = a["type"]
         meta = ACCOUNT_TYPES.get(t, {"label": t, "group": "cash", "is_liability": False})
+        _ovd = _acc_due_override(conn, a, _ovs_fas) if (t != "pay_in_4" and meta["is_liability"]) else None
+        a["due_override"] = _ovd.isoformat() if _ovd else ""
         a["type_label"] = meta["label"]
         a["group"] = meta["group"]
         a["is_liability"] = meta["is_liability"]
@@ -1484,6 +1502,11 @@ def compute_dashboard(conn: sqlite3.Connection, range_key: str = "3M") -> dict[s
 
     # Upcoming Pay in 4 & bills
     upcoming = []
+    try:
+        from .subscriptions import load_due_overrides as _load_due_ovs
+        _due_ovs = _load_due_ovs(conn)
+    except Exception:
+        _due_ovs = {}
     for a in acc_summary["accounts"]:
         if a["type"] == "pay_in_4" and _safe_float(a["balance"]) > 0:
             rem_inst = max(1, int(a.get("installments_total") or 4) - int(a.get("installments_paid") or 0))
@@ -1500,8 +1523,9 @@ def compute_dashboard(conn: sqlite3.Connection, range_key: str = "3M") -> dict[s
                     "progress": f"{a.get('installments_paid') or 0}/{a.get('installments_total') or 4}",
                 }
             )
-        elif a["is_liability"] and a.get("due_day") and _safe_float(a["balance"]) > 0:
-            due_day = int(a["due_day"])
+        elif a["is_liability"] and (a.get("due_day") or _acc_due_override(conn, a, _due_ovs)) and _safe_float(a["balance"]) > 0:
+            _ov_d = _acc_due_override(conn, a, _due_ovs)
+            due_day = int(a.get("due_day") or (_ov_d.day if _ov_d else 1))
             cand_year, cand_month = today.year, today.month
             try:
                 due_d = dt.date(cand_year, cand_month, min(due_day, 28))
@@ -1512,9 +1536,11 @@ def compute_dashboard(conn: sqlite3.Connection, range_key: str = "3M") -> dict[s
                 ny = cand_year + (1 if nm > 12 else 0)
                 nm = 1 if nm > 12 else nm
                 due_d = dt.date(ny, nm, min(due_day, 28))
+            if _ov_d:
+                due_d = _ov_d  # one-time date the user set: no payment since then, so don't skip ahead
             try:
                 from .subscriptions import find_account_payment_in_cycle
-                if find_account_payment_in_cycle(conn, a, due_d, window_days=25):
+                if not _ov_d and find_account_payment_in_cycle(conn, a, due_d, window_days=25):
                     nm2 = due_d.month + 1
                     ny2 = due_d.year + (1 if nm2 > 12 else 0)
                     nm2 = 1 if nm2 > 12 else nm2
@@ -2643,9 +2669,20 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
         _add(r["pay_date"], "payday", f"Payday — {r['employer']}", "#00c805", f"Net ${float(r['net_pay'] or 0):,.2f}", "paystubs", float(r["net_pay"] or 0))
 
     # 3. Bills, Pay in 4s & Debt Due Dates
-    for a in conn.execute("SELECT name, type, balance, monthly_payment, due_day, next_due_date FROM accounts WHERE is_active = 1").fetchall():
+    try:
+        from .subscriptions import load_due_overrides as _load_due_ovs_cal
+        _due_ovs_cal = _load_due_ovs_cal(conn)
+    except Exception:
+        _due_ovs_cal = {}
+    for a in conn.execute("SELECT id, name, institution, type, balance, monthly_payment, due_day, next_due_date, mask, COALESCE(payment_match_code, '') AS payment_match_code FROM accounts WHERE is_active = 1").fetchall():
         if float(a["balance"] or 0) <= 0:
             continue
+        _ov_cal = _acc_due_override(conn, dict(a), _due_ovs_cal) if a["type"] in ("credit_card", "car_loan", "student_loan", "loan") else None
+        if _ov_cal:
+            if f"{_ov_cal.year:04d}-{_ov_cal.month:02d}" == f"{yr:04d}-{mo:02d}":
+                _add(_ov_cal.isoformat(), "bill", f"Bill: {a['name']}", "#ff5000", f"~${float(a['monthly_payment'] or 0):,.2f}/mo (date set by you)", "accounts", float(a["monthly_payment"] or 0))
+                continue
+            # override falls in another month: that month's normal bill is replaced only when it is the same month, so keep the usual rule
         if a["type"] == "pay_in_4" and a["next_due_date"]:
             _add(a["next_due_date"], "bill", f"Pay in 4: {a['name']}", "#ff5000", f"Due ~${float(a['monthly_payment'] or 0):,.2f}", "accounts", float(a["monthly_payment"] or 0))
         elif a["type"] in ("credit_card", "car_loan", "student_loan", "loan") and a["due_day"]:
@@ -5380,6 +5417,11 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
     sel_pmc_rem = "COALESCE(payment_match_code, '') AS payment_match_code" if "payment_match_code" in acc_cols_rem else "'' AS payment_match_code"
     sel_def_rem = "COALESCE(is_deferred, 0) AS is_deferred" if "is_deferred" in acc_cols_rem else "0 AS is_deferred"
     sel_psd_rem = "payment_start_date" if "payment_start_date" in acc_cols_rem else "NULL AS payment_start_date"
+    try:
+        from .subscriptions import load_due_overrides as _load_due_ovs_rem
+        _due_ovs_rem = _load_due_ovs_rem(conn)
+    except Exception:
+        _due_ovs_rem = {}
     for r in conn.execute(
         f"""SELECT id, name, institution, type, balance, mask, next_due_date, monthly_payment, original_amount,
                    installments_total, due_day, {sel_pmc_rem}, {sel_def_rem}, {sel_psd_rem}
@@ -5393,7 +5435,10 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
         if int(rd.get("is_deferred") or 0) == 1 or (psd_s and psd_s > today_s):
             continue
         due_s = str(rd.get("next_due_date") or "").strip()
-        if not due_s and rd.get("due_day"):
+        _ov_d = _acc_due_override(conn, rd, _due_ovs_rem) if rd["type"] != "pay_in_4" else None
+        if _ov_d:
+            due_s = _ov_d.isoformat()
+        elif not due_s and rd.get("due_day"):
             dd = min(int(rd["due_day"]), cal_mod.monthrange(today.year, today.month)[1])
             cand = dt.date(today.year, today.month, dd)
             if cand < today - dt.timedelta(days=5):
@@ -5404,7 +5449,7 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
             due_s = cand.isoformat()
         if due_s and due_s <= (today + dt.timedelta(days=45)).isoformat():
             due_d_obj = _parse_date(due_s)
-            if find_account_payment_in_cycle(conn, rd, due_d_obj, window_days=25):
+            if not _ov_d and find_account_payment_in_cycle(conn, rd, due_d_obj, window_days=25):
                 continue
             amt = _safe_float(rd.get("monthly_payment"))
             if amt <= 0 and rd["type"] == "pay_in_4" and rd.get("installments_total"):
@@ -5578,6 +5623,11 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
                     "needs_due_date": bool(sb.get("needs_due_date")),
                 })
     acc_cols_md = {r["name"] for r in conn.execute("PRAGMA table_info(accounts)").fetchall()}
+    try:
+        from .subscriptions import load_due_overrides as _load_due_ovs_md
+        _due_ovs_md = _load_due_ovs_md(conn)
+    except Exception:
+        _due_ovs_md = {}
     sel_pmc_md = "COALESCE(payment_match_code, '') AS payment_match_code" if "payment_match_code" in acc_cols_md else "'' AS payment_match_code"
     for a in conn.execute(f"SELECT id, name, institution, type, balance, monthly_payment, due_day, next_due_date, mask, {sel_pmc_md} FROM accounts WHERE is_active = 1").fetchall() if md_on("bills") else []:
         bal = _safe_float(a["balance"])
@@ -5586,15 +5636,21 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
         ad = dict(a)
         due_d_obj: dt.date | None = None
         title_str = ""
+        _ov_d = None
         if ad["type"] == "pay_in_4" and ad["next_due_date"] and ad["next_due_date"] <= today_s:
             due_d_obj = _parse_date(ad["next_due_date"])
             title_str = f"Pay in 4: {ad['name']}"
+        elif ad["type"] in ("credit_card", "car_loan", "student_loan", "loan") and _acc_due_override(conn, ad, _due_ovs_md):
+            _ov_d = _acc_due_override(conn, ad, _due_ovs_md)  # user set the next payment date once: it replaces the due-day rule
+            if _ov_d <= today:
+                due_d_obj = _ov_d
+                title_str = f"Payment due: {ad['name']}"
         elif ad["type"] in ("credit_card", "car_loan", "student_loan", "loan") and ad["due_day"] and int(ad["due_day"]) == today.day:
             due_d_obj = today
             title_str = f"Payment due: {ad['name']}"
         if not due_d_obj:
             continue
-        paid_tx = find_account_payment_in_cycle(conn, ad, due_d_obj, window_days=25)
+        paid_tx = None if (_ov_d and due_d_obj == _ov_d) else find_account_payment_in_cycle(conn, ad, due_d_obj, window_days=25)
         if paid_tx:
             if str(ad["name"] or "").strip().lower() not in seen_paid_names:
                 bills_due_paid.append({

@@ -5,6 +5,7 @@ from __future__ import annotations
 import calendar
 import datetime as dt
 import hashlib
+import json
 import re
 import sqlite3
 from typing import Any
@@ -106,6 +107,12 @@ def _find_matching_early_payment(
     win = _early_window_days(freq, int(sub.get("custom_days") or 30))
     win_start = (due_date - dt.timedelta(days=win)).isoformat()
     win_end = due_date.isoformat()
+    try:  # user moved this bill's due date back once: older payments can't count for it
+        _ov = load_due_overrides(conn).get(f"sub:{sid}")
+        if _ov and _ov.get("date") == win_end and _ov.get("set_at") and _ov["set_at"] > win_start:
+            win_start = _ov["set_at"]
+    except Exception:
+        pass
     exp_amt = _effective_charge_amount(sub, win_end)
     is_var = bool(sub.get("is_variable"))
     sub_acc_id = sub.get("account_id")
@@ -611,15 +618,88 @@ def process_due_subscriptions(
     }
 
 
+# ---- One-time due date overrides --------------------------------------------------------------------------
+# Setting `due_date_overrides_json` = {"acc:<id>": {"date": "YYYY-MM-DD", "set_at": "YYYY-MM-DD"}, "sub:<id>": {...}}.
+# The user says "this payment is due on <date>" once. While active, payments dated before `set_at` can't push it
+# forward again (that is how a stale/mis-dated payment made the app skip a month). The first payment on or after
+# `set_at` uses it up and the normal due-day logic takes over. Nothing is deleted; clearing it restores the old logic.
+
+def load_due_overrides(conn: sqlite3.Connection) -> dict[str, dict[str, str]]:
+    try:
+        row = conn.execute("SELECT value FROM settings WHERE key = 'due_date_overrides_json'").fetchone()
+        raw = json.loads(row["value"]) if row and row["value"] else {}
+    except Exception:
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            if isinstance(v, dict) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(v.get("date") or "")[:10]):
+                out[str(k)] = {"date": str(v["date"])[:10], "set_at": str(v.get("set_at") or "")[:10]}
+    return out
+
+
+def set_due_override(conn: sqlite3.Connection, key: str, date_iso: str | None, today: dt.date | None = None) -> dict[str, dict[str, str]]:
+    """Set (date_iso) or clear (None) one override and write the setting. Caller commits."""
+    cur = load_due_overrides(conn)
+    if date_iso:
+        cur[key] = {"date": str(date_iso)[:10], "set_at": (today or dt.date.today()).isoformat()}
+    else:
+        cur.pop(key, None)
+    # prune entries long past (a year) so the setting never grows
+    cutoff = ((today or dt.date.today()) - dt.timedelta(days=370)).isoformat()
+    cur = {k: v for k, v in cur.items() if v["date"] >= cutoff}
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES ('due_date_overrides_json', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (json.dumps(cur, separators=(",", ":")),),
+    )
+    return cur
+
+
+def apply_due_override(conn: sqlite3.Connection, key: str, date_s: Any) -> dict[str, Any]:
+    """API entry: set (valid ISO date) or clear ('' / None) an override. Re-saving the same date leaves it untouched
+    (so a form that re-sends the chip's date doesn't restart the 'ignore older payments' clock). Caller commits."""
+    ds = str(date_s or "").strip()[:10]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", ds):
+        ds = ""
+    else:
+        try:
+            dt.date.fromisoformat(ds)
+        except ValueError:
+            ds = ""
+    cur = load_due_overrides(conn).get(key)
+    if ds and cur and cur.get("date") == ds:
+        return {"key": key, "date": ds, "changed": False}
+    if not ds and not cur:
+        return {"key": key, "date": "", "changed": False}
+    set_due_override(conn, key, ds or None)
+    return {"key": key, "date": ds, "changed": True}
+
+
+def account_due_override(conn: sqlite3.Connection, account: dict[str, Any], overrides: dict[str, dict[str, str]] | None = None) -> dt.date | None:
+    """The user's one-time next-payment date for a loan/card, or None when none is set or a payment since then used it up."""
+    ov = (overrides if overrides is not None else load_due_overrides(conn)).get(f"acc:{int(account['id'])}")
+    if not ov:
+        return None
+    d = dt.date.fromisoformat(ov["date"])
+    set_at = ov.get("set_at") or ""
+    if find_account_payment_in_cycle(conn, account, d, window_days=25, min_date=set_at or None):
+        return None
+    return d
+
+
 def find_account_payment_in_cycle(
     conn: sqlite3.Connection,
     account: dict[str, Any],
     due_date: dt.date,
     window_days: int = 25,
+    min_date: str | None = None,
 ) -> dict[str, Any] | None:
-    """Detect whether a loan, credit card, or Pay-in-4 account already has a recorded payment in this billing cycle."""
+    """Detect whether a loan, credit card, or Pay-in-4 account already has a recorded payment in this billing cycle.
+    `min_date` (ISO) ignores payments dated before it (used by one-time due date overrides)."""
     aid = int(account["id"])
     win_start = (due_date - dt.timedelta(days=max(7, int(window_days)))).isoformat()
+    if min_date and min_date > win_start:
+        win_start = min_date
     win_end = max(due_date, dt.date.today()).isoformat()
     exp_amt = abs(float(account.get("monthly_payment") or 0.0))
     tokens = _bill_match_tokens({

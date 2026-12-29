@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "12.19.3"
+APP_VERSION = "12.19.4"
 SCHEMA_VERSION = 35
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -158,6 +158,8 @@ DEFAULT_SETTINGS = {
     "social_auto_approve_matches": "true",
     "social_auto_send_rounds": "true",
     "share_course_pins": "true",
+    "dg_basket_pin_check": "true",
+    "due_date_overrides_json": "{}",
     "social_auto_v6": "false",
     "dg_opt_water_hazard": "false",
     "dg_opt_add_stroke": "false",

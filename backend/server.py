@@ -8688,6 +8688,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                         ),
                     )
                     snapshot_account_balance(conn, aid, bal, as_of)
+                    if "due_override" in body and str(old_d.get("type") or "").lower() != "pay_in_4":
+                        from .subscriptions import apply_due_override
+                        apply_due_override(conn, f"acc:{aid}", body.get("due_override"))
                     conn.commit()
                     auto_pmts = 0
                     auto_bills = 0
@@ -8710,6 +8713,18 @@ class PulseHandler(BaseHTTPRequestHandler):
                         "auto_matched_bills": auto_bills,
                         "auto_cleared_reminders": auto_rems,
                     })
+                    return
+
+                m = re.fullmatch(r"/api/accounts/(\d+)/due-override", path)
+                if m:
+                    aid = int(m.group(1))
+                    if not conn.execute("SELECT 1 FROM accounts WHERE id = ?", (aid,)).fetchone():
+                        self._send_error("Account not found", 404)
+                        return
+                    from .subscriptions import apply_due_override
+                    res = apply_due_override(conn, f"acc:{aid}", body.get("date"))
+                    conn.commit()
+                    self._send_json({"ok": True, **res})
                     return
 
                 m = re.fullmatch(r"/api/accounts/(\d+)/make-payment", path)
@@ -8920,6 +8935,20 @@ class PulseHandler(BaseHTTPRequestHandler):
                             sid,
                         ),
                     )
+                    try:  # due date moved earlier by hand: the old matched payment must not re-skip this cycle
+                        _old_nd = str(old_sub["next_due_date"] or "")[:10] if old_sub else ""
+                        if _old_nd and next_due_s < _old_nd:
+                            from .subscriptions import apply_due_override
+                            apply_due_override(conn, f"sub:{sid}", next_due_s)
+                            conn.execute(
+                                "UPDATE subscriptions SET early_paid_for_due = NULL, early_paid_date = NULL WHERE id = ? AND COALESCE(early_paid_for_due, '') >= ?",
+                                (sid, next_due_s),
+                            )
+                        elif _old_nd and next_due_s != _old_nd:
+                            from .subscriptions import apply_due_override
+                            apply_due_override(conn, f"sub:{sid}", None)
+                    except Exception:
+                        pass
                     conn.commit()
                     self._send_json({"ok": True})
                     return
