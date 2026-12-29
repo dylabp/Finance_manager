@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "12.20.4",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.20.4 — Social: rounds only merge when played in the same Collab Room",
+        "highlights": [
+            "Rounds from different accounts no longer merge in the Social feed unless both players were in the same Collab Room (people keeping their own scores on the same course and day stay separate)",
+            "A solo round that lists friends by name still shows them from your own scorecard, as scorecard only",
+            "Rounds played in a Collab Room now publish their room code so room rounds still merge, each player keeping their own GPS shots",
+        ],
+    },
+    {
         "version": "12.20.3",
         "date": "2026-12-28",
         "channel": "release",
