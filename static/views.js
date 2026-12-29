@@ -2645,7 +2645,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.20.2")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.20.3")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -5184,10 +5184,11 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
               <button type="button" class="btn btn-primary btn-sm" id="btn-sync-smart" ${(!signedIn || !unlocked) ? "disabled" : ""}>⇄ Smart Sync Now</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-push" ${(!signedIn || !unlocked) ? "disabled" : ""}>⇧ Push Local Snapshot</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-push" title="Replace the server copy with this computer's data, overriding the safety checks. The old copy stays restorable under Revisions." ${(!signedIn || !unlocked) ? "disabled" : ""}>⇧ Force Push This Device</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-pull" ${(!signedIn || !unlocked) ? "disabled" : ""}>⇩ Pull Latest Remote</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-view-log">📋 Sync Change Log</button>
             </div>
+            <div class="muted mt-8" style="font-size:11px"><strong>Force Push</strong> makes the server match this computer exactly (use it if a delete won't sync). The replaced copy stays under Revisions.</div>
             <div class="muted mt-8" style="font-size:11px">Every remote pull automatically creates a local <code>pre-sync</code> backup in <strong>Security &amp; Data → Backups</strong> before applying changes.</div>
           </div>
 
@@ -7860,7 +7861,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.20.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.20.3")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -7972,7 +7973,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.20.2")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.20.3")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8612,7 +8613,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.20.2",
+                  appVersion: diag.app_version || "10.20.3",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -16939,7 +16940,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.20.2";
+    const appVer = meta.app_version || "10.20.3";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

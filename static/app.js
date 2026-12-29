@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.20.2"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.20.3"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -22324,7 +22324,7 @@ Script.complete();`;
     };
     document.getElementById("btn-conflict-keep-local").onclick = async () => {
       closeModal();
-      await pushEncryptedSnapshot({ baseRevOverride: remoteRev });
+      await pushEncryptedSnapshot({ baseRevOverride: remoteRev, force: true });
     };
     document.getElementById("btn-conflict-save-both").onclick = async () => {
       try {
@@ -22420,16 +22420,24 @@ Script.complete();`;
       return false;
     }
   }
-  // True when the cloud copy that a smaller push would replace is only sample data on top of what this device already has.
-  async function _remoteLossIsSampleOnly(uid, localUserRows) {
+  // True when whatever a smaller push would replace on the server is explained: either only sample data on top of
+  // what this device already has, or records this device deleted on purpose (judged against the sync base).
+  async function _remoteLossIsExplained(uid, localSnap) {
     try {
       const latest = await syncRelay("GET", "/sync/v1/blobs/latest");
       if (!latest.ok || !latest.data || !latest.data.blob) return false;
       const dec = await window.PulseSyncCrypto.decryptBlob(latest.data.blob, { user_id: uid, blob_type: "snapshot", key_epoch: latest.data.blob.key_epoch });
-      return _snapshotHasSampleRows(dec) && localUserRows >= _countSnapshotUserRows(dec);
+      if (_snapshotHasSampleRows(dec) && _countSnapshotUserRows(localSnap) >= _countSnapshotUserRows(dec)) return true;
+      return _deletesAreExplained(localSnap, dec, await loadDeskSyncBase(), true);
     } catch {
-      return false; // can't prove it's sample-only: keep the protection
+      return false; // can't prove it: keep the protection
     }
+  }
+  // countFallback: with no sync base, a handful of missing rows (<= 3) still counts as a deliberate delete.
+  function _deletesAreExplained(localSnap, remoteSnap, base, countFallback) {
+    const SM = window.LL_SYNCMERGE;
+    if (!SM || !SM.explainedDeletes) return false;
+    return SM.explainedDeletes(localSnap, remoteSnap, base, _SYNC_USER_DATA_TABLES, { countFallback }).ok;
   }
   function _summarizeSnapshotCounts(snap) {
     const t = (snap && snap.tables) || {};
@@ -22544,11 +22552,16 @@ Script.complete();`;
     }
   }
 
-  async function pushEncryptedSnapshot({ baseRevOverride = null, silent = false, allowBlankOverwrite = false, sampleShrinkOk = false } = {}) {
+  // shrinkOk: the smaller snapshot was already shown to be a deliberate change (sample data gone, or records this
+  // device deleted), so skip the blank/shrink guard and tell the server to accept it.
+  // force: a true override (Advanced -> Force Push): ignores the guards and, if another device pushed meanwhile,
+  // re-reads the latest revision and retries once instead of merging.
+  async function pushEncryptedSnapshot({ baseRevOverride = null, silent = false, allowBlankOverwrite = false, shrinkOk = false, force = false, _forceRetried = false } = {}) {
     if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) {
       if (!silent) toast("Unlock your sync encryption key first.", true);
       return;
     }
+    if (force) allowBlankOverwrite = true;
     await ensureSampleClearedForSync();
     state.sync.busy = true;
     state.sync.lastError = "";
@@ -22561,28 +22574,33 @@ Script.complete();`;
       const localUserRows = _countSnapshotUserRows(snapshot);
 
       // SAFETY GUARD: Never overwrite a populated server snapshot with a blank or drastically shrunk local database!
-      if (!allowBlankOverwrite) {
+      // A delete is allowed through: if the records this device lacks are ones it had agreed on with the server and
+      // then deleted (judged against the sync base), the smaller copy is deliberate, not a wipe.
+      let deleteExplained = false;
+      if (!allowBlankOverwrite && !shrinkOk) {
         try {
           const chkLatest = await syncRelay("GET", "/sync/v1/blobs/latest");
           if (chkLatest.ok && chkLatest.data && chkLatest.data.blob && Number(chkLatest.data.latest_rev || 0) > 0) {
-            let remoteRows = 0;
+            let remoteRows = 0, rDec = null;
             try {
-              const rDec = await window.PulseSyncCrypto.decryptBlob(chkLatest.data.blob, { user_id: uid, blob_type: "snapshot", key_epoch: chkLatest.data.blob.key_epoch });
+              rDec = await window.PulseSyncCrypto.decryptBlob(chkLatest.data.blob, { user_id: uid, blob_type: "snapshot", key_epoch: chkLatest.data.blob.key_epoch });
               remoteRows = _countSnapshotUserRows(rDec);
             } catch {
               remoteRows = Number(chkLatest.data.blob.size_bytes || 0) > 2048 ? 1 : 0;
             }
             const isBlank = localUserRows === 0 && remoteRows > 0;
             const isShrink = remoteRows >= 10 && localUserRows < Math.max(3, Math.floor(remoteRows * 0.25));
-            if (isBlank || isShrink) {
+            if ((isBlank || isShrink) && rDec && _deletesAreExplained(snapshot, rDec, await loadDeskSyncBase(), !isBlank)) {
+              deleteExplained = true; // a blank device never gets the "few rows" shortcut: it needs a real base
+            } else if (isBlank || isShrink) {
               const msg = isBlank
                 ? `⛔ Blocked blank overwrite: this device has 0 user records while the server (r${chkLatest.data.latest_rev}) has ${remoteRows}+ record(s). Pull your data instead!`
                 : `⛔ Blocked shrink overwrite: this device has only ${localUserRows} record(s) vs ${remoteRows} on server (r${chkLatest.data.latest_rev}). Pull first to prevent data loss!`;
-              state.sync.lastError = msg;
+              state.sync.lastError = `${msg} If you deleted these on purpose, use Settings → Sync → Force Push.`;
               state.sync.busy = false;
               updateSidebarSyncBtn();
               if (!silent) {
-                const pullInstead = confirm(`${msg}\n\nClick OK to PULL your server data onto this laptop now (recommended).\nClick Cancel to abort.`);
+                const pullInstead = confirm(`${msg}\n\nClick OK to PULL your server data onto this laptop now (recommended).\nClick Cancel to abort.\n\nDeleted them on purpose? Cancel, then use Settings → Sync → Force Push this device.`);
                 if (pullInstead) await pullEncryptedSnapshot(null);
               }
               return;
@@ -22619,19 +22637,27 @@ Script.complete();`;
         aad: enc.aad,
         ciphertext: enc.ciphertext,
         ciphertext_sha256: enc.ciphertext_sha256,
-      }, null, (allowBlankOverwrite || sampleShrinkOk) ? { "X-LifeLedger-Allow-Shrink": "1" } : null);
+      }, null, (allowBlankOverwrite || shrinkOk || deleteExplained) ? { "X-LifeLedger-Allow-Shrink": "1" } : null);
       if (res.status === 409) {
         state.sync.busy = false;
         updateSidebarSyncBtn();
         if (res.data && res.data.code === "shrink_blocked") {
-          // The cloud copy was bigger only because it held sample data (older builds uploaded it): safe to replace.
-          if (!sampleShrinkOk && await _remoteLossIsSampleOnly(uid, localUserRows)) {
-            return pushEncryptedSnapshot({ baseRevOverride, silent, sampleShrinkOk: true });
+          // The cloud copy was bigger only because it held sample data (older builds uploaded it) or records this
+          // device deleted on purpose: safe to replace.
+          if (!shrinkOk && await _remoteLossIsExplained(uid, snapshot)) {
+            return await pushEncryptedSnapshot({ baseRevOverride, silent, shrinkOk: true });
           }
           const msg = res.data.error || "Server blocked a drastic shrink overwrite to protect your cloud data.";
           state.sync.lastError = msg;
           if (!silent) toast(msg, true);
           return;
+        }
+        if (force && !_forceRetried) {
+          // Another device pushed in between: a force push still wins. Re-read the latest revision and replace it.
+          const lr = await syncRelay("GET", "/sync/v1/blobs/latest");
+          if (lr.ok && lr.data && Number(lr.data.latest_rev || 0) > 0) {
+            return await pushEncryptedSnapshot({ baseRevOverride: Number(lr.data.latest_rev), silent, force: true, _forceRetried: true });
+          }
         }
         if (baseRevOverride === null) {
           await runSmartSync({ silent });
@@ -22679,6 +22705,34 @@ Script.complete();`;
       state.sync.busy = false;
       updateSidebarSyncBtn();
     }
+  }
+
+  // Advanced -> "Force Push This Device": make the server copy exactly this computer's data. Skips the blank/shrink
+  // guards, replaces whatever revision is latest (even if another device just pushed), and records the new base so
+  // other devices treat anything missing here as deleted. The replaced revision stays restorable under Revisions.
+  async function forcePushLocalSnapshot() {
+    if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) {
+      openQuickUnlockSyncModal(() => forcePushLocalSnapshot());
+      return;
+    }
+    if (state.sync.busy) return;
+    let localRows = null;
+    try { localRows = _countSnapshotUserRows(await api("/api/sync/export-snapshot")); } catch {}
+    const latest = await syncRelay("GET", "/sync/v1/blobs/latest").catch(() => null);
+    if (!latest || !latest.ok) {
+      toast((latest && latest.data && latest.data.error) || "Could not reach the sync server, so nothing was changed.", true);
+      return;
+    }
+    const srvRev = Number(latest.data.latest_rev || 0);
+    const warnBlank = localRows === 0 && srvRev > 0;
+    const ok = confirm(
+      `Force push: replace the server copy (rev ${srvRev}) with this computer's data${localRows != null ? ` (${localRows} record${localRows === 1 ? "" : "s"})` : ""}?\n\n` +
+      "Other devices will receive this version, and anything missing here will be removed from them too. " +
+      "The current server copy stays saved and can be restored under Revisions." +
+      (warnBlank ? "\n\n⚠ This computer has NO records, so this will empty your cloud copy." : "")
+    );
+    if (!ok) return;
+    await pushEncryptedSnapshot({ baseRevOverride: srvRev, force: true });
   }
 
   async function pullEncryptedSnapshot(targetRev = null) {
@@ -23962,7 +24016,7 @@ Script.complete();`;
     const smartBtn = document.getElementById("btn-sync-smart");
     if (smartBtn) smartBtn.onclick = () => runSmartSync();
     const pushBtn = document.getElementById("btn-sync-push");
-    if (pushBtn) pushBtn.onclick = () => pushEncryptedSnapshot();
+    if (pushBtn) pushBtn.onclick = () => forcePushLocalSnapshot();
     const pullBtn = document.getElementById("btn-sync-pull");
     if (pullBtn) pullBtn.onclick = () => {
       if (confirm("Pull latest encrypted snapshot from server?\n\nAn automatic pre-sync backup of your local database will be saved first.")) pullEncryptedSnapshot();
@@ -24284,7 +24338,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.20.2";
+      s.src = "/ai_assistant.js?v=12.20.3";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

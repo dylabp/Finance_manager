@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "12.20.3",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.20.3 — Deleting your only items now syncs + Force Push",
+        "highlights": [
+            "A delete is no longer mistaken for a wipe: records you deleted on purpose (judged against the sync base) now pass the blank/shrink safety guard on desktop and phone",
+            "New Force Push This Device (Settings → Sync) and Force Push This Phone (More): make the server match this device exactly; the replaced copy stays restorable under Revisions",
+            "Keep Mine in the sync conflict sheet now truly overrides, retrying once if another device pushed meanwhile",
+            "Clearer server message when a shrink is blocked, pointing to Force Push",
+        ],
+    },
+    {
         "version": "12.20.2",
         "date": "2026-12-28",
         "channel": "release",
