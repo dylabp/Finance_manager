@@ -217,7 +217,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.10"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.11"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2255,7 +2255,7 @@
       }
     };
     document.querySelectorAll("#sidebar .nav-item[data-view]").forEach((btn) => styleBtn(btn, btn.dataset.view));
-    document.querySelectorAll("#sidebar .nav-tree-toggle[data-tree-toggle]").forEach((btn) => styleBtn(btn, "tree:" + btn.dataset.treeToggle));
+    document.querySelectorAll("#sidebar .nav-tree-toggle[data-tree-key]").forEach((btn) => styleBtn(btn, "tree:" + btn.dataset.treeKey));
     applySidebarOrder(s);
   }
 
@@ -2596,11 +2596,11 @@
         }
         if (el.classList.contains("nav-zone-label") || el.classList.contains("nav-zone-divider")) return;
         if (hid(el)) return;
-        const toggle = el.querySelector(":scope > .nav-tree-toggle");
+        const toggle = el.querySelector(":scope > .nav-tree-head > .nav-tree-toggle");
         if (toggle) {
           const spans = toggle.querySelectorAll("span");
           const kids = Array.from(el.querySelectorAll(".nav-tree-child")).filter((k) => !hid(k)).map((k) => ({ el: k, label: txt(k), active: k.classList.contains("active") }));
-          if (kids.length) addApp({ el: toggle, icon: txt(spans[0]) || "•", label: txt(spans[1]), kids, active: kids.some((k) => k.active) });
+          if (kids.length) addApp({ el: toggle, icon: txt(spans[0]) || "•", label: txt(spans[1]), kids, active: toggle.classList.contains("active") || kids.some((k) => k.active) });
           return;
         }
         if (el.classList.contains("nav-item")) {
@@ -2648,17 +2648,18 @@
       });
       m.addEventListener("keydown", (ev) => {
         const items = Array.from(m.querySelectorAll(".cat-app-row, .cat-app.open .cat-kid"));
+        const rowEl = document.activeElement && document.activeElement.closest ? document.activeElement.closest(".cat-app") : null;
         const idx = items.indexOf(document.activeElement);
         if (ev.key === "ArrowDown") { ev.preventDefault(); (items[idx + 1] || items[0]).focus(); }
         else if (ev.key === "ArrowUp") { ev.preventDefault(); (items[idx - 1] || items[items.length - 1]).focus(); }
-        else if (ev.key === "ArrowRight" && document.activeElement.matches("[data-cat-toggle]")) { ev.preventDefault(); document.activeElement.closest(".cat-app").classList.add("open"); }
-        else if (ev.key === "ArrowLeft" && document.activeElement.matches("[data-cat-toggle]")) { ev.preventDefault(); document.activeElement.closest(".cat-app").classList.remove("open"); }
+        else if (ev.key === "ArrowRight" && rowEl && rowEl.querySelector(".cat-app-caret") && document.activeElement.matches(".cat-app-row")) { ev.preventDefault(); rowEl.classList.add("open"); }
+        else if (ev.key === "ArrowLeft" && rowEl && rowEl.querySelector(".cat-app-caret") && document.activeElement.matches(".cat-app-row")) { ev.preventDefault(); rowEl.classList.remove("open"); }
         else if (ev.key === "Escape") { ev.preventDefault(); const b = document.querySelector(`#cat-bar .cat-btn[data-cat-i="${state.catOpen}"]`); closeCatMenu(); if (b) b.focus(); }
       });
     }
     const oneTree = cat.apps.filter((a) => a.kids).length === 1;
     m.innerHTML = cat.apps.map((a, ai) => a.kids
-      ? `<div class="cat-app ${a.active || oneTree ? "open" : ""}"><button type="button" class="cat-app-row ${a.active ? "active" : ""}" data-cat-toggle="${ai}" role="menuitem"><span class="cat-ico">${esc(a.icon)}</span><span>${esc(a.label)}</span><span class="cat-caret">▸</span></button><div class="cat-kids">${a.kids.map((k, ki) => `<button type="button" class="cat-kid ${k.active ? "active" : ""}" data-cat-go="${ai}:${ki}" role="menuitem">${esc(k.label)}</button>`).join("")}</div></div>`
+      ? `<div class="cat-app ${a.active || oneTree ? "open" : ""}"><div class="cat-app-head"><button type="button" class="cat-app-row ${a.active ? "active" : ""}" data-cat-go="${ai}" role="menuitem" title="Open ${esc(a.label)}"><span class="cat-ico">${esc(a.icon)}</span><span>${esc(a.label)}</span></button><button type="button" class="cat-app-caret" data-cat-toggle="${ai}" role="menuitem" aria-label="Show or hide ${esc(a.label)} shortcuts" title="Show or hide shortcuts"><span class="cat-caret">▸</span></button></div><div class="cat-kids">${a.kids.map((k, ki) => `<button type="button" class="cat-kid ${k.active ? "active" : ""}" data-cat-go="${ai}:${ki}" role="menuitem">${esc(k.label)}</button>`).join("")}</div></div>`
       : `<button type="button" class="cat-app-row ${a.active ? "active" : ""}" data-cat-go="${ai}" role="menuitem"><span class="cat-ico">${esc(a.icon)}</span><span>${esc(a.label)}</span></button>`).join("");
     document.querySelectorAll("#cat-bar .cat-btn").forEach((b) => b.setAttribute("aria-expanded", b === btn ? "true" : "false"));
     state.catOpen = i;
@@ -2901,12 +2902,29 @@
     });
     // Ensure any nested sidebar group containing the active item stays expanded
     document.querySelectorAll("#nav-list .nav-nested-wrap").forEach((w) => {
-      if (w.querySelector(".nav-nested-kids .nav-item.active")) w.classList.add("is-open");
+      if (w.querySelector(".nav-nested-kids .nav-item.active, .nav-nested-kids .nav-tree-toggle.active")) w.classList.add("is-open");
     });
-    // Sync collapsible tree open states & active child highlight
-    Object.entries(state.openTrees || {}).forEach(([k, isOpen]) => {
-      document.querySelector(`[data-tree-toggle="${k}"]`)?.classList.toggle("open", !!isOpen);
-      document.querySelector(`[data-tree-children="${k}"]`)?.classList.toggle("open", !!isOpen);
+    // Sidebar trees: the parent row opens its app, the chevron only peeks. Accordion: entering an app
+    // opens just its own tree (and folds the rest); chevron peeks then stick until you switch apps.
+    const TREE_OF_VIEW = { wellness: "wellness", medications: "wellness", cycle_tracker: "wellness", diet_tracker: "wellness", school: "school", assignments: "school", vehicles: "vehicles", disc_golf: "disc_golf", tax_center: "taxes", taxes: "taxes" };
+    const activeTree = TREE_OF_VIEW[state.view] || "";
+    if (activeTree !== (state._treeApp || "")) {
+      state._treeApp = activeTree;
+      Object.keys(state.openTrees).forEach((k) => { state.openTrees[k] = false; });
+      if (activeTree) state.openTrees[activeTree] = true;
+    }
+    Object.keys(state.openTrees || {}).forEach((k) => {
+      const isOpen = !!state.openTrees[k];
+      const caretBtn = document.querySelector(`.nav-tree-caret-btn[data-tree-toggle="${k}"]`);
+      if (caretBtn) { caretBtn.classList.toggle("open", isOpen); caretBtn.setAttribute("aria-expanded", isOpen ? "true" : "false"); }
+      const parentBtn = document.querySelector(`.nav-tree-toggle[data-tree-key="${k}"]`);
+      if (parentBtn) {
+        parentBtn.classList.toggle("open", isOpen);
+        const inApp = activeTree === k;
+        parentBtn.classList.toggle("active", inApp);
+        if (inApp) parentBtn.setAttribute("aria-current", "true"); else parentBtn.removeAttribute("aria-current");
+      }
+      document.querySelector(`[data-tree-children="${k}"]`)?.classList.toggle("open", isOpen);
     });
     document.querySelectorAll(".nav-tree-child").forEach((c) => {
       const subMatch =
@@ -2916,6 +2934,7 @@
         (c.dataset.view === "vehicles" && state.view === "vehicles" && c.dataset.subtab === (["garage", "maintenance", "records"].includes(state.vehicleTab) ? state.vehicleTab : "garage")) ||
         (!c.dataset.subtab && c.dataset.view === state.view);
       c.classList.toggle("active", subMatch);
+      if (subMatch) c.setAttribute("aria-current", "page"); else c.removeAttribute("aria-current");
     });
     // Show/hide individual depth modes & ensure active mode is always enabled (v2.0.B-beta)
     const modeKeys = {
@@ -19417,13 +19436,9 @@ Script.complete();`;
       if (state.view === "settings" && navBtn.dataset.settingsTab) {
         state.settingsTab = navBtn.dataset.settingsTab;
       }
-      if (state.view === "tax_center" || state.view === "taxes") {
-        state.openTrees.taxes = true;
-      }
       if (navBtn.dataset.subtab) {
         if (state.view === "disc_golf") {
           state.dgTab = navBtn.dataset.subtab;
-          state.openTrees.disc_golf = true;
         } else if (state.view === "wellness") {
           state.wellnessTab = navBtn.dataset.subtab;
         } else if (state.view === "school") {
@@ -19434,11 +19449,7 @@ Script.complete();`;
           state.runTab = navBtn.dataset.subtab;
         }
       }
-      if (state.view === "wellness" || state.view === "medications" || state.view === "cycle_tracker" || state.view === "diet_tracker") {
-        state.openTrees.wellness = true;
-      }
-      if (state.view === "school" || state.view === "assignments") state.openTrees.school = true;
-      if (state.view === "vehicles") state.openTrees.vehicles = true;
+      // Which tree is open follows the active app (accordion in updateChrome), so nothing to open here.
       document.getElementById("sidebar").classList.remove("open");
       renderCurrentView();
       return;
@@ -21174,7 +21185,6 @@ Script.complete();`;
     if (schTab) {
       const prevTab = state.schoolTab || "overview";
       state.schoolTab = schTab.dataset.schoolTab || "overview";
-      state.openTrees.school = true;
       // Homework needs its own (filtered) fetch; every other tab re-renders from the loaded data.
       if (state.lastData.school && prevTab !== "assignments" && state.schoolTab !== "assignments") {
         content.innerHTML = V.renderModuleModeStrip("school", state.lastData.school, state) + V.renderSchool(state.lastData.school, state);
@@ -21533,11 +21543,9 @@ Script.complete();`;
         }
         if (targetView === "vehicles" && (it.subtab || it.view === "upkeep")) {
           state.vehicleTab = it.subtab || "upkeep";
-          state.openTrees.vehicles = true;
         }
         if (targetView === "school" && it.subtab) {
           state.schoolTab = it.subtab;
-          state.openTrees.school = true;
         }
         if (targetView === "wellness" && it.subtab) {
           state.wellnessTab = it.subtab;
@@ -24891,7 +24899,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.21.10";
+      s.src = "/ai_assistant.js?v=12.21.11";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

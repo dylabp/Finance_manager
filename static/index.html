@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LifeLedger v12.21.10</title>
+  <title>LifeLedger v12.21.11</title>
   <meta name="theme-color" content="#0d1115" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="icon" id="ll-dynamic-favicon" type="image/svg+xml" href="/api/app-icon/active.svg" />
-  <link rel="stylesheet" href="/styles.css?v=12.21.10" />
+  <link rel="stylesheet" href="/styles.css?v=12.21.11" />
 </head>
 <body>
   <div id="ll-sim-exit-bar" class="ll-sim-exit-bar hidden" role="status" aria-live="polite">
@@ -29,7 +29,7 @@
           </svg>
         </div>
         <div>
-          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v12.21.10</span></div>
+          <div class="brand-name">LifeLedger <span class="badge badge-green" style="font-size:9.5px;padding:1px 6px;vertical-align:middle">v12.21.11</span></div>
           <div class="brand-sub">Personal Life Hub</div>
         </div>
       </div>
@@ -136,12 +136,14 @@
           <span id="nav-job-label">Work &amp; Gigs</span>
         </button>
         <div data-section-key="taxes">
-          <button class="nav-tree-toggle" data-tree-toggle="taxes">
-            <span class="nav-icon">§</span>
-            <span>Taxes<span id="tax-season-flash" class="tax-season-flash hidden"> - Tax Season!</span></span>
-            <span class="nav-tree-caret">▸</span>
-          </button>
-          <div class="nav-tree-children" data-tree-children="taxes">
+          <div class="nav-tree-head">
+            <button type="button" class="nav-tree-toggle" data-tree-key="taxes" data-view="tax_center" title="Open Taxes (Tax Center)">
+              <span class="nav-icon">§</span>
+              <span>Taxes<span id="tax-season-flash" class="tax-season-flash hidden"> - Tax Season!</span></span>
+            </button>
+            <button type="button" class="nav-tree-caret-btn" data-tree-toggle="taxes" aria-expanded="false" aria-controls="tree-kids-taxes" title="Show or hide Taxes shortcuts" aria-label="Show or hide Taxes shortcuts"><span class="nav-tree-caret">▸</span></button>
+          </div>
+          <div class="nav-tree-children" id="tree-kids-taxes" data-tree-children="taxes">
             <button class="nav-tree-child" data-view="tax_center">Tax Center</button>
             <button class="nav-tree-child" data-view="taxes">Tax Estimator</button>
           </div>
@@ -151,12 +153,14 @@
         <div class="nav-zone-label nav-zone-life">Health, School &amp; Garage</div>
         <div class="nav-section" data-nav-group="hobbies">Health &amp; Fitness</div>
         <div id="nav-health-tree">
-          <button class="nav-tree-toggle open" data-tree-toggle="wellness" title="Health &amp; Wellness: sleep, activity, body, hydration, mood, workouts &amp; medications">
-            <span class="nav-icon">♥</span>
-            <span>Health &amp; Wellness</span>
-            <span class="nav-tree-caret">▸</span>
-          </button>
-          <div class="nav-tree-children open" data-tree-children="wellness">
+          <div class="nav-tree-head">
+            <button type="button" class="nav-tree-toggle" data-tree-key="wellness" data-view="wellness" data-subtab="metrics" data-section-key="wellness" title="Open Health &amp; Wellness: sleep, activity, body, hydration, mood, workouts &amp; medications">
+              <span class="nav-icon">♥</span>
+              <span>Health &amp; Wellness</span>
+            </button>
+            <button type="button" class="nav-tree-caret-btn" data-tree-toggle="wellness" aria-expanded="false" aria-controls="tree-kids-wellness" title="Show or hide Health shortcuts" aria-label="Show or hide Health &amp; Wellness shortcuts"><span class="nav-tree-caret">▸</span></button>
+          </div>
+          <div class="nav-tree-children" id="tree-kids-wellness" data-tree-children="wellness">
             <button class="nav-tree-child" data-view="wellness" data-subtab="metrics" data-section-key="wellness" data-health-child="metrics">♥ Overview</button>
             <button class="nav-tree-child" data-view="wellness" data-subtab="sleep" data-section-key="wellness" data-health-child="sleep">😴 Sleep</button>
             <button class="nav-tree-child" data-view="wellness" data-subtab="activity" data-section-key="wellness" data-health-child="activity">👣 Activity &amp; Steps</button>
@@ -177,12 +181,14 @@
           <span>Running</span>
         </button>
         <div data-section-key="disc_golf">
-          <button class="nav-tree-toggle" data-tree-toggle="disc_golf">
-            <span class="nav-icon">◎</span>
-            <span>Disc Golf</span>
-            <span class="nav-tree-caret">▸</span>
-          </button>
-          <div class="nav-tree-children" data-tree-children="disc_golf">
+          <div class="nav-tree-head">
+            <button type="button" class="nav-tree-toggle" data-tree-key="disc_golf" data-view="disc_golf" data-subtab="metrics" title="Open Disc Golf">
+              <span class="nav-icon">◎</span>
+              <span>Disc Golf</span>
+            </button>
+            <button type="button" class="nav-tree-caret-btn" data-tree-toggle="disc_golf" aria-expanded="false" aria-controls="tree-kids-disc_golf" title="Show or hide Disc Golf shortcuts" aria-label="Show or hide Disc Golf shortcuts"><span class="nav-tree-caret">▸</span></button>
+          </div>
+          <div class="nav-tree-children" id="tree-kids-disc_golf" data-tree-children="disc_golf">
             <button class="nav-tree-child" data-view="disc_golf" data-subtab="metrics">Overview &amp; Metrics</button>
             <button class="nav-tree-child" data-view="disc_golf" data-subtab="rounds">Rounds &amp; Scores</button>
             <button class="nav-tree-child" data-view="disc_golf" data-subtab="pbs">Personal Bests</button>
@@ -204,12 +210,14 @@
 
         <div class="nav-section" data-nav-group="school">School</div>
         <div id="nav-school-tree">
-          <button class="nav-tree-toggle open" data-tree-toggle="school" title="School: homework, classes, grades, degree plan, study & costs">
-            <span class="nav-icon">🎓</span>
-            <span>School &amp; Homework</span>
-            <span class="nav-tree-caret">▸</span>
-          </button>
-          <div class="nav-tree-children open" data-tree-children="school">
+          <div class="nav-tree-head">
+            <button type="button" class="nav-tree-toggle" data-tree-key="school" data-view="school" data-subtab="overview" title="Open School: homework, classes, grades, degree plan, study &amp; costs">
+              <span class="nav-icon">🎓</span>
+              <span>School &amp; Homework</span>
+            </button>
+            <button type="button" class="nav-tree-caret-btn" data-tree-toggle="school" aria-expanded="false" aria-controls="tree-kids-school" title="Show or hide School shortcuts" aria-label="Show or hide School &amp; Homework shortcuts"><span class="nav-tree-caret">▸</span></button>
+          </div>
+          <div class="nav-tree-children" id="tree-kids-school" data-tree-children="school">
             <button class="nav-tree-child" data-view="school" data-subtab="overview" data-section-key="school" data-school-child="overview">🎓 Overview</button>
             <button class="nav-tree-child" data-view="school" data-subtab="assignments" data-section-key="assignments" data-school-child="assignments">📝 Homework</button>
             <button class="nav-tree-child" data-view="school" data-subtab="schedule" data-section-key="school" data-school-child="schedule">🗓 Schedule</button>
@@ -223,12 +231,14 @@
 
         <div class="nav-section" data-nav-group="vehicles">Vehicles</div>
         <div id="nav-vehicles-tree" data-section-key="vehicles">
-          <button class="nav-tree-toggle open" data-tree-toggle="vehicles" title="Vehicles: garage, maintenance schedule & service records">
-            <span class="nav-icon">🚗</span>
-            <span>Vehicles</span>
-            <span class="nav-tree-caret">▸</span>
-          </button>
-          <div class="nav-tree-children open" data-tree-children="vehicles">
+          <div class="nav-tree-head">
+            <button type="button" class="nav-tree-toggle" data-tree-key="vehicles" data-view="vehicles" data-subtab="garage" title="Open Vehicles: garage, maintenance schedule &amp; service records">
+              <span class="nav-icon">🚗</span>
+              <span>Vehicles</span>
+            </button>
+            <button type="button" class="nav-tree-caret-btn" data-tree-toggle="vehicles" aria-expanded="false" aria-controls="tree-kids-vehicles" title="Show or hide Vehicles shortcuts" aria-label="Show or hide Vehicles shortcuts"><span class="nav-tree-caret">▸</span></button>
+          </div>
+          <div class="nav-tree-children" id="tree-kids-vehicles" data-tree-children="vehicles">
             <button class="nav-tree-child" data-view="vehicles" data-subtab="garage" data-vehicles-child="garage">🚗 Garage</button>
             <button class="nav-tree-child" data-view="vehicles" data-subtab="maintenance" data-vehicles-child="maintenance">🔧 Maintenance</button>
             <button class="nav-tree-child" data-view="vehicles" data-subtab="records" data-vehicles-child="records">🧾 Service Records</button>
@@ -303,7 +313,7 @@
           <span>● Sample data active</span>
           <button class="link-btn danger" id="btn-clear-demo">Start fresh</button>
         </div>
-        <div class="privacy-note">LifeLedger <strong>v12.21.10</strong> • Schema v31 • Local-first SQLite</div>
+        <div class="privacy-note">LifeLedger <strong>v12.21.11</strong> • Schema v31 • Local-first SQLite</div>
       </div>
     </aside>
 
@@ -407,53 +417,53 @@
   <!-- Toasts -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="/device_key_store.js?v=12.21.10"></script>
-  <script src="/vault_crypto.js?v=12.21.10"></script>
-  <script src="/sync_crypto.js?v=12.21.10"></script>
-  <script src="/mail_crypto.js?v=12.21.10"></script>
-  <script src="/feature_wizards.js?v=12.21.10"></script>
-  <script src="/integrations_catalog.js?v=12.21.10"></script>
-  <script src="/shortcuts_guides.js?v=12.21.10"></script>
-  <script src="/shortcuts_hub_desktop.js?v=12.21.10"></script>
-  <script src="/about_catalog.js?v=12.21.10"></script>
-  <script src="/med_catalog.js?v=12.21.10"></script>
-  <script src="/supplement_catalog.js?v=12.21.10"></script>
-  <script src="/vehicle_catalog.js?v=12.21.10"></script>
-  <script src="/supplements.js?v=12.21.10"></script>
-  <script src="/charts.js?v=12.21.10"></script>
-  <script src="/views.js?v=12.21.10"></script>
-  <script src="/server_admin.js?v=12.21.10"></script>
-  <script src="/cycle_tracker.js?v=12.21.10"></script>
-  <script src="/diet_tracker.js?v=12.21.10"></script>
-  <script src="/wrapped.js?v=12.21.10"></script>
-  <script src="/dev_plans.js?v=12.21.10"></script>
-  <script src="/detector_text.js?v=12.21.10"></script>
-  <script src="/dup_rules.js?v=12.21.10"></script>
-  <script src="/effort.js?v=12.21.10"></script>
-  <script src="/trends.js?v=12.21.10"></script>
-  <script src="/quick_add.js?v=12.21.10"></script>
-  <script src="/mail_help.js?v=12.21.10"></script>
-  <script src="/smart_detectors.js?v=12.21.10"></script>
-  <script src="/financial_plans_calc.js?v=12.21.10"></script>
-  <script src="/plan_roadmap.js?v=12.21.10"></script>
-  <script src="/financial_plans.js?v=12.21.10"></script>
-  <script src="/workout_plans.js?v=12.21.10"></script>
-  <script src="/file_cabinet.js?v=12.21.10"></script>
-  <script src="/saved_suggestions.js?v=12.21.10"></script>
-  <script src="/sync_merge.js?v=12.21.10"></script>
-  <script src="/community.js?v=12.21.10"></script>
-  <script src="/syllabus_parser.js?v=12.21.10"></script>
-  <script src="/school_grades.js?v=12.21.10"></script>
-  <script src="/school_degree.js?v=12.21.10"></script>
-  <script src="/school_study.js?v=12.21.10"></script>
-  <script src="/school_wizard.js?v=12.21.10"></script>
-  <script src="/global_search.js?v=12.21.10"></script>
-  <script src="/universal_filter.js?v=12.21.10"></script>
-  <script src="/bug_reporter.js?v=12.21.10"></script>
-  <script src="/dg_map_picker.js?v=12.21.10"></script>
-  <script src="/dg_flight_helper.js?v=12.21.10"></script>
-  <script src="/dev_sims.js?v=12.21.10"></script>
-  <script src="/app.js?v=12.21.10"></script>
+  <script src="/device_key_store.js?v=12.21.11"></script>
+  <script src="/vault_crypto.js?v=12.21.11"></script>
+  <script src="/sync_crypto.js?v=12.21.11"></script>
+  <script src="/mail_crypto.js?v=12.21.11"></script>
+  <script src="/feature_wizards.js?v=12.21.11"></script>
+  <script src="/integrations_catalog.js?v=12.21.11"></script>
+  <script src="/shortcuts_guides.js?v=12.21.11"></script>
+  <script src="/shortcuts_hub_desktop.js?v=12.21.11"></script>
+  <script src="/about_catalog.js?v=12.21.11"></script>
+  <script src="/med_catalog.js?v=12.21.11"></script>
+  <script src="/supplement_catalog.js?v=12.21.11"></script>
+  <script src="/vehicle_catalog.js?v=12.21.11"></script>
+  <script src="/supplements.js?v=12.21.11"></script>
+  <script src="/charts.js?v=12.21.11"></script>
+  <script src="/views.js?v=12.21.11"></script>
+  <script src="/server_admin.js?v=12.21.11"></script>
+  <script src="/cycle_tracker.js?v=12.21.11"></script>
+  <script src="/diet_tracker.js?v=12.21.11"></script>
+  <script src="/wrapped.js?v=12.21.11"></script>
+  <script src="/dev_plans.js?v=12.21.11"></script>
+  <script src="/detector_text.js?v=12.21.11"></script>
+  <script src="/dup_rules.js?v=12.21.11"></script>
+  <script src="/effort.js?v=12.21.11"></script>
+  <script src="/trends.js?v=12.21.11"></script>
+  <script src="/quick_add.js?v=12.21.11"></script>
+  <script src="/mail_help.js?v=12.21.11"></script>
+  <script src="/smart_detectors.js?v=12.21.11"></script>
+  <script src="/financial_plans_calc.js?v=12.21.11"></script>
+  <script src="/plan_roadmap.js?v=12.21.11"></script>
+  <script src="/financial_plans.js?v=12.21.11"></script>
+  <script src="/workout_plans.js?v=12.21.11"></script>
+  <script src="/file_cabinet.js?v=12.21.11"></script>
+  <script src="/saved_suggestions.js?v=12.21.11"></script>
+  <script src="/sync_merge.js?v=12.21.11"></script>
+  <script src="/community.js?v=12.21.11"></script>
+  <script src="/syllabus_parser.js?v=12.21.11"></script>
+  <script src="/school_grades.js?v=12.21.11"></script>
+  <script src="/school_degree.js?v=12.21.11"></script>
+  <script src="/school_study.js?v=12.21.11"></script>
+  <script src="/school_wizard.js?v=12.21.11"></script>
+  <script src="/global_search.js?v=12.21.11"></script>
+  <script src="/universal_filter.js?v=12.21.11"></script>
+  <script src="/bug_reporter.js?v=12.21.11"></script>
+  <script src="/dg_map_picker.js?v=12.21.11"></script>
+  <script src="/dg_flight_helper.js?v=12.21.11"></script>
+  <script src="/dev_sims.js?v=12.21.11"></script>
+  <script src="/app.js?v=12.21.11"></script>
   <script>
     const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
