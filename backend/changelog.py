@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "12.19.6",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.19.6 — Deletes now stick across devices + delete a shared round for everyone",
+        "highlights": [
+            "Fixed deleted items (a car, a round, anything) coming back after syncing another device: each device now remembers what it last agreed on with the server and treats a missing row as a delete. An edit on one device still beats a delete on another",
+            "Deleting a round you shared asks whether to delete it just for you or for everyone it was sent to; friends' copies that were auto-added are removed too (Disc Golf settings: Remove rounds friends delete for everyone)",
+            "Phone no longer overwrites another device's push after a merge",
+        ],
+    },
+    {
         "version": "12.19.5",
         "date": "2026-12-28",
         "channel": "release",

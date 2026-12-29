@@ -188,7 +188,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.19.5"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.19.6"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -20848,6 +20848,7 @@ Script.complete();`;
     for (const [attr, key, prefix, label] of delMap) {
       const btn = e.target.closest(`[${attr}]`);
       if (btn) {
+        if (attr === "data-del-dg-round") { await deleteDiscRoundAsk(btn.dataset[key]); return; }
         if (!confirm(`Delete this ${label.toLowerCase()}?`)) return;
         await api(prefix + btn.dataset[key], { method: "DELETE" });
         toast(`${label} deleted`);
@@ -22450,6 +22451,7 @@ Script.complete();`;
             toast(`Restored ${label} & promoted to r${serverLatestRev + 1}! (Backup: ${applied.backup_file || "saved"}) ✓`);
           } else {
             const newRev = kind === "backup" ? serverLatestRev : Number(idOrRev);
+            await saveDeskSyncBase(dec, newRev);
             state.sync.config = await api("/api/sync/config", {
               method: "POST",
               body: JSON.stringify({ last_rev: newRev, last_sync_at: new Date().toISOString().slice(0, 19), last_sync_status: `Restored ${label} locally (backup: ${applied.backup_file || "saved"})` }),
@@ -22590,6 +22592,7 @@ Script.complete();`;
       }
       updateSyncQuotaBanner();
       const newRev = Number(res.data.rev || baseRev + 1);
+      await saveDeskSyncBase(snapshot, newRev);
       const ts = res.data.created_at || new Date().toISOString().slice(0, 19);
       state.sync.config = await api("/api/sync/config", {
         method: "POST",
@@ -22648,6 +22651,7 @@ Script.complete();`;
         state.sync.versionWarning = "";
       }
       const newRev = Number(targetRev ? blob.rev : (res.data.latest_rev || blob.rev || 0));
+      await saveDeskSyncBase(decrypted, newRev);
       const ts = new Date().toISOString().slice(0, 19);
       state.sync.config = await api("/api/sync/config", {
         method: "POST",
@@ -22717,7 +22721,10 @@ Script.complete();`;
     return remap.size;
   }
 
-  function smartMergeDesktopSnapshots(localSnap, remoteSnap) {
+  function smartMergeDesktopSnapshots(localSnap, remoteSnap, base) {
+    const SM = window.LL_SYNCMERGE;
+    const useBase = Boolean(SM && base);
+    let deletedLocal = 0, deletedRemote = 0, keptEdited = 0;
     const lt = (localSnap && localSnap.tables) || {};
     const rt = (remoteSnap && remoteSnap.tables) || {};
     const allNames = new Set([...Object.keys(lt), ...Object.keys(rt)]);
@@ -22734,9 +22741,17 @@ Script.complete();`;
       lArr.forEach((r) => lMap.set(keyOf(r), r));
       rArr.forEach((r) => rMap.set(keyOf(r), r));
       const out = [], seen = new Set();
+      const dropR = [], dropL = []; // rows one side deleted since the last agreed revision
       rMap.forEach((rRow, k) => {
         seen.add(k);
-        if (!lMap.has(k)) { out.push(rRow); addedFromRemote++; return; }
+        if (!lMap.has(k)) {
+          if (useBase && !isSet) {
+            const cls = SM.classifyOneSided(tn, rRow, base);
+            if (cls === "drop") { dropR.push(rRow); return; }
+            if (cls === "keep_edited") keptEdited++;
+          }
+          out.push(rRow); addedFromRemote++; return;
+        }
         const lRow = lMap.get(k);
         if (_deskNormRow(lRow) === _deskNormRow(rRow)) { out.push(rRow); return; }
         const lTs = _deskSyncTs(lRow), rTs = _deskSyncTs(rRow);
@@ -22763,11 +22778,27 @@ Script.complete();`;
         }
         out.push(winner === "local" ? lRow : rRow);
       });
-      lMap.forEach((lRow, k) => { if (!seen.has(k)) { out.push(lRow); addedFromLocal++; } });
+      lMap.forEach((lRow, k) => {
+        if (seen.has(k)) return;
+        if (useBase && !isSet) {
+          const cls = SM.classifyOneSided(tn, lRow, base);
+          if (cls === "drop") { dropL.push(lRow); return; }
+          if (cls === "keep_edited") keptEdited++;
+        }
+        out.push(lRow); addedFromLocal++;
+      });
+      // Safety net: a merge that would remove most of a table is not trusted, so everything is kept.
+      const tblSize = Math.max(lArr.length, rArr.length);
+      if (dropR.length || dropL.length) {
+        if (SM.dropLooksSafe(dropR.length + dropL.length, tblSize)) { deletedLocal += dropR.length; deletedRemote += dropL.length; }
+        else { dropR.forEach((r) => { out.push(r); addedFromRemote++; }); dropL.forEach((r) => { out.push(r); addedFromLocal++; }); }
+      }
       mergedTables[tn] = out;
     });
     dedupeNamedLists(mergedTables, "reminder_lists", "reminders", "list_id");
     const parts = [];
+    if (deletedRemote) parts.push(`−${deletedRemote} deleted on another device`);
+    if (deletedLocal) parts.push(`−${deletedLocal} deleted here (removed from server copy)`);
     if (addedFromRemote) parts.push(`+${addedFromRemote} from server`);
     if (addedFromLocal) parts.push(`+${addedFromLocal} kept local`);
     if (autoResolved) parts.push(`${autoResolved} minor updated`);
@@ -22775,8 +22806,30 @@ Script.complete();`;
     return {
       merged: { ...(remoteSnap || {}), schema_version: Math.max(Number(localSnap && localSnap.schema_version || 0), Number(remoteSnap && remoteSnap.schema_version || 0)) || 28, tables: mergedTables },
       addedFromRemote, addedFromLocal, autoResolved, localWon, importantOverrides, hasAmbiguous,
+      deletedLocal, deletedRemote, keptEdited,
       summary: parts.length ? parts.join(" • ") : "Already in sync",
     };
+  }
+
+  // ---- Sync base (what this device last agreed on with the server) -------------------------------------
+  // Lets the merge tell "deleted on another device" from "never had it". Ids + short hashes only.
+  async function loadDeskSyncBase() {
+    try {
+      const SM = window.LL_SYNCMERGE;
+      if (!SM) return null;
+      const uid = state.sync && state.sync.me ? state.sync.me.user_id : (state.sync && state.sync.config && state.sync.config.user_id);
+      const res = await api("/api/sync/base");
+      const b = res && res.base;
+      return SM.baseUsable(b, uid == null ? null : uid) && b.user_id != null ? b : null;
+    } catch { return null; }
+  }
+  async function saveDeskSyncBase(snapshot, rev) {
+    try {
+      const SM = window.LL_SYNCMERGE;
+      if (!SM || !snapshot) return;
+      const uid = state.sync && state.sync.me ? state.sync.me.user_id : (state.sync && state.sync.config && state.sync.config.user_id);
+      await api("/api/sync/base", { method: "POST", body: JSON.stringify({ base: SM.buildBase(snapshot, rev, uid) }) });
+    } catch {}
   }
 
   async function runSmartSync({ silent = false } = {}) {
@@ -22809,6 +22862,7 @@ Script.complete();`;
         if (localUserRows === 0 && remoteUserRows > 0) {
           const applied = await api("/api/sync/apply-snapshot", { method: "POST", body: JSON.stringify({ snapshot: remoteSnap }) });
           await applyRemotePlaidBundleIfEnabled(remoteSnap);
+          await saveDeskSyncBase(remoteSnap, remoteRev);
           pushDesktopSyncLog({ remoteRev, localRev, action: "fresh_pull", backup_file: applied && applied.backup_file, summary: `Pulled ${remoteUserRows} record(s) to blank device` });
           state.sync.config = await api("/api/sync/config", { method: "POST", body: JSON.stringify({ last_rev: remoteRev, last_sync_at: new Date().toISOString().slice(0, 19), last_sync_status: `Initial pull rev ${remoteRev} (${remoteUserRows} records)` }) });
           await loadMeta();
@@ -22817,7 +22871,7 @@ Script.complete();`;
           if (state.view !== "settings") renderCurrentView();
           return;
         }
-        const m = smartMergeDesktopSnapshots(localSnap, remoteSnap);
+        const m = smartMergeDesktopSnapshots(localSnap, remoteSnap, await loadDeskSyncBase());
         // Save automatic pre-merge backup via existing apply-snapshot endpoint when applying!
         if (m.hasAmbiguous) {
           pushDesktopSyncLog({ remoteRev, localRev, action: "prompted", summary: m.summary, overrides: m.importantOverrides });
@@ -22831,9 +22885,10 @@ Script.complete();`;
         await applyRemotePlaidBundleIfEnabled(remoteSnap);
         pushDesktopSyncLog({ remoteRev, localRev, action: "auto_merged", backup_file: applied && applied.backup_file, summary: m.summary, overrides: m.importantOverrides });
         await loadMeta();
-        if (m.addedFromLocal > 0 || m.localWon > 0) {
+        if (m.addedFromLocal > 0 || m.localWon > 0 || m.deletedLocal > 0) {
           await pushEncryptedSnapshot({ baseRevOverride: remoteRev, silent: true });
         } else {
+          await saveDeskSyncBase(m.merged, remoteRev);
           state.sync.config = await api("/api/sync/config", { method: "POST", body: JSON.stringify({ last_rev: remoteRev, last_sync_at: new Date().toISOString().slice(0, 19), last_sync_status: `Auto-merged rev ${remoteRev} (${m.summary})` }) });
         }
         if (!silent) toast(`Auto-merged (${m.summary})${m.importantOverrides.length ? " — logged & backed up" : " ✓"}`);
@@ -24158,7 +24213,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.19.5";
+      s.src = "/ai_assistant.js?v=12.19.6";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -28447,6 +28502,42 @@ Script.complete();`;
     return ok;
   }
 
+  // A friend deleted a round they had shared with me for everyone: remove my auto-added copy of it.
+  // Only a copy that is clearly theirs is removed (same day and course, and still marked "Added from @them").
+  async function applyRetractedRoundTags(list) {
+    if (!Array.isArray(list) || !list.length) return 0;
+    const s = (state.meta && state.meta.settings) || {};
+    const accept = s.social_accept_round_removals !== "false";
+    let removed = 0;
+    try {
+      let rounds = [];
+      if (accept) { const dg = await api("/api/disc-golf").catch(() => null); rounds = (dg && dg.rounds) || []; }
+      for (const tag of list) {
+        try {
+          if (accept) {
+            const who = String(tag.from_username || "").toLowerCase();
+            const hit = who ? rounds.find((r) => String(r.date || "").slice(0, 10) === String(tag.date || "").slice(0, 10)
+              && String(r.course_name || "").trim().toLowerCase() === String(tag.course_name || "").trim().toLowerCase()
+              && String(r.notes || "").toLowerCase().includes(`added from @${who}`)) : null;
+            if (hit) {
+              await api(`/api/disc-golf/rounds/${hit.id}`, { method: "DELETE" });
+              rounds = rounds.filter((r) => r.id !== hit.id);
+              removed++;
+              toast(`@${tag.from_username} deleted their round at ${tag.course_name}, so it was removed from your Disc Golf`);
+            }
+          }
+          await syncRelay("POST", `/sync/v1/community/rounds/${Number(tag.id)}/mark-synced`, {});
+        } catch (_) {}
+      }
+    } catch (_) {}
+    if (removed) {
+      state.lastData.disc_golf = null;
+      if (state.view === "disc_golf") renderCurrentView();
+      if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
+    }
+    return removed;
+  }
+
   // Quietly pull in rounds friends tagged me on (server-approved ones always; pending ones when auto-approve is on).
   async function autoReceiveRoundTags() {
     try {
@@ -28455,6 +28546,7 @@ Script.complete();`;
       const pr = await syncRelay("GET", "/sync/v1/community/rounds/pending");
       if (!pr || !pr.ok || !pr.data || pr.data.enabled === false) return;
       const auto = pr.data.auto_approved || [], pend = pr.data.tags || [];
+      if ((pr.data.retracted || []).length) await applyRetractedRoundTags(pr.data.retracted);
       const s = (state.meta && state.meta.settings) || {};
       const acceptPending = s.social_auto_approve_matches === "true" || s.social_auto_approve_matches === "1";
       if (auto.length) await importIncomingRoundTagsFlow(true, auto, true);
@@ -28508,6 +28600,58 @@ Script.complete();`;
 
   // ── "Hide from Social" (per round / run / workout). Kept in the synced setting social_hidden_json; the public summary
   // drops hidden records, and a hidden round is not sent to the friends on it. Never deletes the record itself. ──
+  // ---- Deleting a round that was shared: just for me, or for everyone it was sent to ----
+  function askDeleteScope(tags, names) {
+    return new Promise((resolve) => {
+      let done = false;
+      const fin = (v) => { if (done) return; done = true; closeModal(); resolve(v); };
+      openModal("Delete this round?", `
+        <div style="font-size:13px;line-height:1.55">
+          <p style="margin:0 0 10px">You shared this round with <strong>${names.map((n) => esc(n)).join(", ")}</strong>. Who should it be deleted for?</p>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <button type="button" class="btn btn-ghost" id="del-scope-me" style="text-align:left">🗑 Just me<br><span class="muted" style="font-size:11.5px">Your copy goes. They keep theirs.</span></button>
+            <button type="button" class="btn btn-danger" id="del-scope-all" style="text-align:left">🗑 Everyone<br><span class="muted" style="font-size:11.5px">Removed from your Social feed and from their Disc Golf (if they allow removals).</span></button>
+            <button type="button" class="btn btn-ghost" id="del-scope-cancel">Cancel</button>
+          </div>
+        </div>`, false, { skipAutoMode: true });
+      document.getElementById("del-scope-me").onclick = () => fin("me");
+      document.getElementById("del-scope-all").onclick = () => fin("all");
+      document.getElementById("del-scope-cancel").onclick = () => fin(null);
+    });
+  }
+  async function deleteDiscRoundAsk(id) {
+    let rd = null;
+    try { const dg = await api("/api/disc-golf"); rd = ((dg && dg.rounds) || []).find((r) => String(r.id) === String(id)) || null; } catch (_) {}
+    const Comm = window.LifeLedgerCommunity;
+    let tags = [], from = "";
+    try {
+      if (rd && Comm) {
+        from = Comm.roundAddedFrom(rd);
+        if (!from && state.sync && state.sync.config && state.sync.config.has_token) {
+          const r = await syncRelay("GET", "/sync/v1/community/rounds/sent");
+          if (r && r.ok) tags = Comm.sharedTagsForRound(rd, (r.data && r.data.tags) || []);
+        }
+      }
+    } catch (_) {}
+    let everyone = false;
+    if (tags.length) {
+      const names = [...new Set(tags.map((t) => "@" + (t.to_username || "friend")))];
+      const choice = await askDeleteScope(tags, names);
+      if (!choice) return;
+      everyone = choice === "all";
+    } else if (!confirm(from ? `Delete this round? This only removes your copy. @${from} keeps theirs.` : "Delete this round?")) {
+      return;
+    }
+    if (everyone) {
+      const r = await syncRelay("POST", "/sync/v1/community/rounds/retract", { tag_ids: tags.map((t) => t.id), rounds: [{ course_name: rd.course_name, date: rd.date }] }).catch(() => null);
+      if (!r || !r.ok) { toast("Couldn't reach the server, so nothing was deleted. Try again, or choose Just me.", true); return; }
+    }
+    await api(`/api/disc-golf/rounds/${id}`, { method: "DELETE" });
+    toast(everyone ? "Round deleted for everyone" : "Round deleted");
+    if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
+    renderCurrentView();
+  }
+
   function isSocialHidden(kind, id) {
     const C = window.LifeLedgerCommunity;
     const raw = (state.meta && state.meta.settings && state.meta.settings.social_hidden_json) || "{}";

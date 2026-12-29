@@ -176,6 +176,71 @@ def clear_local_session() -> dict[str, Any]:
         return _public_view(cfg)
 
 
+# ---------------------------------------------------------------------------
+# Sync base: row id -> fingerprint from the last revision this device agreed on
+# with the server. Lets the merge tell "deleted elsewhere" from "never had it".
+# Holds only ids and short hashes (no row data). Lives next to sync_local.json,
+# never in SQLite, backups or snapshots.
+# ---------------------------------------------------------------------------
+_MAX_BASE_BYTES = 32 * 1024 * 1024
+
+
+def _base_path() -> Path:
+    return DATA_DIR / "sync_base.json"
+
+
+def get_sync_base() -> dict[str, Any]:
+    p = _base_path()
+    if not p.is_file():
+        return {"base": None}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and data.get("v") == 2 and isinstance(data.get("tables"), dict):
+            return {"base": data}
+    except Exception:
+        pass
+    return {"base": None}
+
+
+def set_sync_base(base: Any) -> dict[str, Any]:
+    """Store (or with None, clear) the sync base. Only a well-formed {v, user_id, rev, tables} is kept."""
+    with _CFG_LOCK:
+        p = _base_path()
+        if base is None:
+            try:
+                p.unlink()
+            except FileNotFoundError:
+                pass
+            return {"ok": True, "base": None}
+        if not isinstance(base, dict) or not isinstance(base.get("tables"), dict):
+            raise ValueError("Sync base must be an object with a 'tables' map.")
+        clean: dict[str, Any] = {
+            "v": 2,
+            "user_id": None if base.get("user_id") is None else str(base.get("user_id"))[:64],
+            "rev": int(base.get("rev") or 0),
+            "tables": {},
+        }
+        for tn, ent in base["tables"].items():
+            if not isinstance(ent, dict) or not isinstance(ent.get("r"), dict) or not isinstance(ent.get("f"), list):
+                continue
+            clean["tables"][str(tn)[:64]] = {
+                "f": [str(x)[:64] for x in ent["f"][:200]],
+                "r": {str(k)[:32]: str(v)[:700] for k, v in ent["r"].items()},
+            }
+        raw = json.dumps(clean, separators=(",", ":"))
+        if len(raw.encode("utf-8")) > _MAX_BASE_BYTES:
+            raise ValueError("Sync base is too large.")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".json.tmp")
+        tmp.write_text(raw, encoding="utf-8")
+        try:
+            os.chmod(tmp, stat.S_IRUSR | stat.S_IWUSR)
+        except OSError:
+            pass
+        tmp.replace(p)
+        return {"ok": True, "rev": clean["rev"]}
+
+
 def _validate_sync_path(sync_path: str) -> str:
     p = (sync_path or "").strip()
     if not _SYNC_PATH_RE.match(p) or ".." in p or "//" in p:

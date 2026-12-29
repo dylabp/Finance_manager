@@ -293,8 +293,10 @@ from .sync_local import (
     apply_remote_snapshot,
     clear_local_session,
     export_sync_snapshot,
+    get_sync_base,
     get_sync_config,
     relay_request,
+    set_sync_base,
     update_sync_config,
 )
 from .updater import apply_update_zip_base64
@@ -2277,6 +2279,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(get_sync_config())
                     return
 
+                if path == "/api/sync/base":
+                    self._send_json(get_sync_base())
+                    return
+
                 # ---------- Bank Sync (Teller.io) — Local-Only Config & Enrollments ----------
                 if path == "/api/plaid/config":
                     self._send_json(get_public_plaid_status(conn))
@@ -3542,6 +3548,17 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     try:
                         self._send_json(update_sync_config(body))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/sync/base":
+                    from .db import is_sim_mode
+                    if is_sim_mode():
+                        self._send_json({"ok": True, "simulated": True})
+                        return
+                    try:
+                        self._send_json(set_sync_base(body.get("base")))
                     except Exception as exc:
                         self._send_error(str(exc), 400)
                     return
