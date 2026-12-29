@@ -3,11 +3,13 @@
  * Private links are created at runtime on the user's own sync server and live only in memory here (shown once). */
 window.LifeLedgerIosHub = (function () {
   "use strict";
-  const S = { goal: "", step: 0, token: "", tokens: [], inbox: 0, testMsg: "", testOk: false, pt: null, pullMsg: "", guide: "health", loaded: false, err: "" };
+  const S = { goal: "", step: 0, token: "", tokens: [], inbox: 0, testMsg: "", testOk: false, pt: null, pullMsg: "", guide: "health", loaded: false, err: "", metrics: ["steps"] };
 
   const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   const base = (ctx) => String((ctx.getCfg() || {}).server_url || "").replace(/\/+$/, "");
   const signedIn = (ctx) => Boolean((ctx.getCfg() || {}).has_token && (ctx.getCfg() || {}).server_url);
+
+  const wiz = (ctx, goal) => (goal ? window.LL_SHORTCUTS.wizard(goal, base(ctx), { metrics: S.metrics }) : null);
 
   function stopPoll() { if (S.pt) { clearInterval(S.pt); S.pt = null; } }
 
@@ -45,6 +47,10 @@ window.LifeLedgerIosHub = (function () {
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn btn-ghost btn-sm" id="ios-check">↻ Check now</button>${w.kind ? `<button type="button" class="btn btn-ghost btn-sm" id="ios-sample">Send a sample instead</button>` : ""}</div>
         <div class="muted" style="font-size:11.5px;margin-top:6px">No Shortcut yet? “Send a sample” only checks that your private link works.</div>`;
     }
+    if (st.type === "pick") {
+      return `${paras}<div class="ios-pick">${(st.metrics || []).map((m) => `<label class="ios-pick-row"><input type="checkbox" data-ios-metric="${esc(m.key)}" ${(st.selected || []).includes(m.key) ? "checked" : ""} /><span class="ios-pick-txt"><strong>${m.ico} ${esc(m.label)}</strong><small>${esc(m.sub)}</small></span></label>`).join("")}</div>
+        <div class="muted" style="font-size:11.5px;margin-top:6px">Each one you tick adds a short step to the Shortcut. Nothing is sent that you leave unticked.</div>`;
+    }
     if (st.type === "file") return `${paras}<div class="vault-security-banner warn" style="margin:0"><span>📱</span><div>The Health export import runs on your phone: open LifeLedger on your iPhone → Settings → iPhone Shortcuts &amp; Apple Health → <strong>Bring in my Health history</strong>. Your data syncs here afterwards.</div></div>`;
     const chips = (st.chips && st.chips.length) ? `<div class="ios-chips">${st.chips.map((c) => `<button type="button" class="badge" data-ios-copy="${esc(c)}">${esc(c)} ⧉</button>`).join("")}<span class="muted" style="font-size:11px">click to copy the exact name</span></div>` : "";
     return `${paras}${chips}`;
@@ -56,7 +62,7 @@ window.LifeLedgerIosHub = (function () {
     if (ctx.getLinks) window.LL_SHORTCUTS.setUserLinks(window.LL_SHORTCUTS.parseUserLinks(ctx.getLinks()));
     const hasTok = S.tokens.length > 0 || Boolean(S.token);
     const isAdv = ["advanced", "analyst"].includes(String((ctx.mode && ctx.mode()) || "basic"));
-    const w = S.goal ? window.LL_SHORTCUTS.wizard(S.goal, base(ctx)) : null;
+    const w = wiz(ctx, S.goal);
     let status;
     if (!si) status = `<div class="card mb-16"><div class="card-header"><div><div class="card-title">⚡ iPhone Shortcuts <span class="badge">Not connected</span></div><div class="card-subtitle">Shortcuts send data from your iPhone to your own LifeLedger sync server, so you need to be signed in. <button type="button" class="link-btn" data-settings-tab="online_account">Open Online Account →</button></div></div></div></div>`;
     else status = `<div class="card mb-16"><div class="card-header" style="flex-wrap:wrap;gap:8px"><div><div class="card-title">⚡ iPhone Shortcuts <span class="badge ${hasTok ? "badge-green" : "badge-amber"}">${hasTok ? "Private link ready ✓" : "Not set up yet"}</span></div>
@@ -96,16 +102,18 @@ window.LifeLedgerIosHub = (function () {
   }
 
   async function check(ctx, root, manual) {
-    const w = S.goal ? window.LL_SHORTCUTS.wizard(S.goal, base(ctx)) : null;
+    const w = wiz(ctx, S.goal);
     if (!w || !w.kind || !signedIn(ctx)) return;
     try {
       const r = await ctx.syncRelay("GET", "/sync/v1/shortcuts/inbox");
       const all = (r && r.ok && r.data && r.data.items) || [];
       S.inbox = all.length;
-      const mine = all.filter((i) => String(i.kind || "").toLowerCase() === w.kind);
+      const eff = (i) => (window.LL_SCINGEST ? window.LL_SCINGEST.effectiveKind(i) : String(i.kind || "").toLowerCase());
+      const mine = all.filter((i) => eff(i) === w.kind);
+      const oldSrv = mine.some((i) => String(i.kind || "").toLowerCase() === "generic") ? " (Tip: your sync server is older. Update it so this kind is recognised directly.)" : "";
       const real = mine.filter((i) => !window.LL_SHORTCUTS.isTest(i));
       if (real.length) {
-        S.testOk = true; S.testMsg = `✓ We got it: ${window.LL_SHORTCUTS.describe(real[real.length - 1])}`; stopPoll();
+        S.testOk = true; S.testMsg = `✓ We got it: ${window.LL_SHORTCUTS.describe(real[real.length - 1])}${oldSrv}`; stopPoll();
         draw(ctx, root);
         S.pullMsg = (await ctx.pull()) || ""; S.inbox = 0; draw(ctx, root);
       } else if (mine.length) {
@@ -115,7 +123,7 @@ window.LifeLedgerIosHub = (function () {
   }
 
   function syncPoll(ctx, root) {
-    const w = S.goal ? window.LL_SHORTCUTS.wizard(S.goal, base(ctx)) : null;
+    const w = wiz(ctx, S.goal);
     const st = w && w.steps[S.step];
     if (!(st && st.type === "test" && w.kind)) { stopPoll(); return; }
     if (S.pt) return;
@@ -140,11 +148,18 @@ window.LifeLedgerIosHub = (function () {
           try { await ctx.saveLinks(JSON.stringify(out)); ctx.toast("Links saved ✓"); draw(ctx, root); } catch (err) { ctx.toast(err.message || "Couldn't save.", true); }
           return;
         }
+        const mb = t.closest("[data-ios-metric]");
+        if (mb) {
+          const key = mb.dataset.iosMetric, cur = window.LL_SHORTCUTS.pickMetrics(S.metrics);
+          const next = cur.includes(key) ? cur.filter((k) => k !== key) : cur.concat(key);
+          if (!next.length) ctx.toast("Pick at least one thing to send.", true); else S.metrics = next;
+          draw(ctx, root); return;
+        }
         const gb = t.closest("[data-ios-goal]");
         if (gb) { S.goal = gb.dataset.iosGoal; S.step = 0; S.testMsg = ""; S.testOk = false; draw(ctx, root); syncPoll(ctx, root); return; }
         const wb = t.closest("[data-ios-wiz]");
         if (wb) {
-          const w = S.goal ? window.LL_SHORTCUTS.wizard(S.goal, base(ctx)) : null;
+          const w = wiz(ctx, S.goal);
           const act = wb.dataset.iosWiz;
           if (act === "exit" || !w) { S.goal = ""; S.step = 0; S.testMsg = ""; S.testOk = false; }
           else if (act === "next") S.step = Math.min(w.steps.length - 1, S.step + 1);
@@ -159,11 +174,10 @@ window.LifeLedgerIosHub = (function () {
         }
         if (t.closest("#ios-check")) { check(ctx, root, true); return; }
         if (t.closest("#ios-sample")) {
-          const w = S.goal ? window.LL_SHORTCUTS.wizard(S.goal, base(ctx)) : null;
+          const w = wiz(ctx, S.goal);
           if (!w || !w.kind) return;
           if (!S.token) { ctx.toast("Create your private link first (step 1).", true); return; }
-          const note = "LifeLedger test — safe to delete";
-          const sample = { health: { steps: 100, notes: note }, transaction: { merchant: "LifeLedger test", amount: 0.01, type: "expense", notes: note }, medication: { name: "Test", notes: note }, workout: { type: "Walking", duration_min: 1, notes: note } }[w.kind] || { notes: note };
+          const sample = window.LL_SHORTCUTS.sample(w.kind, S.metrics);
           try {
             const res = await fetch(`${base(ctx)}/sync/v1/ingest/${w.kind}?token=${encodeURIComponent(S.token)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sample) });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);

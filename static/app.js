@@ -217,7 +217,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.13"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.22.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -10337,6 +10337,8 @@
       <div class="form-field"><label>Sleep (hours)</label><input type="number" step="0.1" name="sleep_hours" placeholder="7.5" /></div>
       <div class="form-field"><label>Water (oz)</label><input type="number" name="water_oz" placeholder="80" /></div>
       <div class="form-field"><label>Steps</label><input type="number" name="steps" placeholder="8500" /></div>
+      <div class="form-field"><label>Resting heart rate (bpm)</label><input type="number" min="20" max="250" name="resting_hr" placeholder="58" /></div>
+      <div class="form-field"><label>Active calories (kcal)</label><input type="number" min="0" name="active_calories" placeholder="420" /></div>
       <div class="form-field"><label>Energy (1–5)</label><input type="number" min="1" max="5" name="energy" placeholder="4" /></div>
       <div class="form-field"><label>Mood (1–5)</label><input type="number" min="1" max="5" name="mood" placeholder="4" /></div>
       <div class="form-field"><label>Soreness (1–5)</label><input type="number" min="1" max="5" name="soreness" placeholder="2" /></div>
@@ -24071,8 +24073,13 @@ Script.complete();`;
         || null;
     };
     let balUpdated = 0;
-      let healthAdded = 0;
+    let healthAdded = 0;
     let txAdded = 0;
+    let wkAdded = 0;
+    let runsAdded = 0;
+    let dupSkipped = 0;
+    let failed = 0;
+    let wkKnown = null; // existing workout keys, fetched once and only if a workout actually arrives
     for (const it of items) {
       const k = String(it.kind || "generic").toLowerCase();
       const p = it.payload || {};
@@ -24080,8 +24087,31 @@ Script.complete();`;
       const _scLocalDay = (iso) => { const r = String(iso || "").trim(); if (!r) return ""; const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(r) ? r : r.replace(" ", "T") + "Z"); return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
       const _scToday = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
       const dt = String(p.date || (p.timestamp ? String(p.timestamp).slice(0, 10) : "") || _scLocalDay(it.created_at) || _scToday).slice(0, 10);
+      // Health, workouts and runs share one set of rules (aliases, units, de-dup) with the mobile importer.
+      const nz = window.LL_SCINGEST ? window.LL_SCINGEST.normalize(it, { today: _scToday, localDay: _scLocalDay }) : null;
       try {
-        if (k === "transaction") {
+        if (nz && nz.table === "wellness_daily") {
+          await api("/api/wellness/daily", { method: "POST", body: JSON.stringify(nz.row) });
+          healthAdded++;
+        } else if (nz && nz.table === "wellness_workouts") {
+          if (wkKnown === null) {
+            const wl = await api("/api/wellness").catch(() => null);
+            wkKnown = new Set(((wl && wl.workouts) || []).map((x) => `${String(x.date || "").slice(0, 10)}|${String(x.title || "").toLowerCase()}|${Number(x.duration_mins || 0)}`));
+          }
+          if (wkKnown.has(nz.dedupKey)) { dupSkipped++; }
+          else {
+            await api("/api/wellness/workouts", { method: "POST", body: JSON.stringify(nz.row) });
+            wkKnown.add(nz.dedupKey);
+            wkAdded++;
+          }
+        } else if (nz && nz.table === "runs") {
+          try {
+            await api("/api/running/import-commit", { method: "POST", body: JSON.stringify(nz.row) });
+            runsAdded++;
+          } catch (runErr) {
+            if (/already exists/i.test(String((runErr && runErr.message) || ""))) dupSkipped++; else throw runErr;
+          }
+        } else if (k === "transaction") {
           const rawAmt = Number(String(p.amount ?? 0).replace(/[^0-9.-]/g, "")) || 0;
           const amt = Math.abs(rawAmt);
           let type = String(p.type || "").toLowerCase();
@@ -24124,18 +24154,14 @@ Script.complete();`;
             }),
           });
           balUpdated++;
-        } else if (k === "health") {
-              await api("/api/wellness/daily", { method: "POST", body: JSON.stringify({ date: dt, steps: p.steps, sleep_hours: p.sleep_hours, weight_lbs: p.weight_lbs != null && p.weight_lbs !== "" ? p.weight_lbs : p.weight, water_oz: p.water_oz, notes: p.notes ? String(p.notes).slice(0, 300) : "" }) });
-              healthAdded++;
-            } else if (k === "reminder") {
+        } else if (k === "reminder") {
           await api("/api/reminders", { method: "POST", body: JSON.stringify({ title: p.title || "Shortcut Reminder", due_date: p.due_date || dt, priority: p.priority || "medium", notes: p.notes || "" }) });
-        } else if (k === "workout") {
-          await api("/api/wellness/workouts", { method: "POST", body: JSON.stringify({ date: dt, type: p.type || "Workout", duration_min: Number(p.duration_min || 0), distance_mi: Number(p.distance_mi || 0), calories: Number(p.calories || 0), notes: p.notes || "iPhone Shortcut" }) });
         } else {
           await api("/api/notes", { method: "POST", body: JSON.stringify({ title: p.title || `iPhone Shortcut (${k} — ${dt})`, content: p.content || JSON.stringify(p, null, 2), category: k === "health" ? "Health" : k === "shift" ? "Shifts" : k === "gig" ? "Gig Work" : "Shortcuts" }) });
         }
         ackIds.push(it.id);
       } catch (err) {
+        failed++;
         console.warn("Shortcut import item failed:", it, err);
       }
     }
@@ -24145,11 +24171,17 @@ Script.complete();`;
         const accRes = await api("/api/accounts").catch(() => null);
         if (accRes && Array.isArray(accRes.accounts)) state.accounts = accRes.accounts;
       }
-      const extras = [txAdded ? `${txAdded} tx` : "", balUpdated ? `${balUpdated} balance(s) updated` : "", healthAdded ? `${healthAdded} health day(s)` : ""].filter(Boolean).join(", ");
-      toast(`Imported & purged ${ackIds.length}/${items.length} Shortcut item(s)${extras ? ` (${extras})` : ""}!`);
-    } else {
-      toast("Could not import queued items — check console.", true);
+      const extras = [txAdded ? `${txAdded} tx` : "", balUpdated ? `${balUpdated} balance(s) updated` : "", healthAdded ? `${healthAdded} health day(s)` : "", wkAdded ? `${wkAdded} workout(s)` : "", runsAdded ? `${runsAdded} run(s)` : "", dupSkipped ? `${dupSkipped} already imported` : ""].filter(Boolean).join(", ");
+      // Runs are saved even when the Running app is switched off (turning a module off never deletes data); say where they went.
+      const runsHidden = runsAdded && getDisabledSections().has("running") ? " Runs saved. Turn on Running in Settings to see them." : "";
+      const failNote = failed ? ` ${failed} item(s) couldn't be imported and stay queued.` : "";
+      const msg = `Imported & purged ${ackIds.length}/${items.length} Shortcut item(s)${extras ? ` (${extras})` : ""}.${runsHidden}${failNote}`;
+      toast(msg, failed > 0);
+      return msg;
     }
+    const failMsg = "Could not import the queued items. Open the browser console for details.";
+    toast(failMsg, true);
+    return failMsg;
   }
 
   function bindSyncSettingsEvents(rerenderSettingsCached) {
@@ -25096,7 +25128,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.21.13";
+      s.src = "/ai_assistant.js?v=12.22.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

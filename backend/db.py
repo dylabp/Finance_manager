@@ -13,8 +13,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "12.21.13"
-SCHEMA_VERSION = 35
+APP_VERSION = "12.22.0"
+SCHEMA_VERSION = 36
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -1797,6 +1797,15 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         _wk_cols = [r["name"] for r in conn.execute("PRAGMA table_info(wellness_workouts)").fetchall()]
         if _wk_cols and "effort" not in _wk_cols:
             conn.execute("ALTER TABLE wellness_workouts ADD COLUMN effort INTEGER")
+
+        # Resting heart rate + active calories per day (additive). The mobile PWA and the iPhone Shortcut already carry
+        # these; without the columns desktop dropped them whenever a synced snapshot was applied.
+        _wd_cols = [r["name"] for r in conn.execute("PRAGMA table_info(wellness_daily)").fetchall()]
+        if _wd_cols:
+            if "resting_hr" not in _wd_cols:
+                conn.execute("ALTER TABLE wellness_daily ADD COLUMN resting_hr INTEGER")
+            if "active_calories" not in _wd_cols:
+                conn.execute("ALTER TABLE wellness_daily ADD COLUMN active_calories INTEGER")
 
         # v2.1.A-beta: Planner module tables (Schema v18)
         conn.execute(

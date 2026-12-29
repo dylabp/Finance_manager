@@ -1,4 +1,4 @@
-const APP_VER = "12.21.13";
+const APP_VER = "12.22.0";
 const CACHE_NAME = "lifeledger-shell-" + APP_VER;
 const APP_SHELL = [
   "/",
@@ -15,6 +15,7 @@ const APP_SHELL = [
   `/saved_suggestions.js?v=${APP_VER}`,
   `/sync_merge.js?v=${APP_VER}`,
   `/community.js?v=${APP_VER}`,
+  `/shortcut_ingest.js?v=${APP_VER}`,
   `/shortcuts_guides.js?v=${APP_VER}`,
   `/shortcuts_hub_desktop.js?v=${APP_VER}`,
   `/syllabus_parser.js?v=${APP_VER}`,

@@ -6771,8 +6771,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                     d = (body.get("date") or dt.date.today().isoformat())[:10]
                     conn.execute(
                         """INSERT INTO wellness_daily (
-                            date, weight_lbs, sleep_hours, water_oz, steps, energy, mood, soreness, notes, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                            date, weight_lbs, sleep_hours, water_oz, steps, energy, mood, soreness, notes,
+                            resting_hr, active_calories, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                         ON CONFLICT(date) DO UPDATE SET
                             weight_lbs=COALESCE(excluded.weight_lbs, wellness_daily.weight_lbs),
                             sleep_hours=COALESCE(excluded.sleep_hours, wellness_daily.sleep_hours),
@@ -6781,6 +6782,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             energy=COALESCE(excluded.energy, wellness_daily.energy),
                             mood=COALESCE(excluded.mood, wellness_daily.mood),
                             soreness=COALESCE(excluded.soreness, wellness_daily.soreness),
+                            resting_hr=COALESCE(excluded.resting_hr, wellness_daily.resting_hr),
+                            active_calories=COALESCE(excluded.active_calories, wellness_daily.active_calories),
                             notes=CASE WHEN excluded.notes != '' THEN excluded.notes ELSE wellness_daily.notes END""",
                         (
                             d,
@@ -6792,6 +6795,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             _to_int(body.get("mood")),
                             _to_int(body.get("soreness")),
                             (body.get("notes") or "").strip(),
+                            _to_int(body.get("resting_hr")),
+                            _to_int(body.get("active_calories")),
                         ),
                     )
                     conn.commit()

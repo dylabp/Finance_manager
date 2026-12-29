@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "12.22.0",
+        "date": "2026-12-29",
+        "channel": "release",
+        "title": "Release v12.22.0 — Shortcuts: send sleep, weight & more, plus runs",
+        "highlights": [
+            "iPhone Shortcut wizard can now send daily sleep, weight, resting heart rate, active calories and water, not just steps: tick what you want and the guide builds the steps",
+            "New 'Log my runs' Shortcut goal saves runs to the Running app with pace and heart rate; re-sent runs and workouts are skipped",
+            "Metric units (kg, mL, km, seconds) are converted automatically; steps-only Shortcuts keep working unchanged",
+            "Fixed desktop Shortcut workout import failing, and resting heart rate / active calories being dropped on desktop sync",
+        ],
+    },
+    {
         "version": "12.21.13",
         "date": "2026-12-29",
         "channel": "release",
