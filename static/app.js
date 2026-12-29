@@ -9,6 +9,8 @@
   const state = {
     view: "complete_overview",
     invTab: (() => { try { return localStorage.getItem("ll_inv_tab") || "overview"; } catch { return "overview"; } })(),
+    workTab: (() => { try { return localStorage.getItem("ll_work_tab") || "overview"; } catch { return "overview"; } })(),
+    gigPlat: "all",
     mode: "basic",
     range: "3M",
     txTab: (() => { try { const t = localStorage.getItem("ll_tx_tab"); return t === "bills" ? "bills" : "ledger"; } catch { return "ledger"; } })(),
@@ -74,7 +76,7 @@
     checkinDate: "",
     garminMfaPending: null,
     catModel: [], catOpen: -1,
-    openTrees: { disc_golf: false, wellness: true, school: true, vehicles: true, taxes: false },
+    openTrees: { disc_golf: false, wellness: false, school: false, vehicles: false, taxes: false },
     taxCenterYear: "",
     rtTab: "today",
     rtCat: "all",
@@ -167,9 +169,16 @@
     assignments: ["School", () => "Track homework, exams & projects by class, priority & due date"],
     investments: ["Investments & Retirement", () => "Stocks, IRAs, 401(k) & retirement planning in one place"],
     k401: ["401(k) & Retirement", () => "Employer match optimizer, vesting, fee drag, projections & CSV import"],
-    spark: ["Walmart Spark", () => "Weekly gross pay, tips, mileage & tax deduction tracker"],
-    paystubs: ["Jobs & Paystubs", () => "Manage multiple jobs, hourly/salary pay rates & W-2 paystubs"],
-    work_schedule: ["Work Schedule", () => "Assign shifts, build repeating schedules & preview estimated pay"],
+    work: ["Work & Gigs", () => ({
+      overview: "Shifts, gig earnings and paystubs at a glance",
+      shifts: "Assign shifts, build repeating schedules & preview estimated pay",
+      gigs: "Gig earnings, tips, mileage & tax deduction tracker (Spark, DoorDash, Instacart…)",
+      pay: "Manage multiple jobs, hourly/salary pay rates & W-2 paystubs",
+      time_off: "PTO and time off, and how it affects your shifts",
+    }[state.workTab] || "Shifts, gig earnings and paystubs in one place")],
+    spark: ["Work & Gigs", () => "Gig earnings, tips, mileage & tax deduction tracker"],
+    paystubs: ["Work & Gigs", () => "Manage multiple jobs, hourly/salary pay rates & W-2 paystubs"],
+    work_schedule: ["Work & Gigs", () => "Assign shifts, build repeating schedules & preview estimated pay"],
     taxes: ["Tax Estimator", () => "In-depth 2026 federal, self-employment & state tax estimate"],
     tax_center: ["Tax Center", () => "One-stop filing hub for W-2, Spark 1099-NEC, School 1098-T, Investments & Deductions"],
     settings: ["Settings & Rules", () => "Cloud JSON backup, goals, budgets, tax profile & auto-rules"],
@@ -207,7 +216,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.7"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.8"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -973,8 +982,7 @@
     if (state.view === "complete_overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
     if (state.view === "overview" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
     if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
-    if (state.view === "spark" && state.lastData.spark) drawSparkCharts(state.lastData.spark);
-    if (state.view === "paystubs" && state.lastData.paystubs) drawPaystubCharts(state.lastData.paystubs);
+    drawWorkHubCharts();
     if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
     drawInvestHubCharts();
     if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
@@ -1174,7 +1182,7 @@
     const isTopbarLayout = TOPBAR_LAYOUTS.has(layout);
     const isDockLayout = DOCK_LAYOUTS.has(layout);
     const dis = disabled || getDisabledSections();
-    const navItems = (V.SIMPLE_APPS || []).filter((a) => !a.sec || !dis.has(a.sec));
+    const navItems = (V.SIMPLE_APPS || []).filter((a) => (!a.sec || !dis.has(a.sec)) && !(a.secAny && a.secAny.every((k) => dis.has(k))));
     const topNav = document.getElementById("topbar-nav");
     if (topNav) {
       topNav.classList.toggle("hidden", !isTopbarLayout);
@@ -1276,6 +1284,7 @@
       if (a.view === "household" && s.feature_joint_enabled === "false") return false;
       if (a.view === "social" && s.feature_social_enabled === "false") return false;
       if (a.sec && dis && dis.has(a.sec)) return false;
+      if (a.secAny && dis && a.secAny.every((k) => dis.has(k))) return false;
       if (a.view === "server_admin") return isSrvStaff;
       if (a.view === "cycle_tracker") return s.feature_cycle_tracker_enabled === "true";
       if (a.view === "diet_tracker") return s.feature_diet_tracker_enabled === "true";
@@ -2150,7 +2159,7 @@
     reminders: "daily", planner: "daily", notes: "daily", routines: "daily", shopping: "daily", wrapped: "daily",
     overview: "money", transactions: "money", accounts: "money", trends: "daily",
     goals: "money", financial_plans: "money", credit: "money", investments: "money", metrics: "money",
-    paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
+    work: "work", paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
     "tree:wellness": "health", running: "sports", "tree:disc_golf": "sports",
     "tree:school": "school", "tree:vehicles": "vehicles", schedule: "daily",
     file_cabinet: "tools", passwords: "tools", safe_vault: "system",
@@ -2161,7 +2170,7 @@
   const DEFAULT_SB_PARENTS = {};
   // Keys that older saved sidebar layouts used: map them onto the current node keys.
   // School + Homework are one app now (tree:school); Homework is a child of the tree, not a sidebar node.
-  const SB_KEY_ALIASES = { "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "", vehicles: "tree:vehicles" };
+  const SB_KEY_ALIASES = { spark: "work", paystubs: "work", work_schedule: "work", "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "", vehicles: "tree:vehicles" };
 
   function _getSidebarLayout(s) {
     let raw = {};
@@ -2182,7 +2191,16 @@
     // Same for Vehicles (it used to live in "School & Life"): keep it next to School.
     if (!hasVehicles) Object.keys(assignments).forEach((k) => { if (assignments[k] === "vehicles") assignments[k] = "school"; });
     const parents = (raw.parents && typeof raw.parents === "object") ? { ...raw.parents } : { ...DEFAULT_SB_PARENTS };
-    const order = (Array.isArray(raw.order) ? raw.order : []).map((k) => (Object.prototype.hasOwnProperty.call(SB_KEY_ALIASES, k) ? SB_KEY_ALIASES[k] : k)).filter(Boolean);
+    // Work & Gigs replaced three sidebar entries: fold saved nesting of the old keys onto the new `work` node.
+    const _wk = (k) => (k === "spark" || k === "paystubs" || k === "work_schedule" ? "work" : k);
+    Object.keys(parents).forEach((child) => {
+      const nc = _wk(child), np = _wk(parents[child]);
+      if (nc !== child || np !== parents[child]) {
+        delete parents[child];
+        if (nc !== np && !parents[nc]) parents[nc] = np;
+      }
+    });
+    const order = (Array.isArray(raw.order) ? raw.order : []).map((k) => (Object.prototype.hasOwnProperty.call(SB_KEY_ALIASES, k) ? SB_KEY_ALIASES[k] : k)).filter(Boolean).filter((k, i, a) => a.indexOf(k) === i);
     const custom_items = Array.isArray(raw.custom_items) ? raw.custom_items.filter((x) => x && x.id && x.label) : [];
     return { headers, assignments, parents, order, custom_items };
   }
@@ -2205,7 +2223,7 @@
     let sbMap = {};
     try { sbMap = JSON.parse((s && s.sidebar_custom_json) || "{}") || {}; } catch { sbMap = {}; }
     const styleBtn = (btn, key) => {
-      const cfg = sbMap[key] || {};
+      const cfg = sbMap[key] || (key === "work" ? (sbMap.paystubs || sbMap.work_schedule || sbMap.spark) : null) || {};
       const color = /^#[0-9a-fA-F]{6}$/.test(cfg.color || "") ? cfg.color : "";
       if (color) {
         btn.classList.add("nav-custom-color");
@@ -2717,7 +2735,22 @@
     window.addEventListener("scroll", () => { if (state.catOpen >= 0) closeCatMenu(); }, true);
   })();
 
+  // Work & Gigs is one app: the old Spark / Jobs & Paystubs / Work Schedule views are now its tabs.
+  function setWorkTab(tab) {
+    state.workTab = tab;
+    try { localStorage.setItem("ll_work_tab", tab); } catch {}
+  }
+  function drawWorkHubCharts() {
+    if (state.view !== "work") return;
+    if (state.workTab === "gigs" && state.lastData.spark) drawSparkCharts(state.lastData.spark);
+    else if (state.workTab === "pay" && state.lastData.paystubs) drawPaystubCharts(state.lastData.paystubs);
+  }
+  function normalizeWorkView() {
+    const map = { spark: "gigs", paystubs: "pay", work_schedule: "shifts" };
+    if (map[state.view]) { setWorkTab(map[state.view]); state.view = "work"; }
+  }
   function normalizeInvestView() {
+    normalizeWorkView(); // runs wherever the view is normalised (updateChrome + renderCurrentView)
     if (state.view === "k401") { state.view = "investments"; state.invTab = "k401"; }
     // Subscriptions & Bills and Smart Detectors are now tabs of Transactions & Bills.
     if (state.view === "subscriptions") { state.view = "transactions"; state.txTab = "bills"; }
@@ -2743,7 +2776,8 @@
     normalizeInvestView();
     normalizeHealthView();
     normalizeSchoolView();
-    if (state.view === "investments" ? (disabled.has("investments") && disabled.has("k401"))
+    if (state.view === "work" ? (disabled.has("spark") && disabled.has("paystubs") && disabled.has("work_schedule"))
+      : state.view === "investments" ? (disabled.has("investments") && disabled.has("k401"))
       : state.view === "school" ? (disabled.has("school") && disabled.has("assignments"))
       : disabled.has(state.view)) {
       state.view = "complete_overview";
@@ -2911,7 +2945,7 @@
       analyst: "Command console — live telemetry, route IDs & quick launch",
     };
     document.getElementById("page-subtitle").textContent = inSimpleHome ? (homeSubs[state.mode] || homeSubs.basic) : tDef[1]();
-    document.getElementById("nav-job-label").textContent = "Jobs & Paystubs";
+    document.getElementById("nav-job-label").textContent = "Work & Gigs";
     applySidebarCustomStyling(state.meta.settings);
     applyThemeAndLayout(state.meta.settings, disabled);
     renderCategoryBar();
@@ -3085,21 +3119,41 @@
         content.innerHTML = V.renderModuleModeStrip(hwTab ? "assignments" : "school", hwTab ? asgData : data, state) + V.renderSchool(data, state);
         if (hwTab) bindAssignmentEvents();
         else if ((state.schoolTab || "overview") === "overview") requestAnimationFrame(() => drawSchoolCharts(data));
-      } else if (state.view === "spark") {
+      } else if (state.view === "work") {
+        // One app, five tabs: Overview · Shifts · Gigs · Jobs & Pay · Time off (each follows its own section toggle)
         const yr = state.meta.settings.tax_year || new Date().getFullYear();
-        const data = await api(`/api/spark?year=${yr}`);
-        state.lastData.spark = data;
-        content.innerHTML = V.renderModuleModeStrip("spark", data, state) + V.renderSpark(data);
-        requestAnimationFrame(() => drawSparkCharts(data));
-      } else if (state.view === "paystubs") {
-        const yr = state.meta.settings.tax_year || new Date().getFullYear();
+        const dis = getDisabledSections();
+        const has = { shifts: !dis.has("work_schedule"), gigs: !dis.has("spark"), pay: !dis.has("paystubs") };
         const jParam = state.selectedJobId ? `&job_id=${state.selectedJobId}` : "";
-        const [data, accRes] = await Promise.all([api(`/api/paystubs?year=${yr}${jParam}`), api("/api/accounts")]);
-        state.accounts = accRes.accounts;
-        state.jobs = data.jobs || [];
-        state.lastData.paystubs = data;
-        content.innerHTML = V.renderModuleModeStrip("paystubs", data, state) + V.renderPaystubs(data);
-        requestAnimationFrame(() => drawPaystubCharts(data));
+        const needShifts = has.shifts; // Overview + Shifts + Time off all read /api/shifts
+        const [sparkD, payD, accRes, shiftD] = await Promise.all([
+          has.gigs ? api(`/api/spark?year=${yr}`) : Promise.resolve(null),
+          has.pay ? api(`/api/paystubs?year=${yr}${jParam}`) : Promise.resolve(null),
+          has.pay ? api("/api/accounts") : Promise.resolve(null),
+          needShifts ? api("/api/shifts") : Promise.resolve(null),
+        ]);
+        if (accRes) state.accounts = accRes.accounts;
+        state.lastData.spark = sparkD;
+        state.lastData.paystubs = payD;
+        state.lastData.work_schedule = shiftD;
+        state.jobs = (payD && payD.jobs) || (shiftD && shiftD.jobs) || [];
+        state.gigPlatformList = getDesktopGigPlatforms();
+        const tabs = V.workHubTabs(has);
+        let tab = state.workTab;
+        if (!tabs.some((t) => t[0] === tab)) tab = tabs[0] ? tabs[0][0] : "overview";
+        setWorkTab(tab);
+        let body = "";
+        if (tab === "gigs") body = V.renderSpark(sparkD, state);
+        else if (tab === "pay") body = V.renderPaystubs(payD);
+        else if (tab === "shifts") body = V.renderWorkSchedule(shiftD, "shifts");
+        else if (tab === "time_off") body = V.renderWorkSchedule(shiftD, "time_off");
+        else body = V.renderWorkOverview(shiftD, sparkD, payD, state);
+        // Mode strip must get data matching its key: pick the part this tab (or the first available part) shows
+        const modePart = tab === "pay" ? "pay" : tab === "gigs" ? "gigs" : (tab === "shifts" || tab === "time_off") ? "shifts" : (shiftD ? "shifts" : sparkD ? "gigs" : "pay");
+        const modeKey = { pay: "paystubs", gigs: "spark", shifts: "work_schedule" }[modePart];
+        const modeData = { pay: payD, gigs: sparkD, shifts: shiftD }[modePart];
+        content.innerHTML = V.renderModuleModeStrip(modeKey, modeData, state) + V.renderWorkHubHeader(shiftD, sparkD, payD, state, tabs) + body;
+        requestAnimationFrame(drawWorkHubCharts);
       } else if (state.view === "taxes") {
         const yr = state.meta.settings.tax_year || new Date().getFullYear();
         const data = await api(`/api/taxes?year=${yr}`);
@@ -3262,11 +3316,6 @@
         state.lastData.schedule = schedData;
         content.innerHTML = V.renderHomeUpkeep(schedData);
         return;
-      } else if (state.view === "work_schedule") {
-        const data = await api("/api/shifts");
-        state.jobs = data.jobs || [];
-        state.lastData.work_schedule = data;
-        content.innerHTML = V.renderModuleModeStrip("work_schedule", data, state) + V.renderWorkSchedule(data);
       } else if (state.view === "file_cabinet") {
         const cabData = await api("/api/cabinet");
         state.lastData.fileCabinet = cabData;
@@ -11143,6 +11192,7 @@
     my_data: "analytics",
     wellness: "medications",
     metrics: "workouts",
+    work: "gig",
     spark: "gig",
     work_schedule: "gig",
     running: "running",
@@ -12732,7 +12782,7 @@
           next.parents = {
             planner: "calendar", routines: "daily_checkin", shopping: "reminders",
             metrics: "overview", credit: "investments",
-            work_schedule: "paystubs", spark: "paystubs", "tree:taxes": "paystubs",
+            "tree:taxes": "work",
             schedule: "tree:school",
             household: "settings", my_data: "settings", help: "settings", changelog: "settings",
           };
@@ -12766,7 +12816,7 @@
             { id: "health", label: "Health & Hobbies" },
             { id: "system", label: "System" },
           ];
-          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, paystubs: "school", work_schedule: "school", spark: "school", "tree:taxes": "money", "tree:vehicles": "school", safe_vault: "system", passwords: "system" };
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, work: "school", paystubs: "school", work_schedule: "school", spark: "school", "tree:taxes": "money", "tree:vehicles": "school", safe_vault: "system", passwords: "system" };
           next.parents = { help: "settings", changelog: "settings" };
         } else if (pid === "health") {
           next.headers = [
@@ -12775,7 +12825,7 @@
             { id: "money", label: "Money & Bills" },
             { id: "system", label: "System" },
           ];
-          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, daily_checkin: "health", routines: "health", paystubs: "money", work_schedule: "money", spark: "money", "tree:taxes": "money", "tree:school": "daily", "tree:vehicles": "daily", schedule: "daily", safe_vault: "system", passwords: "system" };
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, daily_checkin: "health", routines: "health", work: "money", paystubs: "money", work_schedule: "money", spark: "money", "tree:taxes": "money", "tree:school": "daily", "tree:vehicles": "daily", schedule: "daily", safe_vault: "system", passwords: "system" };
           next.parents = { help: "settings", changelog: "settings" };
         } else if (pid === "advanced_full") {
           // Advanced: every single feature visible & unnested under clean headers!
@@ -20303,6 +20353,12 @@ Script.complete();`;
       if (rd) openDiscRoundModal(rd);
       return;
     }
+    const workTabBtn = e.target.closest("[data-work-tab]");
+    if (workTabBtn) { setWorkTab(workTabBtn.dataset.workTab); renderCurrentView(); return; }
+    const gigSetBtn = e.target.closest("[data-open-gig-settings]");
+    if (gigSetBtn) { state.settingsTab = "gig_work"; state.view = "settings"; renderCurrentView(); return; }
+    const gigPlatBtn = e.target.closest("[data-gig-plat]");
+    if (gigPlatBtn) { state.gigPlat = gigPlatBtn.dataset.gigPlat || "all"; renderCurrentView(); return; }
     const invTabBtn = e.target.closest("[data-inv-tab]");
     if (invTabBtn) { setInvTab(invTabBtn.dataset.invTab); renderCurrentView(); return; }
     const wellTab = e.target.closest("[data-well-tab]");
@@ -21509,6 +21565,7 @@ Script.complete();`;
   // Topbar controls
   document.getElementById("btn-quick-add").onclick = () => {
     const viewDefault = {
+      work: ({ gigs: "spark", pay: "paystub", shifts: "shift", time_off: "shift", overview: "shift" })[state.workTab] || "shift",
       spark: "spark",
       paystubs: "paystub",
       accounts: "account",
@@ -21690,8 +21747,7 @@ Script.complete();`;
       if (state.view === "complete_overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
       if (state.view === "overview" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
       if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
-      if (state.view === "spark" && state.lastData.spark) drawSparkCharts(state.lastData.spark);
-      if (state.view === "paystubs" && state.lastData.paystubs) drawPaystubCharts(state.lastData.paystubs);
+      drawWorkHubCharts();
       if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
       drawInvestHubCharts();
       if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
@@ -24805,7 +24861,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.21.7";
+      s.src = "/ai_assistant.js?v=12.21.8";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

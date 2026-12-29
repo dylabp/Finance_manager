@@ -1090,8 +1090,19 @@ window.PulseViews = (function () {
   /* =====================================================
    * 5. WALMART SPARK (Weekly Pay, Tips, Mileage & Taxes)
    * ===================================================== */
-  function renderSpark(data) {
+  function renderSpark(data, state) {
     const s = data.summary;
+    // Platform filter for the history table (KPIs above stay all-platform totals)
+    const platList = (state && state.gigPlatformList) || [];
+    const platName = (id) => { const f = platList.find((p) => p.id === id); return f ? f.name : (id === "spark" ? "Walmart Spark" : String(id || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())); };
+    const platUsed = Array.from(new Set((data.entries || []).map((r) => String(r.platform || "spark"))));
+    const platSel = (state && state.gigPlat) || "all";
+    const platPick = platUsed.includes(platSel) ? platSel : "all";
+    const entriesShown = platPick === "all" ? (data.entries || []) : (data.entries || []).filter((r) => String(r.platform || "spark") === platPick);
+    const platChips = platUsed.length > 1 ? `<div class="subtabs" style="margin:0 0 10px;flex-wrap:wrap">
+        <button type="button" class="subtab-btn ${platPick === "all" ? "active" : ""}" data-gig-plat="all">All platforms</button>
+        ${platUsed.map((id) => `<button type="button" class="subtab-btn ${platPick === id ? "active" : ""}" data-gig-plat="${esc(id)}">${esc(platName(id))}</button>`).join("")}
+      </div>` : "";
     const rem = data.odo_reminder || null;
     const remBanner = rem
       ? `<div class="card mb-16" style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-left:4px solid ${rem.is_done ? "var(--green)" : rem.is_urgent ? "#f5b942" : "var(--blue)"};background:${rem.is_done ? "rgba(0,200,5,0.06)" : rem.is_urgent ? "rgba(245,185,66,0.09)" : "var(--surface)"}">
@@ -1101,7 +1112,7 @@ window.PulseViews = (function () {
               <div style="font-weight:700;font-size:13.5px">
                 ${rem.is_done
                   ? `Dec 31, ${rem.year} Odometer Photo Recorded`
-                  : `Year-End Spark Reminder: Record Odometer Picture on Dec 31, ${rem.year}`}
+                  : `Year-End Gig Reminder: Record Odometer Picture on Dec 31, ${rem.year}`}
                 ${!rem.is_done && rem.days_until === 0 ? `<span class="badge badge-amber" style="margin-left:6px">Due Today!</span>` : !rem.is_done && rem.days_until < 0 ? `<span class="badge badge-red" style="margin-left:6px">${Math.abs(rem.days_until)}d Overdue</span>` : !rem.is_done && rem.days_until <= 31 ? `<span class="badge badge-amber" style="margin-left:6px">In ${rem.days_until} day${rem.days_until === 1 ? "" : "s"}</span>` : ""}
               </div>
               <div class="muted" style="font-size:11.5px">
@@ -1124,7 +1135,7 @@ window.PulseViews = (function () {
       ${remBanner}
       <div class="grid g-4">
         <div class="kpi-card">
-          <div class="kpi-label"><span>${data.tax_year} Gross Spark Pay</span><span class="badge badge-amber">1099</span></div>
+          <div class="kpi-label"><span>${data.tax_year} Gross Gig Pay</span><span class="badge badge-amber">1099</span></div>
           <div class="kpi-value pos num">${money(s.gross_pay)}</div>
           <div class="kpi-meta">Base ${money(s.base_pay)} • Tips ${money(s.tips)} (${s.tip_pct}%)</div>
         </div>
@@ -1149,15 +1160,16 @@ window.PulseViews = (function () {
         <div class="card-hero">
           <div class="card-header" style="margin-bottom:4px">
             <div>
-              <div class="rh-eyebrow">Weekly Walmart Spark Earnings</div>
+              <div class="rh-eyebrow">Weekly Gig Earnings</div>
               <div class="rh-value" id="spark-hero-val">${money(s.avg_weekly_gross)}<span style="font-size:15px;color:var(--text-muted);font-weight:500"> /wk avg</span></div>
               <div class="rh-delta" id="spark-hero-delta">
                 <span class="pos">${s.weeks_logged} weeks logged</span>
                 <span class="rh-delta-label">Hover to inspect weekly gross, tips &amp; $/hr</span>
               </div>
             </div>
+            <button class="btn btn-ghost btn-sm" data-open-gig-settings title="Choose which gig apps you use (Spark, DoorDash, Instacart, Uber…), their schedules and reminders">⚙ Platforms &amp; presets</button>
             <button class="btn btn-ghost btn-sm" data-action="import-stride">⇪ Import Stride / CSV</button>
-            <button class="btn btn-primary btn-sm" data-action="add-spark">+ Log Spark Week</button>
+            <button class="btn btn-primary btn-sm" data-action="add-spark">+ Log Gig Entry</button>
           </div>
           <div class="chart-box"><canvas id="spark-trend-chart"></canvas></div>
         </div>
@@ -1204,11 +1216,12 @@ window.PulseViews = (function () {
       <div class="card mt-16">
         <div class="card-header">
           <div>
-            <div class="card-title">Spark &amp; Gig Earnings History</div>
+            <div class="card-title">Gig Earnings History</div>
             <div class="card-subtitle">IRS 2026 split rate applied automatically (72.5¢/mi Jan–Jun, 76.0¢/mi Jul–Dec)</div>
           </div>
           <button class="link-btn" data-nav="taxes">View full tax impact →</button>
         </div>
+        ${platChips}
         <div class="table-wrap">
           <table>
             <thead>
@@ -1229,11 +1242,11 @@ window.PulseViews = (function () {
             </thead>
             <tbody>
               ${
-                data.entries.length
-                  ? data.entries
+                entriesShown.length
+                  ? entriesShown
                       .map(
                         (r) => `<tr>
-                          <td class="num"><strong>${esc(r.week_start)}</strong>${r.week_start === r.week_end ? `<div class="list-sub"><span class="badge badge-blue" style="font-size:9px;padding:1px 5px">Daily</span>${r.synced_transaction_id ? ` <span class="badge badge-green" style="font-size:9px;padding:1px 5px">Auto</span>` : ""}</div>` : `<div class="list-sub">to ${esc(r.week_end)}${r.synced_transaction_id ? ` <span class="badge badge-green" style="font-size:9px;padding:1px 5px">Auto</span>` : ""}</div>`}</td>
+                          <td class="num"><strong>${esc(r.week_start)}</strong>${platUsed.length > 1 ? `<div class="muted" style="font-size:11px;font-weight:500">${esc(platName(String(r.platform || "spark")))}</div>` : ""}${r.week_start === r.week_end ? `<div class="list-sub"><span class="badge badge-blue" style="font-size:9px;padding:1px 5px">Daily</span>${r.synced_transaction_id ? ` <span class="badge badge-green" style="font-size:9px;padding:1px 5px">Auto</span>` : ""}</div>` : `<div class="list-sub">to ${esc(r.week_end)}${r.synced_transaction_id ? ` <span class="badge badge-green" style="font-size:9px;padding:1px 5px">Auto</span>` : ""}</div>`}</td>
                           <td class="right num">${money(r.base_pay)}</td>
                           <td class="right num pos">${money(r.tips)}</td>
                           <td class="right num">${money(r.incentives)}</td>
@@ -1248,7 +1261,7 @@ window.PulseViews = (function () {
                         </tr>`
                       )
                       .join("")
-                  : `<tr><td colspan="12" class="empty-state">No Walmart Spark weeks logged yet. Click "+ Log Spark Week" to start tracking!</td></tr>`
+                  : `<tr><td colspan="12" class="empty-state">No gig earnings logged yet. Click "+ Log Gig Entry" to start tracking Spark, DoorDash, Instacart or any other gig app!</td></tr>`
               }
             </tbody>
           </table>
@@ -2233,6 +2246,70 @@ window.PulseViews = (function () {
       </div>`;
   }
 
+  /* ---- Work & Gigs hub: one app = Overview · Shifts · Gigs · Jobs & Pay · Time off ---- */
+  function workHubTabs(has) {
+    const parts = [has.shifts, has.gigs, has.pay].filter(Boolean).length;
+    const t = [];
+    if (parts >= 2) t.push(["overview", "Overview"]);
+    if (has.shifts) t.push(["shifts", "Shifts"]);
+    if (has.gigs) t.push(["gigs", "Gigs"]);
+    if (has.pay) t.push(["pay", "Jobs & Pay"]);
+    if (has.shifts) t.push(["time_off", "Time off"]);
+    return t;
+  }
+
+  function renderWorkHubHeader(shiftD, sparkD, payD, state, tabs) {
+    if (!tabs || tabs.length < 2) return "";
+    const cur = (state && state.workTab) || "overview";
+    return `<div class="subtabs mb-16" id="work-hub-tabs">
+      ${tabs.map(([k, label]) => `<button type="button" class="subtab-btn ${cur === k ? "active" : ""}" data-work-tab="${k}">${esc(label)}</button>`).join("")}
+    </div>`;
+  }
+
+  function renderWorkOverview(shiftD, sparkD, payD, state) {
+    const kpi = (label, value, meta, cls, nav) => `<div class="kpi-card" ${nav ? `style="cursor:pointer" data-work-tab="${nav}"` : ""}><div class="kpi-label">${label}</div><div class="kpi-value num ${cls || ""}">${value}</div><div class="kpi-meta">${meta}</div></div>`;
+    const kpis = [];
+    if (shiftD) {
+      const w = shiftD.summary || {};
+      kpis.push(kpi("This Week's Shifts", money(w.this_week_gross || 0), `${w.this_week_hours || 0} hrs • Est. net ~${money(w.this_week_net_est || 0)}`, "pos", "shifts"));
+      kpis.push(kpi("Next 14 Days", money(w.next_14d_gross || 0), `${w.next_14d_hours || 0} hrs scheduled`, "", "shifts"));
+    }
+    if (sparkD) {
+      const g = sparkD.summary || {};
+      kpis.push(kpi(`${esc(sparkD.tax_year)} Gig Earnings`, money(g.gross_pay || 0), `${Number(g.mileage || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })} mi • deduction ${money(g.mileage_deduction || 0)}`, "pos", "gigs"));
+    }
+    if (payD) {
+      const p = payD.summary || {};
+      kpis.push(kpi("Paystubs Net (YTD)", money(p.ytd_net || 0), `${p.paystubs_count || 0} paystub${p.paystubs_count === 1 ? "" : "s"} • gross ${money(p.ytd_gross || 0)}`, "", "pay"));
+    }
+    const today = new Date();
+    const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const upcoming = shiftD ? (shiftD.shifts || []).filter((x) => String(x.date || "") >= todayIso && x.status !== "cancelled" && x.status !== "completed" && !x.time_off_override).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.start_time || "").localeCompare(String(b.start_time || ""))).slice(0, 5) : [];
+    const platList = (state && state.gigPlatformList) || [];
+    const platName = (id) => { const f = platList.find((p) => p.id === id); return f ? f.name : (id === "spark" ? "Walmart Spark" : String(id || "gig").replace(/_/g, " ")); };
+    const recent = sparkD ? (sparkD.entries || []).slice(0, 4) : [];
+    const shiftCard = shiftD ? `<div class="card">
+        <div class="card-header"><div class="card-title">Next shifts</div><button class="link-btn" data-work-tab="shifts">All shifts →</button></div>
+        ${upcoming.length ? upcoming.map((x) => `<div class="list-row"><div><div class="list-title">${esc(x.job_name || "Shift")}</div><div class="muted" style="font-size:12px">${esc(x.date)} • ${esc(x.start_time || "")}–${esc(x.end_time || "")}</div></div></div>`).join("") : `<div class="empty-state" style="padding:14px 0">No upcoming shifts. Add one to see your estimated pay here.</div>`}
+      </div>` : "";
+    const gigCard = sparkD ? `<div class="card">
+        <div class="card-header"><div class="card-title">Latest gig entries</div><button class="link-btn" data-work-tab="gigs">All gig earnings →</button></div>
+        ${recent.length ? recent.map((r) => `<div class="list-row"><div><div class="list-title">${esc(platName(String(r.platform || "spark")))}</div><div class="muted" style="font-size:12px">${esc(r.week_start)}${r.week_end && r.week_end !== r.week_start ? ` – ${esc(r.week_end)}` : ""} • ${Number(r.mileage || 0).toFixed(0)} mi</div></div><strong class="num pos">${money(r.gross_pay)}</strong></div>`).join("") : `<div class="empty-state" style="padding:14px 0">No gig earnings yet. Log a day or week from Spark, DoorDash, Instacart or any other gig app.</div>`}
+      </div>` : "";
+    const actions = [
+      shiftD ? `<button class="btn btn-primary btn-sm" data-action="add-shift">+ Shift</button>` : "",
+      sparkD ? `<button class="btn btn-primary btn-sm" data-action="add-spark">+ Gig entry</button>` : "",
+      payD ? `<button class="btn btn-primary btn-sm" data-action="add-paystub">+ Paystub</button>` : "",
+      shiftD ? `<button class="btn btn-ghost btn-sm" data-action="add-time-off">🌴 Time off</button>` : "",
+    ].filter(Boolean).join("");
+    const cards = [shiftCard, gigCard].filter(Boolean);
+    return `
+      <div class="grid g-4 mb-16">${kpis.join("")}</div>
+      ${cards.length ? `<div class="grid ${cards.length > 1 ? "g-2" : ""} mb-16">${cards.join("")}</div>` : ""}
+      <div class="card" style="padding:12px 16px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="muted" style="font-size:12.5px;margin-right:6px">Quick add:</span>${actions}</div>
+      <div class="muted" style="font-size:11.5px;margin-top:8px">Work &amp; Gigs keeps shift work and gig driving/deliveries together. Turn any part on or off in Settings → General &amp; Hub; your data is always kept.</div></div>`;
+  }
+
   function renderInvestOverview(inv, k4, state) {
     const m = (state && state.mode) || "basic";
     const isAdv = m === "advanced" || m === "analyst";
@@ -2430,9 +2507,9 @@ window.PulseViews = (function () {
     ["credit", "Credit Monitoring", "Finance", "Manual Equifax / Experian / TransUnion tracking & utilization targets"],
     ["investments", "IRAs & Stocks", "Finance", "Holdings, daily price history, 1D gains/losses & IRA limits"],
     ["goals", "Goals", "Finance", "Custom savings goals, fun items & target pace calculator"],
-    ["spark", "Walmart Spark", "Income", "Weekly delivery pay, tips, mileage & IRS deduction tracker"],
-    ["paystubs", "Jobs & Paystubs", "Income", "Multiple W-2 jobs, hourly/salary rates & biweekly paystubs"],
-    ["work_schedule", "Work Schedule", "Income", "Shift assignments, repeating schedules & estimated pay"],
+    ["spark", "Work & Gigs: Gig earnings", "Income", "Gig pay, tips, mileage & IRS deduction tracker (Walmart Spark, DoorDash, Instacart, Uber…)"],
+    ["paystubs", "Work & Gigs: Jobs & Paystubs", "Income", "Multiple W-2 jobs, hourly/salary rates & biweekly paystubs"],
+    ["work_schedule", "Work & Gigs: Shifts & Time off", "Income", "Shift assignments, repeating schedules, PTO & estimated pay"],
     ["taxes", "Taxes", "Income", "In-depth 2026 federal, SE & state tax estimate"],
     ["school", "School", "School", "Classes, grades, degree plan, costs, scholarships & linked loans"],
     ["assignments", "Homework (inside School)", "School", "Homework, exams, priority sorting & per-class checkboxes"],
@@ -2814,7 +2891,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.7")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.8")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6489,9 +6566,9 @@ window.PulseViews = (function () {
                   ["investments", "↗ Investments: Stocks & IRAs", "A tab of Investments & Retirement — holdings, prices, 1D moves & IRA caps."],
                   ["k401", "🏛 Investments: 401(k) & Retirement", "A tab of Investments & Retirement — contributions, employer match & projections."],
                   ["goals", "◎ Savings Goals", "Targets & progress pace calculators."],
-                  ["spark", "⚡ Walmart Spark", "Gig pay, tips, mileage & IRS deductions."],
-                  ["paystubs", "◫ Jobs & Paystubs", "Multiple jobs, hourly/salary & paystubs."],
-                  ["work_schedule", "◴ Work Schedule", "Shifts, PTO/time off & projected pay."],
+                  ["spark", "⚡ Work & Gigs: Gigs", "Gig pay (Spark, DoorDash…), tips, mileage & IRS deductions."],
+                  ["paystubs", "◫ Work & Gigs: Jobs & Paystubs", "Multiple jobs, hourly/salary & paystubs."],
+                  ["work_schedule", "◴ Work & Gigs: Shifts & Time off", "Shifts, PTO/time off & projected pay."],
                   ["taxes", "§ Tax Center & Estimator", "Filing checklist + federal/SE/state estimates."],
                 ],
               },
@@ -8048,7 +8125,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.7")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.8")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8160,7 +8237,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.7")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.8")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8800,7 +8877,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.21.7",
+                  appVersion: diag.app_version || "10.21.8",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -9583,14 +9660,14 @@ window.PulseViews = (function () {
   /* =====================================================
    * 14. WORK SCHEDULE (Shifts, Repeating Rules & Pay Preview)
    * ===================================================== */
-  function renderWorkSchedule(data) {
+  function renderWorkSchedule(data, part) {
     const s = data.summary;
     const shifts = data.shifts || [];
     const jobs = data.jobs || [];
     const timeOff = data.time_off || [];
     const tos = data.time_off_summary || { pending: 0, approved: 0, declined: 0, approved_days: 0, overridden_shifts: 0, pto_hours: 0, pto_pay: 0 };
 
-    return `
+    const kpis = `
       <div class="grid g-4 mb-16">
         <div class="kpi-card">
           <div class="kpi-label">This Week's Shifts</div>
@@ -9612,7 +9689,8 @@ window.PulseViews = (function () {
           <button class="btn btn-ghost btn-sm" style="width:100%" data-action="add-time-off">🌴 Request Time Off</button>
         </div>
       </div>
-
+    `;
+    const timeOffCard = `
       <div class="card mb-16">
         <div class="card-header" style="flex-wrap:wrap;gap:8px">
           <div>
@@ -9655,7 +9733,8 @@ window.PulseViews = (function () {
           </table>
         </div>
       </div>
-
+    `;
+    const shiftCard = `
       <div class="card">
         <div class="card-header" style="flex-wrap:wrap">
           <div>
@@ -9713,6 +9792,9 @@ window.PulseViews = (function () {
         </div>
       </div>
     `;
+    if (part === "shifts") return kpis + shiftCard;
+    if (part === "time_off") return kpis + timeOffCard;
+    return kpis + timeOffCard + shiftCard;
   }
 
   /* =====================================================
@@ -13880,7 +13962,7 @@ window.PulseViews = (function () {
         running: "Track your runs, miles, and personal bests here. Tap + Add Entry whenever you finish a run.",
         disc_golf: "Log your disc golf rounds and discs in your bag — green means under par!",
         wellness: "Pick Sleep, Activity, Body, Hydration, Mood or Workouts on the left, or check them all at a glance here.",
-        spark: "Keep track of weekly Walmart Spark pay, tips, and tax-deductible miles.",
+        spark: "Keep track of weekly gig pay (Spark, DoorDash, Instacart…), tips, and tax-deductible miles.",
         paystubs: "Record your paychecks from each job to see how much you bring home.",
         taxes: "See your estimated taxes and key filing dates in plain numbers.",
         school: "Track your classes, tuition costs, scholarships, and loans by semester.",
@@ -15966,8 +16048,7 @@ window.PulseViews = (function () {
     { view: "credit", label: "Credit", icon: "★", grad: "linear-gradient(135deg,#38bdf8,#0369a1)", sec: "credit" },
     { view: "investments", label: "Investments & Retirement", icon: "↗", grad: "linear-gradient(135deg,#10b981,#047857)", sec: "investments" },
     { view: "wrapped", label: "Year Wrapped", icon: "✨", grad: "linear-gradient(135deg,#ec4899,#8b5cf6)" },
-    { view: "spark", label: "Spark", icon: "⚡", grad: "linear-gradient(135deg,#f59e0b,#d97706)", sec: "spark" },
-    { view: "paystubs", label: "Work Pay", icon: "◫", grad: "linear-gradient(135deg,#14b8a6,#0f766e)", sec: "paystubs" },
+    { view: "work", label: "Work & Gigs", icon: "◴", grad: "linear-gradient(135deg,#14b8a6,#0f766e)", secAny: ["spark", "paystubs", "work_schedule"] },
     { view: "tax_center", label: "Taxes", icon: "§", grad: "linear-gradient(135deg,#64748b,#334155)", sec: "taxes" },
     { view: "school", label: "School", icon: "🎓", grad: "linear-gradient(135deg,#6366f1,#4338ca)", sec: "school" },
     { view: "assignments", label: "Homework", icon: "📝", grad: "linear-gradient(135deg,#f97316,#c2410c)", sec: "assignments" },
@@ -15996,7 +16077,7 @@ window.PulseViews = (function () {
   const SIMPLE_DIVISIONS = [
     { label: "Daily Hub & Inbox", views: ["complete_overview", "my_day", "daily_checkin", "email", "calendar", "planner", "reminders", "routines", "shopping", "wrapped"] },
     { label: "Finance & Wealth", views: ["overview", "transactions", "accounts", "goals", "financial_plans", "credit", "investments"] },
-    { label: "Work & Gig", views: ["spark", "paystubs", "tax_center"] },
+    { label: "Work & Gigs", views: ["work", "tax_center"] },
     { label: "School", views: ["school", "assignments"] },
     { label: "Health & Sports", views: ["wellness", "medications", "diet_tracker", "cycle_tracker", "running", "disc_golf"] },
     { label: "Vehicles & Home", views: ["vehicles", "schedule"] },
@@ -16028,6 +16109,7 @@ window.PulseViews = (function () {
     credit: "Score & utilization",
     investments: "Stocks, IRAs & 401(k)",
     wrapped: "Annual life recap",
+    work: "Shifts, gigs & paychecks",
     spark: "Gig shifts & mileage",
     paystubs: "Paychecks & deductions",
     tax_center: "Tax estimates & forms",
@@ -16236,6 +16318,7 @@ window.PulseViews = (function () {
       if (a.view === "household" && s.feature_joint_enabled === "false") return false;
       if (a.view === "social" && s.feature_social_enabled === "false") return false;
       if (a.sec && dis.has(a.sec)) return false;
+      if (a.secAny && a.secAny.every((k) => dis.has(k))) return false;
       return isOptAllowed(a);
     });
     const disabledHomeCount = SIMPLE_APPS.filter((a) => {
@@ -16715,9 +16798,7 @@ window.PulseViews = (function () {
     { key: "credit", icon: "★", defaultLabel: "Credit Monitoring", group: "Finance" },
     { key: "investments", icon: "↗", defaultLabel: "Investments & Retirement", group: "Finance" },
     { key: "goals", icon: "◎", defaultLabel: "Goals", group: "Finance" },
-    { key: "spark", icon: "⚡", defaultLabel: "Walmart Spark", group: "Income" },
-    { key: "paystubs", icon: "◫", defaultLabel: "Jobs & Paystubs", group: "Income" },
-    { key: "work_schedule", icon: "◴", defaultLabel: "Work Schedule", group: "Income" },
+    { key: "work", icon: "◴", defaultLabel: "Work & Gigs", group: "Income" },
     { key: "tree:taxes", icon: "§", defaultLabel: "Taxes", group: "Income" },
     { key: "tree:school", icon: "🎓", defaultLabel: "School & Homework", group: "School" },
     { key: "tree:vehicles", icon: "🚗", defaultLabel: "Vehicles", group: "Vehicles" },
@@ -17243,7 +17324,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.21.7";
+    const appVer = meta.app_version || "10.21.8";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -19667,6 +19748,9 @@ window.PulseViews = (function () {
     renderInvestments,
     render401k,
     renderInvestHubHeader,
+    workHubTabs,
+    renderWorkHubHeader,
+    renderWorkOverview,
     renderInvestOverview,
     investHubTotals,
     renderSettings,
