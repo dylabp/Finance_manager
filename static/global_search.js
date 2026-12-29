@@ -31,7 +31,7 @@
     { group: "Pages", icon: "↻", title: "Bills & Subscriptions", subtitle: "A tab of Transactions & Bills: recurring bills, auto-pay & due dates", view: "subscriptions", kw: "bills subscriptions recurring autopay" },
     { group: "Pages", icon: "🛰️", title: "Smart Detectors", subtitle: "A tab of Transactions & Bills: recurring bills, duplicates, fees & auto-categorize", view: "smart_detectors", kw: "smart detectors duplicates recurring fee hike" },
     { group: "Pages", icon: "◎", title: "Goals", subtitle: "Savings targets & payoff progress", view: "goals", kw: "goals savings target emergency" },
-    { group: "Pages", icon: "🗺️", title: "Financial Plans", subtitle: "Long-term debt, school, car & savings plans", view: "financial_plans", kw: "financial plans roadmap debt payoff" },
+    { group: "Pages", icon: "🗺️", title: "Financial Plans", subtitle: "Finance Dashboard → Financial Plans tab (debt, school, car & savings)", view: "financial_plans", kw: "financial plans roadmap debt payoff" },
     { group: "Pages", icon: "★", title: "Credit Monitoring", subtitle: "Scores, utilization & alerts", view: "credit", kw: "credit score fico utilization" },
     { group: "Pages", icon: "📈", title: "Investments & Retirement", subtitle: "Stocks, ETFs, IRAs, 401(k) & retirement planning", view: "investments", kw: "investments retirement stocks ira roth crypto brokerage 401k" },
     { group: "Pages", icon: "🏦", title: "401(k) & Retirement", subtitle: "Investments & Retirement → 401(k) tab", view: "k401", kw: "401k retirement holdings employer match vesting" },

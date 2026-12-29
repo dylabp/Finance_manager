@@ -11,6 +11,7 @@
     invTab: (() => { try { return localStorage.getItem("ll_inv_tab") || "overview"; } catch { return "overview"; } })(),
     workTab: (() => { try { return localStorage.getItem("ll_work_tab") || "overview"; } catch { return "overview"; } })(),
     gigPlat: "all",
+    dashTab: "dashboard", // Finance Dashboard tabs: dashboard | plans (in-memory; sidebar click resets to dashboard)
     mode: "basic",
     range: "3M",
     txTab: (() => { try { const t = localStorage.getItem("ll_tx_tab"); return t === "bills" ? "bills" : "ledger"; } catch { return "ledger"; } })(),
@@ -149,7 +150,7 @@
     complete_overview: ["Life Hub", () => "Personal hub — finance, work, school, health & hobbies in one place"],
     my_day: ["My Day at a Glance", () => "Everything due, scheduled & overdue today in one calm view"],
     daily_checkin: ["Daily Check-In", () => "Quick end-of-day log for spending, wellness, activity & reflection"],
-    overview: ["Finance Dashboard", () => (state.mode === "basic" ? "Weekly pay, spending & bills at a glance" : state.mode === "analyst" ? "Full balance sheet, velocity & deep analyst metrics" : "Total net worth & wealth snapshot")],
+    overview: ["Finance Dashboard", () => state.dashTab === "plans" ? "Debt payoff, school financing, car, savings, home & retirement plans — E2EE synced" : (state.mode === "basic" ? "Weekly pay, spending & bills at a glance" : state.mode === "analyst" ? "Full balance sheet, velocity & deep analyst metrics" : "Total net worth & wealth snapshot")],
     metrics: ["Metrics & Trends", () => "Interactive analytics of earning, spending & cash flow"],
     transactions: ["Transactions & Bills", () => "Ledger, file imports, recurring bills & subscriptions in one place"],
     subscriptions: ["Subscriptions & Bills", () => "Auto-renewals, recurring bills & automatic account pulls"],
@@ -216,7 +217,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.8"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.9"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -980,7 +981,7 @@
 
   function redrawCurrentCharts() {
     if (state.view === "complete_overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
-    if (state.view === "overview" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
+    if (state.view === "overview" && state.dashTab !== "plans" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
     if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
     drawWorkHubCharts();
     if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
@@ -2158,7 +2159,7 @@
     complete_overview: "daily", my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily",
     reminders: "daily", planner: "daily", notes: "daily", routines: "daily", shopping: "daily", wrapped: "daily",
     overview: "money", transactions: "money", accounts: "money", trends: "daily",
-    goals: "money", financial_plans: "money", credit: "money", investments: "money", metrics: "money",
+    goals: "money", credit: "money", investments: "money", metrics: "money",
     work: "work", paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
     "tree:wellness": "health", running: "sports", "tree:disc_golf": "sports",
     "tree:school": "school", "tree:vehicles": "vehicles", schedule: "daily",
@@ -2170,7 +2171,7 @@
   const DEFAULT_SB_PARENTS = {};
   // Keys that older saved sidebar layouts used: map them onto the current node keys.
   // School + Homework are one app now (tree:school); Homework is a child of the tree, not a sidebar node.
-  const SB_KEY_ALIASES = { spark: "work", paystubs: "work", work_schedule: "work", "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "", vehicles: "tree:vehicles" };
+  const SB_KEY_ALIASES = { financial_plans: "", spark: "work", paystubs: "work", work_schedule: "work", "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "", vehicles: "tree:vehicles" };
 
   function _getSidebarLayout(s) {
     let raw = {};
@@ -2751,6 +2752,8 @@
   }
   function normalizeInvestView() {
     normalizeWorkView(); // runs wherever the view is normalised (updateChrome + renderCurrentView)
+    // Financial Plans is a tab of the Finance Dashboard, not its own app.
+    if (state.view === "financial_plans") { state.view = "overview"; state.dashTab = "plans"; }
     if (state.view === "k401") { state.view = "investments"; state.invTab = "k401"; }
     // Subscriptions & Bills and Smart Detectors are now tabs of Transactions & Bills.
     if (state.view === "subscriptions") { state.view = "transactions"; state.txTab = "bills"; }
@@ -3040,14 +3043,21 @@
         state.lastData.complete_overview = data;
         content.innerHTML = (analyst ? V.renderAnalystPanel(analyst) : "") + V.renderCompleteOverview(data);
         requestAnimationFrame(() => drawCompleteOverviewCharts(data));
+      } else if (state.view === "overview" && state.dashTab === "plans" && !getDisabledSections().has("financial_plans")) {
+        // Financial Plans lives here as a tab of the Finance Dashboard (own renderer, own API)
+        content.innerHTML = V.renderDashHubHeader(state, { plans: true }) + '<div id="dash-plans"></div>';
+        const pc = document.getElementById("dash-plans");
+        if (pc && window.FinancialPlansView) window.FinancialPlansView.render(pc, { api, toast, openModal, closeModal });
       } else if (state.view === "overview") {
+        if (state.dashTab === "plans") state.dashTab = "dashboard"; // section turned off
+        const hasPlans = !getDisabledSections().has("financial_plans");
         const [data, analyst] = await Promise.all([
           api(`/api/dashboard?range=${encodeURIComponent(state.range)}`),
           state.mode === "analyst" ? api(`/api/analyst?range=${encodeURIComponent(state.range)}`) : Promise.resolve(null),
         ]);
         state.lastData.overview = data;
         state.accounts = data.accounts;
-        content.innerHTML = (analyst ? V.renderAnalystPanel(analyst) : "") + V.renderOverview(data, state);
+        content.innerHTML = V.renderDashHubHeader(state, { plans: hasPlans }) + (analyst ? V.renderAnalystPanel(analyst) : "") + V.renderOverview(data, state);
         requestAnimationFrame(() => drawOverviewCharts(data));
       } else if (state.view === "metrics") {
         const [data, analyst] = await Promise.all([
@@ -19376,6 +19386,7 @@ Script.complete();`;
       e.preventDefault();
       state.simpleHome = false;
       state.view = navBtn.dataset.view || navBtn.dataset.nav;
+      if (state.view === "overview") state.dashTab = "dashboard";
       if (state.view === "household") {
         state.view = "settings";
         state.settingsTab = "joint";
@@ -20353,6 +20364,8 @@ Script.complete();`;
       if (rd) openDiscRoundModal(rd);
       return;
     }
+    const dashTabBtn = e.target.closest("[data-dash-tab]");
+    if (dashTabBtn) { state.dashTab = dashTabBtn.dataset.dashTab === "plans" ? "plans" : "dashboard"; renderCurrentView(); return; }
     const workTabBtn = e.target.closest("[data-work-tab]");
     if (workTabBtn) { setWorkTab(workTabBtn.dataset.workTab); renderCurrentView(); return; }
     const gigSetBtn = e.target.closest("[data-open-gig-settings]");
@@ -21745,7 +21758,7 @@ Script.complete();`;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       if (state.view === "complete_overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
-      if (state.view === "overview" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
+      if (state.view === "overview" && state.dashTab !== "plans" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
       if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
       drawWorkHubCharts();
       if (state.view === "school" && state.lastData.school) drawSchoolCharts(state.lastData.school);
@@ -24861,7 +24874,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.21.8";
+      s.src = "/ai_assistant.js?v=12.21.9";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

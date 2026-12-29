@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "12.21.9",
+        "date": "2026-12-29",
+        "channel": "release",
+        "title": "Release v12.21.9 — Financial Plans is now a tab of Finance Dashboard",
+        "highlights": [
+            "Financial Plans moved into the Finance Dashboard as a Dashboard / Financial Plans tab: no separate sidebar entry or app tile",
+            "Mobile: Plans is now a segment of the Money tab next to Bills",
+            "New on/off switch: Finance Dashboard: Financial Plans (default on, turning it off only hides the tab)",
+            "Old Financial Plans links, search results and saved layouts redirect to the new tab",
+        ],
+    },
+    {
         "version": "12.21.8",
         "date": "2026-12-29",
         "channel": "release",
