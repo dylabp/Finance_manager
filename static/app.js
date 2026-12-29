@@ -73,7 +73,7 @@
     creditBureau: "average",
     checkinDate: "",
     garminMfaPending: null,
-    openTrees: { disc_golf: false, wellness: true, taxes: false },
+    openTrees: { disc_golf: false, wellness: true, school: true, taxes: false },
     taxCenterYear: "",
     rtTab: "today",
     rtCat: "all",
@@ -153,8 +153,17 @@
     credit: ["Credit Monitoring", () => "Manual Equifax, Experian & TransUnion tracking + utilization targets"],
     accounts: ["Accounts & Debts", () => "Checking, savings, deposits, credit cards, Pay in 4s & loans"],
     goals: ["Goals", () => "Custom savings goals, fun items & target pace calculator"],
-    school: ["School & Semesters", () => "Past & future terms, itemized costs, scholarships & linked student loans"],
-    assignments: ["Assignments", () => "Track homework, exams & projects by class, priority & due date"],
+    school: ["School", () => ({
+      overview: "Deadlines, today's classes, grades & degree progress",
+      assignments: "Track homework, exams & projects by class, priority & due date",
+      schedule: "Your weekly class schedule",
+      classes: "Every class this term, with credits, rooms & instructors",
+      grades: "Current grades and what you need on the next exam",
+      degree: "Degree requirements and your term-by-term plan",
+      study: "Study timer, lab & project logs",
+      costs: "Tuition, scholarships, aid & linked student loans",
+    }[state.schoolTab || "overview"] || "Classes, homework, grades & costs")],
+    assignments: ["School", () => "Track homework, exams & projects by class, priority & due date"],
     investments: ["Investments & Retirement", () => "Stocks, IRAs, 401(k) & retirement planning in one place"],
     k401: ["401(k) & Retirement", () => "Employer match optimizer, vesting, fee drag, projections & CSV import"],
     spark: ["Walmart Spark", () => "Weekly gross pay, tips, mileage & tax deduction tracker"],
@@ -193,7 +202,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.3"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.4"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2122,7 +2131,8 @@
     { id: "work", label: "Work & Taxes" },
     { id: "health", label: "Health & Fitness" },
     { id: "sports", label: "Sports & Activities" },
-    { id: "school", label: "School & Life" },
+    { id: "school", label: "School" },
+    { id: "vehicles", label: "Vehicles" },
     { id: "tools", label: "Tools & Security" },
     { id: "system", label: "System" },
   ];
@@ -2134,7 +2144,7 @@
     goals: "money", financial_plans: "money", credit: "money", investments: "money", metrics: "money",
     paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
     "tree:wellness": "health", running: "sports", "tree:disc_golf": "sports",
-    school: "school", assignments: "school", vehicles: "school", schedule: "school",
+    "tree:school": "school", vehicles: "vehicles", schedule: "school",
     file_cabinet: "tools", passwords: "tools", safe_vault: "system",
     household: "system", server_admin: "system", my_data: "system", settings: "system", help: "system", dev_plans: "system", ai_assistant: "system", changelog: "system",
   };
@@ -2142,13 +2152,15 @@
   // Medications / Cycle / Diet are now children of the Health & Wellness tree (no sidebar nesting needed).
   const DEFAULT_SB_PARENTS = {};
   // Keys that older saved sidebar layouts used: map them onto the current node keys.
-  const SB_KEY_ALIASES = { "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "" };
+  // School + Homework are one app now (tree:school); Homework is a child of the tree, not a sidebar node.
+  const SB_KEY_ALIASES = { "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "" };
 
   function _getSidebarLayout(s) {
     let raw = {};
     try { raw = JSON.parse((s && s.sidebar_layout_json) || "{}") || {}; } catch { raw = {}; }
     const headers = Array.isArray(raw.headers) && raw.headers.length ? raw.headers.filter((h) => h && h.id) : DEFAULT_SB_HEADERS.map((h) => ({ ...h }));
     const hasSports = headers.some((h) => h.id === "sports");
+    const hasVehicles = headers.some((h) => h.id === "vehicles");
     const savedAssign = {};
     if (raw.assignments && typeof raw.assignments === "object") {
       Object.entries(raw.assignments).forEach(([k, g]) => {
@@ -2159,6 +2171,8 @@
     const assignments = { ...DEFAULT_SB_ASSIGNMENTS, ...savedAssign };
     // Custom header sets that predate "Sports & Activities" keep Running / Disc Golf in Health & Fitness.
     if (!hasSports) Object.keys(assignments).forEach((k) => { if (assignments[k] === "sports") assignments[k] = "health"; });
+    // Same for Vehicles (it used to live in "School & Life"): keep it next to School.
+    if (!hasVehicles) Object.keys(assignments).forEach((k) => { if (assignments[k] === "vehicles") assignments[k] = "school"; });
     const parents = (raw.parents && typeof raw.parents === "object") ? { ...raw.parents } : { ...DEFAULT_SB_PARENTS };
     const order = (Array.isArray(raw.order) ? raw.order : []).map((k) => (Object.prototype.hasOwnProperty.call(SB_KEY_ALIASES, k) ? SB_KEY_ALIASES[k] : k)).filter(Boolean);
     const custom_items = Array.isArray(raw.custom_items) ? raw.custom_items.filter((x) => x && x.id && x.label) : [];
@@ -2296,6 +2310,8 @@
     if (dgWrap) putNode("tree:disc_golf", dgWrap);
     const healthTree = navList.querySelector("#nav-health-tree");
     if (healthTree) putNode("tree:wellness", healthTree);
+    const schoolTree = navList.querySelector("#nav-school-tree");
+    if (schoolTree) putNode("tree:school", schoolTree);
 
     // Build custom link/file buttons
     const customNodes = [];
@@ -2502,6 +2518,18 @@
     if ((t === "workouts" || t === "plans") && fitnessNavMode(st) === "running_only") state.wellnessTab = "metrics";
   }
 
+  // School + Homework are one app: the legacy "assignments" view is School > Homework.
+  const SCHOOL_TABS = ["overview", "assignments", "schedule", "classes", "grades", "degree", "study", "costs"];
+  function normalizeSchoolView() {
+    if (state.view === "assignments") { state.view = "school"; state.schoolTab = "assignments"; }
+    if (state.view !== "school") return;
+    const dis = getDisabledSections();
+    const schoolOn = !dis.has("school"), hwOn = !dis.has("assignments");
+    if (!SCHOOL_TABS.includes(state.schoolTab)) state.schoolTab = "overview";
+    if (state.schoolTab === "assignments" && !hwOn) state.schoolTab = "overview"; // Homework off: land on School, never the home screen
+    if (!schoolOn && hwOn) state.schoolTab = "assignments"; // only Homework is on
+  }
+
   function normalizeInvestView() {
     if (state.view === "k401") { state.view = "investments"; state.invTab = "k401"; }
     // Subscriptions & Bills and Smart Detectors are now tabs of Transactions & Bills.
@@ -2527,7 +2555,10 @@
     // Redirect gracefully if current view was disabled
     normalizeInvestView();
     normalizeHealthView();
-    if (state.view === "investments" ? (disabled.has("investments") && disabled.has("k401")) : disabled.has(state.view)) {
+    normalizeSchoolView();
+    if (state.view === "investments" ? (disabled.has("investments") && disabled.has("k401"))
+      : state.view === "school" ? (disabled.has("school") && disabled.has("assignments"))
+      : disabled.has(state.view)) {
       state.view = "complete_overview";
     }
     const syncBtnSidebar = document.getElementById("btn-sidebar-sync");
@@ -2598,11 +2629,12 @@
       const keys = String(el.dataset.sectionKeys).split(",").map((x) => x.trim()).filter(Boolean);
       el.classList.toggle("hidden", keys.length > 0 && keys.every((k) => disabled.has(k)));
     });
-    // School layout: "single" folds Assignments (and later School apps) into the School page's tab strip.
-    const schoolSingle = V.schoolLayout(state) === "single";
-    document.querySelectorAll("[data-school-app]").forEach((el) => {
-      if (schoolSingle) el.classList.add("hidden");
-    });
+    // School tree: hides itself when none of its children is visible (each child follows school / assignments).
+    const schoolTreeEl = document.getElementById("nav-school-tree");
+    if (schoolTreeEl) {
+      const anyKid = Array.from(schoolTreeEl.querySelectorAll("[data-school-child]")).some((el) => !el.classList.contains("hidden"));
+      schoolTreeEl.classList.toggle("hidden", !anyKid);
+    }
     // Health & Wellness tree children + standalone Running entry.
     // fitness_nav_mode: separate (default; legacy "combined" reads the same) | workouts_only | running_only
     const fitMode = fitnessNavMode(stAll);
@@ -2656,6 +2688,7 @@
       const subMatch =
         (c.dataset.view === "disc_golf" && state.view === "disc_golf" && c.dataset.subtab === state.dgTab) ||
         (c.dataset.view === "wellness" && state.view === "wellness" && (c.dataset.subtab === state.wellnessTab || (c.dataset.subtabAlso && c.dataset.subtabAlso === state.wellnessTab))) ||
+        (c.dataset.view === "school" && state.view === "school" && c.dataset.subtab === (state.schoolTab || "overview")) ||
         (!c.dataset.subtab && c.dataset.view === state.view);
       c.classList.toggle("active", subMatch);
     });
@@ -2767,6 +2800,7 @@
   async function renderCurrentView() {
     normalizeInvestView();
     normalizeHealthView();
+    normalizeSchoolView();
     await flushNoteAutosave(); // never drop unsaved note edits when the view re-renders
     window.__llCurrentView = state.view;
     _recordDesktopModuleInteraction(state.view);
@@ -2846,15 +2880,22 @@
         state.lastData.goals = data;
         content.innerHTML = V.renderModuleModeStrip("goals", data, state) + V.renderGoals(data);
       } else if (state.view === "school") {
-        const [data, accRes, gradeData, asgData, degData, studyData] = await Promise.all([api("/api/school"), api("/api/accounts"), api("/api/school/grades").catch(() => ({ categories: [], grades: [] })), api("/api/assignments").catch(() => ({ assignments: [] })), api("/api/school/degree").catch(() => ({ requirements: [], courses: [] })), api("/api/school/study").catch(() => ({ sessions: [], labs: [] }))]);
+        // One app, tabs: Overview · Homework · Schedule · Classes · Grades · Degree · Study & Labs · Costs & Aid
+        const hwTab = state.schoolTab === "assignments";
+        const asgParams = new URLSearchParams();
+        if (hwTab) Object.entries(state.assignFilters).forEach(([k, v]) => { if (v) asgParams.set(k, v); });
+        const asgUrl = `/api/assignments${asgParams.toString() ? `?${asgParams.toString()}` : ""}`;
+        const [data, accRes, gradeData, asgData, degData, studyData] = await Promise.all([api("/api/school"), api("/api/accounts"), api("/api/school/grades").catch(() => ({ categories: [], grades: [] })), api(asgUrl).catch(() => ({ assignments: [] })), api("/api/school/degree").catch(() => ({ requirements: [], courses: [] })), api("/api/school/study").catch(() => ({ sessions: [], labs: [] }))]);
         state.accounts = accRes.accounts;
         state.lastData.school = data;
         state.lastData.schoolGrades = gradeData;
+        state.lastData.assignments = asgData; // also feeds the Add Assignment modal's class list
         state.lastData.schoolAssignments = (asgData && asgData.assignments) || [];
         state.lastData.schoolDegree = degData || { requirements: [], courses: [] };
         state.lastData.schoolStudy = studyData || { sessions: [], labs: [] };
-        content.innerHTML = V.renderModuleModeStrip("school", data, state) + V.renderSchoolStrip(state, "school") + V.renderSchoolApps(state) + V.renderSchool(data, state);
-        if ((state.schoolTab || "overview") === "overview") requestAnimationFrame(() => drawSchoolCharts(data));
+        content.innerHTML = V.renderModuleModeStrip(hwTab ? "assignments" : "school", hwTab ? asgData : data, state) + V.renderSchool(data, state);
+        if (hwTab) bindAssignmentEvents();
+        else if ((state.schoolTab || "overview") === "overview") requestAnimationFrame(() => drawSchoolCharts(data));
       } else if (state.view === "spark") {
         const yr = state.meta.settings.tax_year || new Date().getFullYear();
         const data = await api(`/api/spark?year=${yr}`);
@@ -3032,13 +3073,6 @@
         state.lastData.schedule = schedData;
         content.innerHTML = V.renderHomeUpkeep(schedData);
         return;
-      } else if (state.view === "assignments") {
-        const p = new URLSearchParams();
-        Object.entries(state.assignFilters).forEach(([k, v]) => { if (v) p.set(k, v); });
-        const data = await api(`/api/assignments?${p.toString()}`);
-        state.lastData.assignments = data;
-        content.innerHTML = V.renderModuleModeStrip("assignments", data, state) + V.renderSchoolStrip(state, "assignments") + V.renderSchoolApps(state) + V.renderAssignments(data, state);
-        bindAssignmentEvents();
       } else if (state.view === "work_schedule") {
         const data = await api("/api/shifts");
         state.jobs = data.jobs || [];
@@ -12502,7 +12536,7 @@
             notes: "daily", complete_overview: "daily",
             overview: "money", transactions: "money", accounts: "money", subscriptions: "money", goals: "money",
             investments: "money",
-            paystubs: "work", school: "work",
+            paystubs: "work", "tree:school": "work", vehicles: "work",
             "tree:wellness": "health", running: "health", "tree:disc_golf": "health",
             file_cabinet: "system", passwords: "system", settings: "system",
           };
@@ -12510,10 +12544,10 @@
             planner: "calendar", routines: "daily_checkin", shopping: "reminders",
             metrics: "overview", credit: "investments",
             work_schedule: "paystubs", spark: "paystubs", "tree:taxes": "paystubs",
-            assignments: "school", vehicles: "school", schedule: "school",
+            vehicles: "tree:school", schedule: "tree:school",
             household: "settings", my_data: "settings", help: "settings", changelog: "settings",
           };
-          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "complete_overview", "overview", "transactions", "accounts", "goals", "investments", "paystubs", "school", "tree:wellness", "running", "tree:disc_golf", "file_cabinet", "passwords", "settings"];
+          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "complete_overview", "overview", "transactions", "accounts", "goals", "investments", "paystubs", "tree:school", "tree:wellness", "running", "tree:disc_golf", "file_cabinet", "passwords", "settings"];
         } else if (pid === "daily") {
           next.headers = [
             { id: "daily", label: "Daily Essentials" },
@@ -12522,7 +12556,7 @@
             { id: "work", label: "Work & School" },
             { id: "system", label: "System" },
           ];
-          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, my_day: "__none__", email: "__none__", daily_checkin: "__none__", school: "work", assignments: "work", file_cabinet: "system", passwords: "system" };
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, my_day: "__none__", email: "__none__", daily_checkin: "__none__", "tree:school": "work", vehicles: "work", file_cabinet: "system", passwords: "system" };
           next.parents = { routines: "daily_checkin", planner: "calendar", shopping: "reminders", credit: "investments", help: "settings", changelog: "settings" };
           next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "planner"];
         } else if (pid === "finance") {
@@ -12533,7 +12567,7 @@
             { id: "health", label: "Health & Life" },
             { id: "system", label: "System" },
           ];
-          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, overview: "money", transactions: "money", accounts: "money", subscriptions: "money", investments: "money", credit: "money", goals: "money", metrics: "money", school: "health", assignments: "health", vehicles: "health", schedule: "health", safe_vault: "system", passwords: "system" };
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, overview: "money", transactions: "money", accounts: "money", subscriptions: "money", investments: "money", credit: "money", goals: "money", metrics: "money", "tree:school": "health", vehicles: "health", schedule: "health", safe_vault: "system", passwords: "system" };
           next.parents = { help: "settings", changelog: "settings" };
         } else if (pid === "student_work") {
           next.headers = [
@@ -12543,7 +12577,7 @@
             { id: "health", label: "Health & Hobbies" },
             { id: "system", label: "System" },
           ];
-          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, paystubs: "school", work_schedule: "school", spark: "school", "tree:taxes": "money", safe_vault: "system", passwords: "system" };
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, paystubs: "school", work_schedule: "school", spark: "school", "tree:taxes": "money", vehicles: "school", safe_vault: "system", passwords: "system" };
           next.parents = { help: "settings", changelog: "settings" };
         } else if (pid === "health") {
           next.headers = [
@@ -12552,7 +12586,7 @@
             { id: "money", label: "Money & Bills" },
             { id: "system", label: "System" },
           ];
-          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, daily_checkin: "health", routines: "health", paystubs: "money", work_schedule: "money", spark: "money", "tree:taxes": "money", school: "daily", assignments: "daily", vehicles: "daily", schedule: "daily", safe_vault: "system", passwords: "system" };
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, daily_checkin: "health", routines: "health", paystubs: "money", work_schedule: "money", spark: "money", "tree:taxes": "money", "tree:school": "daily", vehicles: "daily", schedule: "daily", safe_vault: "system", passwords: "system" };
           next.parents = { help: "settings", changelog: "settings" };
         } else if (pid === "advanced_full") {
           // Advanced: every single feature visible & unnested under clean headers!
@@ -19074,6 +19108,8 @@ Script.complete();`;
       stopPropagation: () => rawEvent.stopPropagation && rawEvent.stopPropagation(),
     };
     try {
+    // Close any open "⋯ More" menu (School) unless the click was inside it
+    document.querySelectorAll("details.school-more[open]").forEach((d) => { if (!d.contains(e.target) || e.target.closest(".school-more-menu button")) d.removeAttribute("open"); });
     // Collapsible sidebar tree toggle
     const treeToggle = e.target.closest("[data-tree-toggle]");
     if (treeToggle) {
@@ -19110,6 +19146,8 @@ Script.complete();`;
           state.openTrees.disc_golf = true;
         } else if (state.view === "wellness") {
           state.wellnessTab = navBtn.dataset.subtab;
+        } else if (state.view === "school") {
+          state.schoolTab = navBtn.dataset.subtab;
         } else if (state.view === "running") {
           state.runTab = navBtn.dataset.subtab;
         }
@@ -19117,6 +19155,7 @@ Script.complete();`;
       if (state.view === "wellness" || state.view === "medications" || state.view === "cycle_tracker" || state.view === "diet_tracker") {
         state.openTrees.wellness = true;
       }
+      if (state.view === "school" || state.view === "assignments") state.openTrees.school = true;
       document.getElementById("sidebar").classList.remove("open");
       renderCurrentView();
       return;
@@ -20840,22 +20879,16 @@ Script.complete();`;
       renderCurrentView();
       return;
     }
-    const schLay = e.target.closest("[data-school-layout]");
-    if (schLay) {
-      const val = schLay.dataset.schoolLayout === "single" ? "single" : "apps";
-      state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ school_layout: val }) });
-      applyThemeAndLayout(state.meta.settings, getDisabledSections());
-      if (val === "single" && state.view !== "school" && state.view !== "assignments") state.view = "school";
-      toast(val === "single" ? "School is now one app with tabs." : "School screens are now separate apps in the sidebar.");
-      renderCurrentView();
-      return;
-    }
     const schTab = e.target.closest("[data-school-tab]");
     if (schTab) {
+      const prevTab = state.schoolTab || "overview";
       state.schoolTab = schTab.dataset.schoolTab || "overview";
-      if (state.lastData.school) {
-        content.innerHTML = V.renderModuleModeStrip("school", state.lastData.school, state) + V.renderSchoolStrip(state, "school") + V.renderSchoolApps(state) + V.renderSchool(state.lastData.school, state);
+      state.openTrees.school = true;
+      // Homework needs its own (filtered) fetch; every other tab re-renders from the loaded data.
+      if (state.lastData.school && prevTab !== "assignments" && state.schoolTab !== "assignments") {
+        content.innerHTML = V.renderModuleModeStrip("school", state.lastData.school, state) + V.renderSchool(state.lastData.school, state);
         if (state.schoolTab === "overview") requestAnimationFrame(() => drawSchoolCharts(state.lastData.school));
+        updateChrome();
       } else {
         renderCurrentView();
       }
@@ -21189,7 +21222,8 @@ Script.complete();`;
         const targetView = viewMap[it.view] || it.view;
         const _disStr = (state.meta && state.meta.settings && state.meta.settings.disabled_sections) || "";
         const _disSet = new Set(_disStr.split(",").map((s) => s.trim()).filter(Boolean));
-        if (_disSet.has(targetView)) {
+        const _schoolBlocked = targetView === "school" && (it.subtab === "assignments" ? _disSet.has("assignments") : it.subtab ? _disSet.has("school") : (_disSet.has("school") && _disSet.has("assignments")));
+        if (targetView === "school" ? _schoolBlocked : _disSet.has(targetView)) {
           toast(`${it.title || targetView} is currently disabled — enable it in Settings → Sections & Modules.`, true);
           return;
         }
@@ -21208,6 +21242,10 @@ Script.complete();`;
         }
         if (targetView === "vehicles" && (it.subtab || it.view === "upkeep")) {
           state.vehicleTab = it.subtab || "upkeep";
+        }
+        if (targetView === "school" && it.subtab) {
+          state.schoolTab = it.subtab;
+          state.openTrees.school = true;
         }
         if (targetView === "wellness" && it.subtab) {
           state.wellnessTab = it.subtab;
@@ -24561,7 +24599,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.21.3";
+      s.src = "/ai_assistant.js?v=12.21.4";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

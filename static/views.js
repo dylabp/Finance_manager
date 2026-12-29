@@ -1556,20 +1556,10 @@ window.PulseViews = (function () {
     const m = String((state && state.mode) || "basic");
     return (m === "advanced" || m === "analyst") ? "apps" : "single";
   }
-  function renderSchoolStrip(state, active) {
-    if (schoolLayout(state) !== "single") return "";
-    const off = new Set(String((state.meta && state.meta.settings && state.meta.settings.disabled_sections) || "").split(",").map((x) => x.trim()).filter(Boolean));
-    const items = [["school", "🎓 School"], ["assignments", "📝 Assignments"]].filter(([k]) => k === "school" || !off.has(k));
-    return `<div class="subtab-bar school-strip" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
-      ${items.map(([k, l]) => `<button type="button" class="subtab-btn ${active === k ? "active" : ""}" data-nav="${k}">${l}</button>`).join("")}
-      <span style="flex:1"></span>
-      <button type="button" class="link-btn" data-school-layout="apps" title="Give each School screen its own sidebar entry">⇄ Split into separate apps</button>
-    </div>`;
-  }
-  function renderSchoolApps(state) {
-    if (schoolLayout(state) !== "apps") return "";
-    return `<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" class="link-btn" data-school-layout="single" title="Bundle all School screens into one app with a tab strip">⇄ Bundle School into one app</button></div>`;
-  }
+  // School + Homework are one app now (sidebar tree + tab strip); the old "split into separate apps" toggle is retired.
+  // The school_layout setting is kept in the database for old installs, but nothing renders from it.
+  function renderSchoolStrip() { return ""; }
+  function renderSchoolApps() { return ""; }
   // Grades tab: per-course weighted grade, categories, scores and a "what do I need" calculator. Math lives in school_grades.js.
   // Degree tab: requirement checklist with progress, prerequisite warnings and a term-by-term plan. Logic lives in school_degree.js.
   // Study & Labs tab: timer, last-7-days summary, Analyst study-vs-grade, and lab/project logs. Logic lives in school_study.js.
@@ -1816,31 +1806,62 @@ window.PulseViews = (function () {
       </div>`;
     };
 
+    // Section toggles: School (classes, grades, costs…) and Homework (assignments) can be on independently.
+    const _dis = new Set(String((state.meta && state.meta.settings && state.meta.settings.disabled_sections) || "").split(",").map((x) => x.trim()).filter(Boolean));
+    const schoolOn = !_dis.has("school"), hwOn = !_dis.has("assignments");
+    const _ld = state.lastData || {};
+    const asgSum = (_ld.assignments && _ld.assignments.summary) || null;
+    const tabDefs = [
+      ["overview", "🎓 Overview", schoolOn],
+      ["assignments", `📝 Homework${asgSum && asgSum.open ? ` (${asgSum.open})` : ""}`, hwOn],
+      ["schedule", `🗓 Schedule${totalScheduled ? ` (${totalScheduled})` : ""}`, schoolOn],
+      ["classes", `📚 Classes (${allCourses.length})`, schoolOn],
+      ["grades", "📈 Grades", schoolOn],
+      ["degree", "🎯 Degree", schoolOn],
+      ["study", "⏱ Study &amp; Labs", schoolOn],
+      ["costs", "💰 Costs &amp; Aid", schoolOn],
+    ].filter((t) => t[2]);
+    const glance = (() => {
+      const chips = [];
+      if (schoolOn) {
+        const cr = allCourses.reduce((a, c) => a + Number(c.credits || 0), 0);
+        chips.push(`<button type="button" class="sg-chip" data-school-tab="classes">📚 <strong>${allCourses.length}</strong> class${allCourses.length === 1 ? "" : "es"}${cr ? ` · <strong>${cr}</strong> credits` : ""}</button>`);
+      }
+      if (hwOn && asgSum) {
+        chips.push(`<button type="button" class="sg-chip ${asgSum.due_this_week > 0 ? "warn" : ""}" data-school-tab="assignments">📝 <strong>${asgSum.due_this_week}</strong> due this week</button>`);
+        if (asgSum.overdue > 0) chips.push(`<button type="button" class="sg-chip bad" data-school-tab="assignments">⚠ <strong>${asgSum.overdue}</strong> overdue</button>`);
+      }
+      return chips.length ? `<div class="school-glance">${chips.join("")}</div>` : "";
+    })();
     const headerBar = `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
         <div class="subtab-bar" style="margin:0">
-          <button type="button" class="subtab-btn ${tab === "overview" ? "active" : ""}" data-school-tab="overview">📊 Overview</button>
-          <button type="button" class="subtab-btn ${tab === "schedule" ? "active" : ""}" data-school-tab="schedule">🗓 Schedule${totalScheduled ? ` (${totalScheduled})` : ""}</button>
-          <button type="button" class="subtab-btn ${tab === "classes" ? "active" : ""}" data-school-tab="classes">📚 Classes (${allCourses.length})</button>
-          <button type="button" class="subtab-btn ${tab === "grades" ? "active" : ""}" data-school-tab="grades">📈 Grades</button>
-          <button type="button" class="subtab-btn ${tab === "degree" ? "active" : ""}" data-school-tab="degree">🎯 Degree</button>
-          <button type="button" class="subtab-btn ${tab === "study" ? "active" : ""}" data-school-tab="study">⏱ Study &amp; Labs</button>
-          <button type="button" class="subtab-btn ${tab === "costs" ? "active" : ""}" data-school-tab="costs">💰 Costs &amp; Aid</button>
-          ${schoolLayout(state) === "single" ? "" : `<button type="button" class="subtab-btn" data-nav="assignments">📝 Homework →</button>`}
+          ${tabDefs.map(([k, l]) => `<button type="button" class="subtab-btn ${tab === k ? "active" : ""}" data-school-tab="${k}">${l}</button>`).join("")}
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn btn-ghost btn-sm" data-action="semester-notify-settings">🔔 Term Alerts</button>
-          <button class="btn btn-ghost btn-sm" data-action="import-syllabus">📄 Import Syllabus</button>
-          <button class="btn btn-primary btn-sm" data-action="semester-wizard">🎓 Setup Wizard</button>
-          <button class="btn btn-ghost btn-sm" data-action="add-semester">+ Semester</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          ${hwOn && tab !== "assignments" ? `<button type="button" class="btn btn-primary btn-sm" data-action="add-assignment">+ Homework</button>` : ""}
+          ${schoolOn ? `<button class="btn btn-ghost btn-sm" data-action="import-syllabus">📄 Import Syllabus</button>
+          <button class="btn btn-ghost btn-sm" data-action="semester-wizard">🎓 Setup Wizard</button>
+          <details class="school-more"><summary class="btn btn-ghost btn-sm">⋯ More</summary>
+            <div class="school-more-menu">
+              <button type="button" class="link-btn" data-action="add-semester">+ Semester</button>
+              <button type="button" class="link-btn" data-action="semester-notify-settings">🔔 Term Alerts</button>
+            </div>
+          </details>` : ""}
         </div>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">
+      ${glance}
+      ${schoolOn ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">
         <button class="btn ${!selId ? "btn-primary" : "btn-ghost"} btn-sm" data-select-sem="">All Semesters (${semesters.length})</button>
         ${semesters.map((sem) => `<button class="btn ${String(selId) === String(sem.id) ? "btn-primary" : "btn-ghost"} btn-sm" data-select-sem="${sem.id}">${esc(sem.name)}</button>`).join("")}
-      </div>
-      ${semNotifyBanner}`;
+      </div>` : ""}
+      ${schoolOn ? semNotifyBanner : ""}`;
 
+    if (tab === "assignments") {
+      const ad = _ld.assignments;
+      if (!ad || !ad.summary) return `${headerBar}<div class="card muted">Homework is still loading. Try again in a moment.</div>`;
+      return `${headerBar}${renderAssignments(ad, state)}`;
+    }
     if (tab === "grades") {
       return `${headerBar}${renderSchoolGrades(allCourses, state)}`;
     }
@@ -1921,7 +1942,75 @@ window.PulseViews = (function () {
         ${shownSems.length ? shownSems.map(semCard).join("") : `<div class="card empty-state"><p>No semesters added yet.</p><button class="btn btn-primary" data-action="semester-wizard">🎓 Launch Setup Wizard</button></div>`}`;
     }
 
+    // ── Overview: what needs me now → how I'm doing → what it costs ──
+    const upNext = !hwOn ? [] : (_ld.schoolAssignments || [])
+      .filter((a) => a.status !== "completed" && (a.is_overdue || (a.days_left != null && a.days_left <= 7)))
+      .sort((a, b) => String(a.due_date || "9999").localeCompare(String(b.due_date || "9999")))
+      .slice(0, 8);
+    const dueTxt = (a) => a.is_overdue ? `<span class="neg">${Math.abs(a.days_left || 0)}d overdue</span>` : a.days_left === 0 ? `<strong class="neg">Today</strong>` : a.days_left === 1 ? `<strong style="color:var(--amber)">Tomorrow</strong>` : `<span class="muted">${esc(a.due_date || "")}</span>`;
+    const upNextCard = hwOn ? `<div class="card">
+        <div class="card-header"><div class="card-title">📝 Up Next</div><button type="button" class="link-btn" data-school-tab="assignments">All homework →</button></div>
+        ${upNext.length ? upNext.map((a) => `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--border-subtle,rgba(128,128,128,.2))">
+            <input type="checkbox" data-toggle-assign="${a.id}" style="width:17px;height:17px;accent-color:var(--green);cursor:pointer" />
+            <div style="flex:1;min-width:0"><strong style="font-size:13px">${esc(a.title)}</strong><div class="muted" style="font-size:11.5px">${esc(a.course_code || "")}${a.assignment_type ? ` • ${esc(a.assignment_type)}` : ""}</div></div>
+            <div style="font-size:12px;white-space:nowrap">${dueTxt(a)}</div>
+          </div>`).join("") : `<div class="muted" style="font-size:12.5px;padding:6px 0">Nothing due in the next 7 days. 🎉 <button type="button" class="link-btn" data-action="add-assignment">+ Add homework</button></div>`}
+      </div>` : "";
+    const todayCardHtml = schoolOn ? `<div class="card">
+        <div class="card-header"><div class="card-title">📅 Today's Classes (${todayDayKey})</div><button type="button" class="link-btn" data-school-tab="schedule">Weekly schedule →</button></div>
+        ${todayClasses.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px">${todayClasses.map(renderCourseChip).join("")}</div>` : `<div class="muted" style="font-size:12.5px;padding:6px 0">${allCourses.length ? "No classes today." : "No classes yet. Add them with the Setup Wizard."}</div>`}
+      </div>` : "";
+    const gradeSnapshot = (() => {
+      const G = window.LL_GRADES; if (!G || !allCourses.length) return "";
+      const gd = _ld.schoolGrades || { categories: [], grades: [] };
+      const openByCls = {};
+      (_ld.schoolAssignments || []).forEach((a) => { if (a.status !== "completed") openByCls[a.course_code] = (openByCls[a.course_code] || 0) + 1; });
+      const rows = allCourses.map((c) => {
+        const pct = G.courseGrade(c, gd.categories, gd.grades).pct;
+        return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--border-subtle,rgba(128,128,128,.2))">
+          <div style="width:34%;min-width:0"><strong style="font-size:13px">${esc(c.code || c.name)}</strong>${c.code ? `<div class="muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</div>` : ""}</div>
+          <div style="flex:1"><div class="progress-track" style="height:6px"><div class="progress-fill" style="width:${pct === null ? 0 : Math.max(0, Math.min(100, pct))}%"></div></div></div>
+          <div class="num" style="width:78px;text-align:right;font-size:12.5px">${pct === null ? '<span class="muted">no scores</span>' : `<strong>${pct.toFixed(1)}%</strong> ${esc(G.letterFor(pct))}`}</div>
+          ${hwOn && openByCls[c.code] ? `<span class="badge badge-neutral" title="Open homework">${openByCls[c.code]} open</span>` : ""}
+        </div>`;
+      }).join("");
+      return `<div class="card mt-16"><div class="card-header"><div class="card-title">📈 Grade Snapshot</div><button type="button" class="link-btn" data-school-tab="grades">Grades →</button></div>${rows}</div>`;
+    })();
+    const emptyIntro = !semesters.length ? `<div class="card empty-state mb-16">
+        <p>Welcome to School. Add a term and your classes to see deadlines, grades and costs in one place. The <strong>Setup Wizard</strong> does it in a couple of minutes, or import a syllabus.</p>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn btn-primary" data-action="semester-wizard">🎓 Launch Setup Wizard</button><button class="btn btn-ghost" data-action="import-syllabus">📄 Import Syllabus</button></div>
+      </div>` : "";
     return `${headerBar}
+      ${emptyIntro}
+      ${(upNextCard || todayCardHtml) ? `<div class="grid ${upNextCard && todayCardHtml ? "g-2" : ""}">${upNextCard}${todayCardHtml}</div>` : ""}
+      ${(() => {
+        const G = window.LL_GRADES, D = window.LL_DEGREE, S = window.LL_STUDY; if (!G || !D || !S) return "";
+        const ld = state.lastData || {};
+        const gd = ld.schoolGrades || { categories: [], grades: [] }, dd = ld.schoolDegree || { requirements: [], courses: [] }, sd = ld.schoolStudy || { sessions: [] };
+        const pcts = allCourses.map((c) => G.courseGrade(c, gd.categories, gd.grades).pct).filter((p) => p !== null);
+        const avg = pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : null;
+        const dp = dd.requirements.length ? D.progress(dd.requirements, dd.courses) : null;
+        const nd = new Date(), iso = nd.getFullYear() + "-" + String(nd.getMonth() + 1).padStart(2, "0") + "-" + String(nd.getDate()).padStart(2, "0");
+        const wk = S.rangeSummary(sd.sessions, allCourses, iso, 7).total;
+        const open = ((ld.schoolAssignments) || []).filter((a) => !/^(done|completed|submitted|graded)$/i.test(String(a.status || ""))).length;
+        if (avg === null && !dp && !wk && !open) return "";
+        const kpi = (l, v, t, nav) => `<div class="kpi-card"${nav ? ` style="cursor:pointer" data-school-tab="${nav}"` : ""}><div class="kpi-label">${l}</div><div class="kpi-value num">${v}</div><div class="kpi-meta">${t}</div></div>`;
+        return `<div class="kpi-grid mt-16" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">
+          ${avg !== null ? kpi("Current grades", avg.toFixed(1) + "%", `${esc(G.letterFor(avg))} average across ${pcts.length} class${pcts.length === 1 ? "" : "es"}`, "grades") : ""}
+          ${dp ? kpi("Degree", dp.pct.toFixed(0) + "%", `${dp.left} credits left`, "degree") : ""}
+          ${wk ? kpi("Study this week", esc(S.fmtMin(wk)), "last 7 days", "study") : ""}
+          ${open && hwOn ? kpi("Open homework", String(open), "tap to see them", "assignments") : ""}
+        </div>`;
+      })()}
+      ${(() => {
+        const G = window.LL_GRADES; if (!G) return "";
+        const ex = G.upcomingExams((state.lastData && state.lastData.schoolAssignments) || [], null, 21).slice(0, 5);
+        if (!ex.length) return "";
+        return `<div class="card mt-16"><div class="card-header"><div class="card-title">⏳ Upcoming Exams &amp; Quizzes</div>${hwOn ? `<button type="button" class="link-btn" data-school-tab="assignments">All →</button>` : ""}</div>
+          ${ex.map((x) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border-subtle,rgba(128,128,128,.2))"><div><strong>${esc(x.title)}</strong><div class="muted" style="font-size:12px">${esc(x.course)} • ${esc(x.date)}${x.time ? " " + esc(x.time) : ""}</div></div><span class="badge ${x.days <= 3 ? "badge-red" : x.days <= 7 ? "badge-amber" : "badge-neutral"}">${x.days === 0 ? "Today" : x.days === 1 ? "Tomorrow" : "in " + x.days + " days"}</span></div>`).join("")}</div>`;
+      })()}
+      ${gradeSnapshot}
+      <div style="display:flex;justify-content:space-between;align-items:center;margin:22px 0 10px"><div class="card-title" style="font-size:15px">💰 Costs &amp; Funding</div><button type="button" class="link-btn" data-school-tab="costs">Costs &amp; Aid →</button></div>
       <div class="grid g-4">
         <div class="kpi-card">
           <div class="kpi-label"><span>Total Degree Cost</span><span class="badge badge-neutral">${s.semesters_count} terms</span></div>
@@ -1944,37 +2033,6 @@ window.PulseViews = (function () {
           <div class="kpi-meta">Out-of-pocket logged: ${money(s.total_out_of_pocket)}</div>
         </div>
       </div>
-
-      ${(() => {
-        const G = window.LL_GRADES, D = window.LL_DEGREE, S = window.LL_STUDY; if (!G || !D || !S) return "";
-        const ld = state.lastData || {};
-        const gd = ld.schoolGrades || { categories: [], grades: [] }, dd = ld.schoolDegree || { requirements: [], courses: [] }, sd = ld.schoolStudy || { sessions: [] };
-        const pcts = allCourses.map((c) => G.courseGrade(c, gd.categories, gd.grades).pct).filter((p) => p !== null);
-        const avg = pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : null;
-        const dp = dd.requirements.length ? D.progress(dd.requirements, dd.courses) : null;
-        const nd = new Date(), iso = nd.getFullYear() + "-" + String(nd.getMonth() + 1).padStart(2, "0") + "-" + String(nd.getDate()).padStart(2, "0");
-        const wk = S.rangeSummary(sd.sessions, allCourses, iso, 7).total;
-        const open = ((ld.schoolAssignments) || []).filter((a) => !/^(done|completed|submitted|graded)$/i.test(String(a.status || ""))).length;
-        if (avg === null && !dp && !wk && !open) return "";
-        const kpi = (l, v, t, nav) => `<div class="kpi-card"${nav ? ` style="cursor:pointer" data-school-tab="${nav}"` : ""}><div class="kpi-label">${l}</div><div class="kpi-value num">${v}</div><div class="kpi-meta">${t}</div></div>`;
-        return `<div class="kpi-grid mt-16" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">
-          ${avg !== null ? kpi("Current grades", avg.toFixed(1) + "%", `${esc(G.letterFor(avg))} average across ${pcts.length} class${pcts.length === 1 ? "" : "es"}`, "grades") : ""}
-          ${dp ? kpi("Degree", dp.pct.toFixed(0) + "%", `${dp.left} credits left`, "degree") : ""}
-          ${wk ? kpi("Study this week", esc(S.fmtMin(wk)), "last 7 days", "study") : ""}
-          ${open ? kpi("Open assignments", String(open), "tap Assignments to see them") : ""}
-        </div>`;
-      })()}
-      ${(() => {
-        const G = window.LL_GRADES; if (!G) return "";
-        const ex = G.upcomingExams((state.lastData && state.lastData.schoolAssignments) || [], null, 21).slice(0, 5);
-        if (!ex.length) return "";
-        return `<div class="card mt-16"><div class="card-header"><div class="card-title">⏳ Upcoming Exams &amp; Quizzes</div><button type="button" class="link-btn" data-nav="assignments">All →</button></div>
-          ${ex.map((x) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border-subtle,rgba(128,128,128,.2))"><div><strong>${esc(x.title)}</strong><div class="muted" style="font-size:12px">${esc(x.course)} • ${esc(x.date)}${x.time ? " " + esc(x.time) : ""}</div></div><span class="badge ${x.days <= 3 ? "badge-red" : x.days <= 7 ? "badge-amber" : "badge-neutral"}">${x.days === 0 ? "Today" : x.days === 1 ? "Tomorrow" : "in " + x.days + " days"}</span></div>`).join("")}</div>`;
-      })()}
-      ${todayClasses.length ? `<div class="card mt-16">
-        <div class="card-header"><div class="card-title">📅 Today's Classes (${todayDayKey})</div><button type="button" class="link-btn" data-school-tab="schedule">Full Weekly Schedule →</button></div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px">${todayClasses.map(renderCourseChip).join("")}</div>
-      </div>` : ""}
 
       <div class="grid g-main-side mt-16">
         <div class="card">
@@ -2004,10 +2062,6 @@ window.PulseViews = (function () {
           </div>
         </div>
       </div>
-      ${!semesters.length ? `<div class="card empty-state mt-16">
-        <p>No semesters added yet. Launch the <strong>Setup Wizard</strong> to add classes, schedules &amp; syllabi in minutes!</p>
-        <button class="btn btn-primary" data-action="semester-wizard">🎓 Launch Semester Setup Wizard</button>
-      </div>` : ""}
     `;
   }
 
@@ -2380,8 +2434,8 @@ window.PulseViews = (function () {
     ["paystubs", "Jobs & Paystubs", "Income", "Multiple W-2 jobs, hourly/salary rates & biweekly paystubs"],
     ["work_schedule", "Work Schedule", "Income", "Shift assignments, repeating schedules & estimated pay"],
     ["taxes", "Taxes", "Income", "In-depth 2026 federal, SE & state tax estimate"],
-    ["school", "School & Semesters", "School", "Past/future semesters, costs, scholarships & linked loans"],
-    ["assignments", "Assignments", "School", "Homework, exams, priority sorting & per-class checkboxes"],
+    ["school", "School", "School", "Classes, grades, degree plan, costs, scholarships & linked loans"],
+    ["assignments", "Homework (inside School)", "School", "Homework, exams, priority sorting & per-class checkboxes"],
     ["vehicles", "Vehicles & Maintenance", "Life & Assets", "Multi-car garage, odometer, repeating maintenance & records"],
     ["schedule", "Home Upkeep", "Life & Assets", "Long-interval home jobs & renewals (lives inside Routines when that is on)"],
     ["notes", "Notes", "Life & Assets", "Folders, tags, account-linked notes & reminders"],
@@ -2760,7 +2814,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.3")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.4")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6444,8 +6498,8 @@ window.PulseViews = (function () {
                 title: "School, Life & Assets",
                 kind: "section",
                 items: [
-                  ["school", "🎓 School & Semesters", "Semesters, costs, scholarships & aid."],
-                  ["assignments", "📝 Assignments", "Homework, exams & priority sorting."],
+                  ["school", "🎓 School", "Classes, grades, degree plan, semesters, costs & aid."],
+                  ["assignments", "📝 Homework (tab in School)", "Homework, exams & priority sorting."],
                   ["vehicles", "🚗 Vehicles", "Multi-car garage, odometer & maintenance."],
                   ["schedule", "🏠 Home Upkeep", "Long-interval home jobs & renewals (shows inside Routines)."],
                   ["passwords", "🔑 Passwords", "Zero-knowledge password manager (uses Vault lock)."],
@@ -7981,7 +8035,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.3")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.4")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8093,7 +8147,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.3")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.4")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8733,7 +8787,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.21.3",
+                  appVersion: diag.app_version || "10.21.4",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -16231,7 +16285,8 @@ window.PulseViews = (function () {
     };
     const activeOvItems = ovFields
       .map((fid) => HOME_OVERVIEW_CATALOG.find((c) => c.id === fid))
-      .filter(Boolean);
+      .filter(Boolean)
+      .filter((it) => !(it.id === "school_due" && disabledSet && disabledSet.has("assignments"))); // Homework card follows its toggle
     const showBannerNote = Boolean(ovEnabled && ovCfg.pinned_note && !ovFields.includes("custom_note"));
     const overviewHtml = ovEnabled ? `${showBannerNote ? `<div class="home-ov-banner"><span>📌</span><span>${esc(ovCfg.pinned_note)}</span></div>` : ""}${activeOvItems.length ? `
       <div class="home-overview-strip" id="home-overview-strip" data-ov-layout="${esc(ovCfg.layout)}" data-ov-style="${esc(ovCfg.style)}" data-ov-cols="${esc(ovCfg.cols)}">
@@ -16627,8 +16682,7 @@ window.PulseViews = (function () {
     { key: "paystubs", icon: "◫", defaultLabel: "Jobs & Paystubs", group: "Income" },
     { key: "work_schedule", icon: "◴", defaultLabel: "Work Schedule", group: "Income" },
     { key: "tree:taxes", icon: "§", defaultLabel: "Taxes", group: "Income" },
-    { key: "school", icon: "🎓", defaultLabel: "School & Semesters", group: "School" },
-    { key: "assignments", icon: "☑", defaultLabel: "Assignments", group: "School" },
+    { key: "tree:school", icon: "🎓", defaultLabel: "School & Homework", group: "School" },
     { key: "vehicles", icon: "🚗", defaultLabel: "Vehicles", group: "Life & Assets" },
     { key: "schedule", icon: "🏠", defaultLabel: "Home Upkeep", group: "Life & Assets" },
     { key: "notes", icon: "✎", defaultLabel: "Notes", group: "Life & Assets" },
@@ -17152,7 +17206,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.21.3";
+    const appVer = meta.app_version || "10.21.4";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

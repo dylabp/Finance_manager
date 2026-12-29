@@ -1317,6 +1317,9 @@ input:focus, select:focus, textarea:focus {
 /* Health & Wellness tree: roomier children than the compact default */
 .nav-tree-children[data-tree-children="wellness"] { gap: 3px; margin-top: 2px; margin-bottom: 8px; }
 .nav-tree-children[data-tree-children="wellness"] .nav-tree-child { padding: 8px 10px; font-size: 13px; }
+/* School tree: same roomy spacing */
+.nav-tree-children[data-tree-children="school"] { gap: 3px; margin-top: 2px; margin-bottom: 8px; }
+.nav-tree-children[data-tree-children="school"] .nav-tree-child { padding: 8px 10px; font-size: 13px; }
 
 /* Flight numbers pill for discs */
 .flight-pill {
@@ -5459,7 +5462,7 @@ html[data-custom-cols="4"] .grid.g-3 { grid-template-columns: repeat(4, minmax(0
 }
 
 /* =====================================================================
- * v10.21.3 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
+ * v10.21.4 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
  * (Windows 11, 10, 8, 7, Vista, XP, 98 — each with Light & Dark modes)
  * ===================================================================== */
 
@@ -6268,7 +6271,7 @@ html[data-sidebar-side="right"] .sidebar {
   transform: rotate(90deg);
 }
 
-/* ---- v10.21.3: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
+/* ---- v10.21.4: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
 html[data-card-style="elevated"] .card {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
   border-color: transparent;
@@ -6313,7 +6316,7 @@ html[data-bg-pattern="aurora_mesh"] body {
     radial-gradient(at 55% 95%, color-mix(in srgb, var(--purple, #a855f7) 11%, transparent) 0, transparent 50%);
 }
 
-/* 4 New Dual-Mode v10.21.3 Themes */
+/* 4 New Dual-Mode v10.21.4 Themes */
 [data-theme="emerald_ledger"][data-polarity="dark"] {
   --bg: #07120e; --surface: #0e1f18; --surface-2: #142c22; --sidebar-bg: #091712;
   --border: #1e4234; --border-subtle: #153126; --text: #ebf9f2; --text-secondary: #9ac9b4;
@@ -6357,7 +6360,7 @@ html[data-bg-pattern="aurora_mesh"] body {
   --accent-fg: #ffffff;
 }
 
-/* ---- v10.21.3: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
+/* ---- v10.21.4: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
 .ll-sim-exit-bar {
   position: fixed;
   top: 10px;
@@ -8855,3 +8858,15 @@ details.dg-more > summary::-webkit-details-marker { display: none; }
 .ll-kd-btn.on { background: var(--accent, #00c805); border-color: var(--accent, #00c805); color: #04210a; }
 .ll-kd-btn:disabled, .ll-kd-btn.off { opacity: 0.5; cursor: default; }
 .ll-kd-who { font-size: 12px; opacity: 0.75; }
+
+/* School app: at-a-glance chips + "More" menu */
+.school-glance { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.sg-chip { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; cursor: pointer; }
+.sg-chip:hover { border-color: var(--blue, #3b82f6); }
+.sg-chip.warn { border-color: var(--amber, #f59e0b); }
+.sg-chip.bad { border-color: var(--red, #ef4444); color: var(--red, #ef4444); }
+.school-more { position: relative; display: inline-block; }
+.school-more > summary { list-style: none; cursor: pointer; }
+.school-more > summary::-webkit-details-marker { display: none; }
+.school-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 180px; display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--bg-elevated, var(--surface)); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.school-more-menu .link-btn { text-align: left; padding: 6px 8px; }
