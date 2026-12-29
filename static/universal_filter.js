@@ -99,6 +99,14 @@
       const st = root.querySelector(".subtab-btn.active[data-inv-tab]");
       return st && st.dataset.invTab === "k401" ? "k401" : "investments";
     }
+    if (view === "transactions") {
+      // Transactions & Bills: the Bills tab keeps its own placeholder and sub-tab scope.
+      const tx = root.querySelector(".subtab-btn.active[data-tx-tab]");
+      if (tx && tx.dataset.txTab === "bills") {
+        const st = root.querySelector(".subtab-btn.active[data-sub-tab]");
+        return st ? `subscriptions:${st.dataset.subTab}` : "subscriptions";
+      }
+    }
     if (view === "subscriptions") {
       const st = root.querySelector(".subtab-btn.active[data-sub-tab]");
       if (st) return `subscriptions:${st.dataset.subTab}`;

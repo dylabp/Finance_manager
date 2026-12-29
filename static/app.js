@@ -11,7 +11,7 @@
     invTab: (() => { try { return localStorage.getItem("ll_inv_tab") || "overview"; } catch { return "overview"; } })(),
     mode: "basic",
     range: "3M",
-    txTab: "ledger",
+    txTab: (() => { try { const t = localStorage.getItem("ll_tx_tab"); return t === "bills" ? "bills" : "ledger"; } catch { return "ledger"; } })(),
     selectedJobId: "",
     selectedSemesterId: "",
     notesFolder: "",
@@ -148,7 +148,7 @@
     daily_checkin: ["Daily Check-In", () => "Quick end-of-day log for spending, wellness, activity & reflection"],
     overview: ["Finance Dashboard", () => (state.mode === "basic" ? "Weekly pay, spending & bills at a glance" : state.mode === "analyst" ? "Full balance sheet, velocity & deep analyst metrics" : "Total net worth & wealth snapshot")],
     metrics: ["Metrics & Trends", () => "Interactive analytics of earning, spending & cash flow"],
-    transactions: ["Transactions", () => "Individual ledger & CSV / OFX / JSON file importer"],
+    transactions: ["Transactions & Bills", () => "Ledger, file imports, recurring bills & subscriptions in one place"],
     subscriptions: ["Subscriptions & Bills", () => "Auto-renewals, recurring bills & automatic account pulls"],
     credit: ["Credit Monitoring", () => "Manual Equifax, Experian & TransUnion tracking + utilization targets"],
     accounts: ["Accounts & Debts", () => "Checking, savings, deposits, credit cards, Pay in 4s & loans"],
@@ -189,7 +189,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.1"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.2"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -962,7 +962,7 @@
     if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
     if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
     if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
-    if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
+    drawTxHubCharts();
     if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
   }
 
@@ -2125,7 +2125,7 @@
   const DEFAULT_SB_ASSIGNMENTS = {
     complete_overview: "daily", my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily",
     reminders: "daily", planner: "daily", notes: "daily", routines: "daily", shopping: "daily", wrapped: "daily",
-    overview: "money", transactions: "money", accounts: "money", subscriptions: "money", smart_detectors: "money", trends: "daily",
+    overview: "money", transactions: "money", accounts: "money", trends: "daily",
     goals: "money", financial_plans: "money", credit: "money", investments: "money", metrics: "money",
     paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
     wellness: "health", cycle_tracker: "health", diet_tracker: "health", medications: "health", "tree:wellness": "health", "tree:running": "health", "tree:disc_golf": "health",
@@ -2468,6 +2468,14 @@
   // search, quick add, saved start view, custom layouts) can still say "k401"; fold it into the merged app.
   function normalizeInvestView() {
     if (state.view === "k401") { state.view = "investments"; state.invTab = "k401"; }
+    // Subscriptions & Bills and Smart Detectors are now tabs of Transactions & Bills.
+    if (state.view === "subscriptions") { state.view = "transactions"; state.txTab = "bills"; }
+    else if (state.view === "smart_detectors") { state.view = "transactions"; state.txTab = "detectors"; }
+  }
+  function setTxTab(tab) {
+    state.txTab = tab;
+    // only the two everyday tabs are remembered; Import / Detectors are one-off visits
+    if (tab === "ledger" || tab === "bills") { try { localStorage.setItem("ll_tx_tab", tab); } catch {} }
   }
   function setInvTab(tab) {
     state.invTab = tab;
@@ -2538,9 +2546,6 @@
     if (!aiOn && state.view === "ai_assistant") {
       state.view = "complete_overview";
     }
-    const sdNavBtn = document.getElementById("nav-smart-detectors-btn");
-    const sdOn = stAll.exp_smart_detectors_enabled === "true";
-    if (sdNavBtn) sdNavBtn.classList.toggle("hidden", !sdOn);
     maybeAutoEnableTrends(stAll);
     maybeSocialAutoV6(stAll);
     const trNavBtn = document.getElementById("nav-trends-btn");
@@ -2743,18 +2748,40 @@
         content.innerHTML = (analyst ? V.renderAnalystPanel(analyst) : "") + V.renderMetrics(data);
         requestAnimationFrame(() => drawMetricsCharts(data));
       } else if (state.view === "transactions") {
+        // One app, four tabs: Transactions · Bills & Subscriptions · Import · Smart Detectors (each follows its own toggle)
         const params = new URLSearchParams();
         Object.entries(state.txFilters).forEach(([k, v]) => {
           if (v) params.set(k, v);
         });
-        const [txData, accData] = await Promise.all([
+        const hasBills = !getDisabledSections().has("subscriptions");
+        const hasDet = state.meta.settings.exp_smart_detectors_enabled === "true";
+        let tab = state.txTab;
+        if (tab === "bills" && !hasBills) tab = "ledger";
+        if (tab === "detectors" && !hasDet) tab = "ledger";
+        if (!["ledger", "bills", "import", "detectors"].includes(tab)) tab = "ledger";
+        state.txTab = tab;
+        const [txData, accData, subs] = await Promise.all([
           api(`/api/transactions?${params.toString()}`),
           api("/api/accounts"),
+          hasBills ? (tab === "bills" ? api("/api/subscriptions") : api("/api/subscriptions").catch(() => null)) : Promise.resolve(null),
         ]);
         state.accounts = accData.accounts;
         state.lastData.transactions = txData.transactions;
-        content.innerHTML = V.renderTransactions(txData, state.accounts, state.meta.categories, state);
-        bindTransactionViewEvents();
+        state.lastData.subscriptions = subs;
+        const hubHead = V.renderTxHubHeader(txData, subs, state, { bills: hasBills, detectors: hasDet });
+        if (tab === "bills") {
+          content.innerHTML = hubHead + V.renderModuleModeStrip("subscriptions", subs, state) + V.renderSubscriptions(subs, state);
+          requestAnimationFrame(() => {
+            drawSubscriptionCharts(subs);
+            wireSubscriptionUI();
+          });
+        } else if (tab === "detectors") {
+          content.innerHTML = hubHead + '<div id="tx-hub-detectors"></div>';
+          renderSmartDetectorsInto(document.getElementById("tx-hub-detectors"));
+        } else {
+          content.innerHTML = hubHead + V.renderTransactions(txData, state.accounts, state.meta.categories, state);
+          bindTransactionViewEvents();
+        }
       } else if (state.view === "accounts") {
         const data = await api("/api/accounts");
         state.accounts = data.accounts;
@@ -3146,23 +3173,6 @@
             saveConfig: async (cfg) => { st.trends_config = JSON.stringify(cfg); try { await api("/api/settings", { method: "PUT", body: JSON.stringify({ trends_config: st.trends_config }) }); } catch (err) { toast(err.message, true); } },
           });
         }
-      } else if (state.view === "smart_detectors") {
-        const c = document.getElementById("content");
-        if (c && window.SmartDetectorsView) {
-          window.SmartDetectorsView.render(c, {
-            api,
-            toast,
-            state,
-            refreshSettings: () => {
-              if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
-              updateChrome();
-            },
-            onGotoView: (v) => {
-              state.view = v;
-              renderCurrentView();
-            },
-          });
-        }
       } else if (state.view === "wrapped") {
         if (!state.wrappedUi) state.wrappedUi = { idx: 0, grid: false, playing: false, year: window.LifeLedgerWrapped ? window.LifeLedgerWrapped.getActiveYear() : new Date().getFullYear() };
         const paintWr = async (reloadData = false) => {
@@ -3271,14 +3281,6 @@
         requestAnimationFrame(() => {
           drawRunningCharts(data);
           wireGpsImportUI();
-        });
-      } else if (state.view === "subscriptions") {
-        const data = await api("/api/subscriptions");
-        state.lastData.subscriptions = data;
-        content.innerHTML = V.renderModuleModeStrip("subscriptions", data, state) + V.renderSubscriptions(data, state);
-        requestAnimationFrame(() => {
-          drawSubscriptionCharts(data);
-          wireSubscriptionUI();
         });
       } else if (state.view === "credit") {
         const data = await api("/api/credit");
@@ -4638,6 +4640,26 @@
     };
   }
 
+  function drawTxHubCharts() {
+    if (state.view === "transactions" && state.txTab === "bills" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
+  }
+  // Smart Detectors render into a container, so the Transactions & Bills hub can host them as a tab.
+  function renderSmartDetectorsInto(container) {
+    if (!container || !window.SmartDetectorsView) return;
+    window.SmartDetectorsView.render(container, {
+      api,
+      toast,
+      state,
+      refreshSettings: () => {
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+        updateChrome();
+      },
+      onGotoView: (v) => {
+        state.view = v;
+        renderCurrentView();
+      },
+    });
+  }
   function drawInvestHubCharts() {
     if (state.view !== "investments") return;
     if (state.invTab === "k401" && state.lastData.k401) draw401kCharts(state.lastData.k401);
@@ -10853,6 +10875,7 @@
 
   function getActiveDesktopWizardId() {
     if (state.view === "settings") return DESKTOP_SETTINGS_TO_WIZARD[state.settingsTab] || null;
+    if (state.view === "transactions" && state.txTab === "bills") return DESKTOP_VIEW_TO_WIZARD.subscriptions || null;
     return DESKTOP_VIEW_TO_WIZARD[state.view] || null;
   }
 
@@ -12421,7 +12444,7 @@
             medications: "wellness", "tree:running": "wellness",
             household: "settings", my_data: "settings", help: "settings", changelog: "settings",
           };
-          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "complete_overview", "overview", "transactions", "accounts", "subscriptions", "goals", "investments", "paystubs", "school", "wellness", "medications", "tree:disc_golf", "file_cabinet", "passwords", "settings"];
+          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "complete_overview", "overview", "transactions", "accounts", "goals", "investments", "paystubs", "school", "wellness", "medications", "tree:disc_golf", "file_cabinet", "passwords", "settings"];
         } else if (pid === "daily") {
           next.headers = [
             { id: "daily", label: "Daily Essentials" },
@@ -12474,7 +12497,7 @@
           Object.keys(DEFAULT_SB_ASSIGNMENTS).forEach((k) => { flatAssign[k] = "__none__"; });
           next.assignments = flatAssign;
           next.parents = {};
-          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "overview", "transactions", "accounts", "subscriptions", "medications", "wellness", "settings"];
+          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "overview", "transactions", "accounts", "medications", "wellness", "settings"];
         }
         await saveSbLayout(next, `Applied "${pid}" sidebar preset!`);
         rerenderSettingsCached();
@@ -19048,7 +19071,7 @@ Script.complete();`;
 
     const txTabBtn = e.target.closest("[data-tx-tab]");
     if (txTabBtn) {
-      state.txTab = txTabBtn.dataset.txTab;
+      setTxTab(txTabBtn.dataset.txTab);
       renderCurrentView();
       return;
     }
@@ -19067,7 +19090,7 @@ Script.complete();`;
         if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
         else if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
         else if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
-        else if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
+        else if (state.view === "transactions" && state.txTab === "bills" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
         else if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
         else if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
       }
@@ -21183,6 +21206,7 @@ Script.complete();`;
       disc_golf: state.dgTab === "bag" ? "dg_disc" : "dg_round",
       wellness: "workout",
       running: state.runTab === "shoes" ? "shoe" : "run",
+      transactions: state.txTab === "bills" ? "subscription" : "tx",
       subscriptions: "subscription",
       credit: "credit",
       notes: "note",
@@ -21358,7 +21382,7 @@ Script.complete();`;
       if (state.view === "running" && state.lastData.running) drawRunningCharts(state.lastData.running);
       if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
       if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
-      if (state.view === "subscriptions" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
+      drawTxHubCharts();
       if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
     }, 120);
   });
@@ -24466,7 +24490,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.21.1";
+      s.src = "/ai_assistant.js?v=12.21.2";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

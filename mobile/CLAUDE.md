@@ -23,6 +23,7 @@ A standalone, installable PWA: vanilla ES6 JS + CSS, no framework, no build step
 - `render()` dispatches on `state.tab` (e.g. `renderInvestTab()`); sub-views inside a tab use their own `state.*` field plus a `data-*` attribute handled in the single delegated click listener (`inRoot(...)`, search for `window.__llDelegated`).
 - Data-depth modes (Simple / Basic / Advanced / Analyst) and focus presets gate how much each tab shows. Theme attr is `data-mode="light|dark"` (desktop uses `data-polarity`).
 - Investments & Retirement is the `invest` tab: Overview · Stocks & IRAs · 401(k) segments, read-only (editing is on desktop).
+- Money is the `money` tab with an Overview & Transactions · Bills & Subs segment control (`state.moneySeg`). The old `bills` tab key stays as an alias that opens Money on the Bills segment (saved nav bars, presets, quick add and search still use it), and its on/off toggle controls whether the segment shows.
 
 ## Files
 | File | Role |

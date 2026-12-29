@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "12.21.2",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.21.2 — One Transactions & Bills app",
+        "highlights": [
+            "Transactions, Subscriptions & Bills and Smart Detectors are now one app: Transactions & Bills, with Transactions, Bills & Subscriptions, Import and Smart Detectors tabs under a shared cash-flow header",
+            "Old Subscriptions and Smart Detectors links, search results and saved start views redirect to the right tab; every import, auto-pay, detector and automation flow is unchanged",
+            "Mobile: the Money tab gets an Overview & Transactions / Bills & Subs switch; the Bills tab key still works as a shortcut",
+        ],
+    },
+    {
         "version": "12.21.1",
         "date": "2026-12-28",
         "channel": "release",

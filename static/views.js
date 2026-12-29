@@ -394,15 +394,40 @@ window.PulseViews = (function () {
   /* =====================================================
    * 2. TRANSACTIONS & CSV/OFX/JSON IMPORTER (Advanced)
    * ===================================================== */
+  // Shared header of the merged Transactions & Bills app: cash-flow + recurring-bill chips and the tab strip.
+  function renderTxHubHeader(tx, subs, state, avail) {
+    const m = (state && state.mode) || "basic";
+    const isAdv = m === "advanced" || m === "analyst";
+    const tab = (state && state.txTab) || "ledger";
+    const a = avail || {};
+    const s = (subs && subs.summary) || {};
+    const net = Number((tx && tx.net) || 0);
+    const chip = (label, value, meta, cls) => `<div style="min-width:150px"><div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em">${label}</div><div class="num ${cls || ""}" style="font-size:18px;font-weight:700">${value}</div><div class="muted" style="font-size:11.5px">${meta || ""}</div></div>`;
+    const kpis = [];
+    if (tx) kpis.push(chip("Net cash flow", money(net, true), `${money(tx.inflow || 0)} in · ${money(tx.outflow || 0)} out`, net >= 0 ? "pos" : "neg"));
+    if (subs) {
+      kpis.push(chip("Recurring / month", money(s.monthly_burn || 0), `${money(s.annual_burn || 0)} / year`));
+      kpis.push(chip("Due in 7 days", money(s.due_7d_total || 0), `${esc(s.due_7d_count || 0)} item(s)`));
+      kpis.push(chip("Auto-pay", esc(s.auto_pay_count || 0), `of ${esc(s.active_count || 0)} active`));
+      if (isAdv) kpis.push(chip("Auto-paid this year", money(s.auto_paid_ytd || 0), "processed automatically"));
+    }
+    const tb = (key, label) => `<button type="button" class="subtab-btn ${tab === key ? "active" : ""}" data-tx-tab="${key}">${label}</button>`;
+    const tabs = [tb("ledger", `Transactions (${esc((tx && tx.count) || 0)})`)];
+    if (a.bills) tabs.push(tb("bills", `Bills &amp; Subscriptions${subs ? ` (${esc(s.total_count || 0)})` : ""}`));
+    tabs.push(tb("import", "⇪ Import File (CSV / OFX / JSON)"));
+    if (a.detectors) tabs.push(tb("detectors", "🛰️ Smart Detectors"));
+    return `
+      <div class="card mb-16" id="tx-hub-header">
+        ${kpis.length ? `<div style="display:flex;flex-wrap:wrap;gap:10px 32px;padding-bottom:10px">${kpis.join("")}</div>` : ""}
+        <div class="subtabs" style="${kpis.length ? "padding-top:10px;border-top:1px solid var(--border)" : ""}">${tabs.join("")}</div>
+      </div>`;
+  }
+
   function renderTransactions(txData, accounts, categories, state) {
     const f = state.txFilters;
     return `
       <div class="card mb-16">
-        <div class="card-header" style="margin-bottom:0">
-          <div class="subtabs">
-            <button class="subtab-btn ${state.txTab === "ledger" ? "active" : ""}" data-tx-tab="ledger">Ledger (${txData.count})</button>
-            <button class="subtab-btn ${state.txTab === "import" ? "active" : ""}" data-tx-tab="import">⇪ Import File (CSV / OFX / JSON)</button>
-          </div>
+        <div class="card-header" style="margin-bottom:0;justify-content:flex-end">
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="btn btn-ghost btn-sm" data-plaid-sync-now="1" title="Sync latest transactions & balances from Plaid">🏦 Sync Plaid</button>
             <a class="btn btn-ghost btn-sm" href="/api/export/transactions.csv">⇩ Export CSV</a>
@@ -2735,7 +2760,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.1")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.21.2")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6404,7 +6429,7 @@ window.PulseViews = (function () {
                 kind: "section",
                 items: [
                   ["metrics", "∿ Metrics & Trends", "Multi-chart analytics & savings rates."],
-                  ["subscriptions", "↻ Subscriptions & Bills", "Recurring bills & auto-pay tracking."],
+                  ["subscriptions", "↻ Transactions & Bills: Bills & Subscriptions", "A tab of Transactions & Bills — recurring bills, auto-pay tracking & charge history."],
                   ["credit", "★ Credit Monitoring", "Equifax / Experian / TransUnion scores & utilization."],
                   ["investments", "↗ Investments: Stocks & IRAs", "A tab of Investments & Retirement — holdings, prices, 1D moves & IRA caps."],
                   ["k401", "🏛 Investments: 401(k) & Retirement", "A tab of Investments & Retirement — contributions, employer match & projections."],
@@ -7957,7 +7982,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.21.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8069,7 +8094,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.1")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.21.2")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8709,7 +8734,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.21.1",
+                  appVersion: diag.app_version || "10.21.2",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -13672,12 +13697,11 @@ window.PulseViews = (function () {
         vehicles: "Keep an eye on your car's mileage, oil changes, and service history.",
         schedule: "Keep track of appointments and repeating home or license reminders.",
         notes: "Jot down quick notes organized into folders.",
-        subscriptions: "See recurring bills and subscriptions before they charge your account.",
         credit: "Log your credit scores over time to watch them climb.",
         investments: "Track your stocks, IRA and 401(k) retirement savings in one place.",
         goals: "Watch your progress toward things you are saving for.",
         accounts: "See all your bank balances, cards, and loans in one clean list.",
-        transactions: "Review money coming in and going out.",
+        transactions: "Review money coming in and going out, and see recurring bills and subscriptions before they charge your account.",
         reminders: "Check off your to-do list for today and upcoming days.",
         shopping: "Check off groceries and household items — switch on Simple Checklist to hide prices.",
         planner: "Organize your day in simple time blocks linked to your calendar and reminders.",
@@ -15744,9 +15768,7 @@ window.PulseViews = (function () {
     { view: "shopping", label: "Shopping List", icon: "🛒", grad: "linear-gradient(135deg,#00c805,#059669)", sec: "shopping" },
     { view: "email", label: "Mail", icon: "✉", grad: "linear-gradient(135deg,#0ea5e9,#2563eb)", sec: "email" },
     { view: "overview", label: "Money", icon: "◈", grad: "linear-gradient(135deg,#22c55e,#15803d)" },
-    { view: "transactions", label: "Spending", icon: "⇄", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
-    { view: "subscriptions", label: "Bills", icon: "↻", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)", sec: "subscriptions" },
-    { view: "smart_detectors", label: "Smart Detectors", icon: "🛰️", grad: "linear-gradient(135deg,#f59e0b,#b45309)" },
+    { view: "transactions", label: "Transactions & Bills", icon: "⇄", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
     { view: "accounts", label: "Accounts", icon: "▤", grad: "linear-gradient(135deg,#06b6d4,#0e7490)" },
     { view: "goals", label: "Goals", icon: "◎", grad: "linear-gradient(135deg,#ec4899,#be185d)", sec: "goals" },
     { view: "financial_plans", label: "Financial Plans", icon: "🗺️", grad: "linear-gradient(135deg,#10b981,#0f766e)" },
@@ -15782,7 +15804,7 @@ window.PulseViews = (function () {
 
   const SIMPLE_DIVISIONS = [
     { label: "Daily Hub & Inbox", views: ["complete_overview", "my_day", "daily_checkin", "email", "calendar", "planner", "reminders", "routines", "shopping", "wrapped"] },
-    { label: "Finance & Wealth", views: ["overview", "transactions", "accounts", "subscriptions", "smart_detectors", "goals", "financial_plans", "credit", "investments"] },
+    { label: "Finance & Wealth", views: ["overview", "transactions", "accounts", "goals", "financial_plans", "credit", "investments"] },
     { label: "Work, Gig & School", views: ["spark", "paystubs", "tax_center", "school", "assignments"] },
     { label: "Health & Sports", views: ["wellness", "medications", "diet_tracker", "cycle_tracker", "running", "disc_golf"] },
     { label: "Life, Cars & Security", views: ["vehicles", "schedule", "notes", "file_cabinet", "passwords"] },
@@ -15806,9 +15828,7 @@ window.PulseViews = (function () {
     shopping: "Groceries & lists",
     email: "Inbox & mail client",
     overview: "Net worth & cashflow",
-    transactions: "All spending & income",
-    subscriptions: "Recurring bills & subs",
-    smart_detectors: "Pattern & bill alerts",
+    transactions: "Spending, bills & subscriptions",
     accounts: "Bank & card balances",
     goals: "Savings & targets",
     financial_plans: "Multi-year roadmap",
@@ -16496,11 +16516,10 @@ window.PulseViews = (function () {
     { key: "email", icon: "✉", defaultLabel: "Mail", group: "Hub" },
     { key: "overview", icon: "◈", defaultLabel: "Finance Dashboard", group: "Hub" },
     { key: "metrics", icon: "∿", defaultLabel: "Metrics & Trends", group: "Finance" },
-    { key: "transactions", icon: "⇄", defaultLabel: "Transactions", group: "Finance" },
-    { key: "subscriptions", icon: "↻", defaultLabel: "Subscriptions & Bills", group: "Finance" },
+    { key: "transactions", icon: "⇄", defaultLabel: "Transactions & Bills", group: "Finance" },
     { key: "accounts", icon: "▤", defaultLabel: "Accounts & Debts", group: "Finance" },
     { key: "credit", icon: "★", defaultLabel: "Credit Monitoring", group: "Finance" },
-    { key: "investments", icon: "↗", defaultLabel: "IRAs & Stocks", group: "Finance" },
+    { key: "investments", icon: "↗", defaultLabel: "Investments & Retirement", group: "Finance" },
     { key: "goals", icon: "◎", defaultLabel: "Goals", group: "Finance" },
     { key: "spark", icon: "⚡", defaultLabel: "Walmart Spark", group: "Income" },
     { key: "paystubs", icon: "◫", defaultLabel: "Jobs & Paystubs", group: "Income" },
@@ -17034,7 +17053,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.21.1";
+    const appVer = meta.app_version || "10.21.2";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -19474,6 +19493,7 @@ window.PulseViews = (function () {
     renderWellness,
     renderRunning,
     renderSubscriptions,
+    renderTxHubHeader,
     renderCredit,
     renderMyDay,
     renderCheckinSectionToggles,
