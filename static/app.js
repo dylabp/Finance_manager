@@ -207,7 +207,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.6"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.21.7"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -24805,7 +24805,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.21.6";
+      s.src = "/ai_assistant.js?v=12.21.7";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -28446,7 +28446,13 @@ Script.complete();`;
                 <div style="font-weight:700;font-size:14px;margin-top:6px">${V.esc(it.title)}${it.subtitle ? ` <span class="muted" style="font-weight:400;font-size:12px">• ${V.esc(it.subtitle)}</span>` : ""}</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:5px;font-size:12px">
                   ${isDG
-                    ? `<span><strong>${Comm.fmtDiff(st.diff)}</strong> (${st.score || "—"} / par ${st.par || "—"})</span><span class="muted">${st.holes || 18}H</span>${st.birdies ? `<span class="badge badge-green" style="font-size:10px">${st.birdies} birdie${st.birdies === 1 ? "" : "s"}</span>` : ""}${st.aces ? `<span class="badge badge-amber" style="font-size:10px">★ ${st.aces} ace${st.aces === 1 ? "" : "s"}</span>` : ""}${(it.players || []).length ? `<span class="muted">w/ ${V.esc(it.players.slice(0, 4).join(", "))}</span>` : ""}`
+                    ? `<span><strong>${Comm.fmtDiff(st.diff)}</strong> (${st.score || "—"} / par ${st.par || "—"})</span><span class="muted">${st.holes || 18}H</span>${st.birdies ? `<span class="badge badge-green" style="font-size:10px">${st.birdies} birdie${st.birdies === 1 ? "" : "s"}</span>` : ""}${st.aces ? `<span class="badge badge-amber" style="font-size:10px">★ ${st.aces} ace${st.aces === 1 ? "" : "s"}</span>` : ""}${(() => {
+                      // "w/" lists only OTHER players: never the author, and I show up first as a "You" badge.
+                      const comp = Comm.feedCompanions(it, _meCtxSoc);
+                      if (!comp.length) return "";
+                      const shown = comp.slice(0, 4).map((c) => c.is_viewer ? `<span class="badge badge-blue" style="font-size:10px" title="You played in this round">You</span>` : V.esc(c.name));
+                      return `<span class="muted">w/ ${shown.join(", ")}${comp.length > 4 ? ` +${comp.length - 4}` : ""}</span>`;
+                    })()}`
                     : it.kind === "workout"
                     ? `${st.duration_min ? `<span><strong>${st.duration_min} min</strong></span>` : ""}${st.effort ? `<span class="badge badge-blue" style="font-size:10px">Effort ${st.effort}/10</span>` : ""}`
                     : `<span><strong>${st.distance_mi ?? 0} mi</strong></span><span class="muted">${st.duration_min ?? 0} min</span><span class="badge badge-blue" style="font-size:10px">${V.esc(st.pace_str || "—")}</span>${st.elevation_ft ? `<span class="muted">↗ ${st.elevation_ft} ft</span>` : ""}`}
