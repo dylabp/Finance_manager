@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "12.20.10",
+        "date": "2026-12-28",
+        "channel": "release",
+        "title": "Release v12.20.10 — Trends: line charts draw as one continuous line",
+        "highlights": [
+            "Fixed Trends line charts breaking into disconnected pieces when some days or weeks had no data",
+            "Totals like spending, income and miles now count quiet days as zero instead of leaving a gap",
+        ],
+    },
+    {
         "version": "12.20.9",
         "date": "2026-12-28",
         "channel": "release",
