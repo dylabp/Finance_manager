@@ -127,6 +127,10 @@ def runtime_exe() -> Path | None:
 
 
 def get_status() -> dict[str, Any]:
+    if sys.platform != "win32":
+        # Windows-only feature: no filesystem lookups, nothing to poll.
+        return {"platform": sys.platform, "supported": False, "installed": False, "legacy_runtime": False,
+                "exe": "", "electron_version": ELECTRON_VERSION, "job": {}}
     exe = runtime_exe()
     with _JOB_LOCK:
         job = dict(_JOB)

@@ -55,7 +55,7 @@ def _find_electron() -> str | None:
     env_p = os.environ.get("PULSE_ELECTRON")
     if env_p and os.path.isfile(env_p):
         return env_p
-    for exe_name in ("LifeLedger.exe", "electron.exe"):
+    for exe_name in (("LifeLedger.exe", "electron.exe") if os.name == "nt" else ()):
         local_win = PROJECT_ROOT / "electron-runtime" / exe_name
         if local_win.is_file():
             return str(local_win)

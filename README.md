@@ -1,9 +1,9 @@
-# LifeLedger (`v13.2.3`)
+# LifeLedger (`v13.2.4`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v13.2.3` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v11.2.3`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v13.2.4` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v11.2.4`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -198,7 +198,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v13.2.3` (Current)** — Desktop: View Profile now replaces the people list with the profile and a Back button, instead of rendering below the list; Phone: opening or leaving a profile scrolls to the top (`Life_Ledger_Server v11.2.3`).
+- **`v13.2.4` (Current)** — Settings no longer asks the backend about LifeLedger.exe on non-Windows; Desktop-shell status and Electron lookup skip all Windows file checks off Windows (`Life_Ledger_Server v11.2.4`).
+- **`v13.2.3`** — Desktop: View Profile now replaces the people list with the profile and a Back button, instead of rendering below the list; Phone: opening or leaving a profile scrolls to the top (`Life_Ledger_Server v11.2.3`).
 - **`v13.2.2`** — Fixed the PRODUCT_TRANSACTIONS consent error: banks linked for investments only (Robinhood) are no longer asked for transactions. LifeLedger learns each connection's products and shows 'Holdings only' instead of an error.; Re-linking a bank now updates your existing accounts and history instead of creating duplicates, on desktop and phone. Lost links heal themselves on the next sync.; New Reconnect button (Plaid Update Mode) for expired logins, plus an optional '+ Bank transactions' consent for banks that offer it.; New Settings > Bank Sync > Repair duplicates & unlinked: previews, then merges duplicate accounts and restores orphaned history without losing anything.; Phone and desktop now understand each other's Plaid bundle (account ids were spelled differently), and the sync server relay accepts additional_consented_products. (`Life_Ledger_Server v11.2.2`).
 - **`v13.2.1`** — Mobile Setup Hub: More → Settings → Setup Hub shows live status for every feature on your phone, with one button to open the matching wizard or sheet; Phone-only items: Add to Home Screen and Face ID unlock; server admins also see a Your Sync Server group; Dismissible Finish setup reminder on Home and Today, with an on/off switch in the Setup Hub; Region & Units and Look per Section now live inside the Setup Hub on the phone too (`Life_Ledger_Server v11.2.1`).
 - **`v13.2.0`** — New Settings → Setup Hub: every wizard, import, sync and module in one list with live status (Configured, Not set up, Needs attention, Turned off) read from real app and server state; One-click buttons reuse the existing wizards and settings pages; nothing is changed or enabled by the hub itself; Dismissible, optional 'Finish setup' reminder on Home (toggle in the hub); Region & Units and per-section look moved into hub sub-tabs (`Life_Ledger_Server v11.2.0`).

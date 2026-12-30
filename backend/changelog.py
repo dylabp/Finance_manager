@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "13.2.4",
+        "date": "2026-12-30",
+        "channel": "release",
+        "title": "Release v13.2.4 — Stop Linux/macOS checking for the Windows-only desktop window",
+        "highlights": [
+            "Settings no longer asks the backend about LifeLedger.exe on non-Windows",
+            "Desktop-shell status and Electron lookup skip all Windows file checks off Windows",
+        ],
+    },
+    {
         "version": "13.2.3",
         "date": "2026-12-30",
         "channel": "release",
