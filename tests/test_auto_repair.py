@@ -118,5 +118,43 @@ class AutoRepairTests(unittest.TestCase):
         self.assertEqual(len(AR.read_log(self.conn)), AR.MAX_LOG)
 
 
+class ConnectionVerdictTests(unittest.TestCase):
+    """Bank Sync tells you which connection to keep and which is safe to disconnect (static/plaid_rules.js, shared with the phone)."""
+
+    def run_js(self, enrs):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        code = 'const R=require(process.argv[1]);console.log(JSON.stringify(R.describeConnections(JSON.parse(process.argv[2]))))'
+        out = subprocess.run([node, "-e", code, str(ROOT / "static" / "plaid_rules.js"), json.dumps(enrs)], capture_output=True, text=True, check=True).stdout
+        return json.loads(out)
+
+    @staticmethod
+    def acc(link, mask):
+        return {"local_account_id": link, "sync_enabled": True, "last_four": mask, "type": "investment", "subtype": "roth", "last_synced_at": "x"}
+
+    def test_keeps_the_linked_connection_and_flags_the_copies(self):
+        v = self.run_js([
+            {"institution_name": "Test Brokerage", "status": "active", "accounts": [self.acc(5, "1111"), self.acc(6, "2222")]},
+            {"institution_name": "Test Brokerage", "status": "active", "accounts": [self.acc(None, "1111"), self.acc(None, "2222")]},
+            {"institution_name": "Test Brokerage", "status": "replaced", "accounts": []},
+            {"institution_name": "Other Bank", "status": "active", "accounts": []},
+            {"institution_name": "Third Bank", "status": "needs_relink", "accounts": [self.acc(1, "9")]},
+        ])
+        self.assertEqual([x["verdict"] for x in v], ["working", "extra", "extra", "extra", "reconnect"])
+        self.assertTrue(v[0]["keep"])
+        self.assertIn("keep", v[0]["label"].lower())
+
+    def test_a_lone_working_connection_is_never_called_extra(self):
+        v = self.run_js([{"institution_name": "Solo Bank", "status": "active", "accounts": [self.acc(None, "1111")]}])
+        self.assertEqual(v[0]["verdict"], "working")  # unlinked but it is the only one: Add Missing can still use it
+
+    def test_flags_two_alike_accounts_on_one_connection(self):
+        v = self.run_js([{"institution_name": "Test Brokerage", "status": "active", "accounts": [self.acc(5, "1111"), self.acc(6, "1111"), self.acc(7, "2222")]}])
+        self.assertEqual(v[0]["dupAccounts"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
