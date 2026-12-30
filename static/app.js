@@ -218,7 +218,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.1.3"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.1.4"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -1290,7 +1290,11 @@
     const isTopbarLayout = TOPBAR_LAYOUTS.has(layout);
     const isDockLayout = DOCK_LAYOUTS.has(layout);
     const dis = disabled || getDisabledSections();
-    const navItems = V.simpleAppsFor(s).filter((a) => (!a.sec || !dis.has(a.sec)) && !(a.secAny && a.secAny.every((k) => dis.has(k))));
+    const navCtx = {
+      isStaff: Boolean(window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state)),
+      showWrapped: Boolean(window.LifeLedgerWrapped && typeof window.LifeLedgerWrapped.shouldShowTab === "function" && window.LifeLedgerWrapped.shouldShowTab(s)),
+    };
+    const navItems = V.simpleAppsFor(s).filter((a) => V.appVisible(a, s, dis, navCtx)); // same gates as the Home launcher
     const topNav = document.getElementById("topbar-nav");
     if (topNav) {
       topNav.classList.toggle("hidden", !isTopbarLayout);
@@ -1319,7 +1323,7 @@
     if (dockBar) {
       dockBar.classList.toggle("hidden", !isDockLayout);
       if (isDockLayout) {
-        const dockItems = navItems.slice(0, 14).concat(navItems.filter((x) => x.label === "Themes" || x.label === "Settings"));
+        const dockItems = navItems.slice(0, 14).concat(navItems.filter((x) => x.view === "settings"));
         const seen = new Set();
         const uniq = dockItems.filter((x) => { const k = `${x.view}:${x.settingsTab || ""}:${x.subtab || ""}`; if (seen.has(k)) return false; seen.add(k); return true; });
         dockBar.innerHTML = uniq.map((a, idx) => {
@@ -1389,26 +1393,7 @@
     const s = (state && state.meta && state.meta.settings) || {};
     const isSrvStaff = Boolean(window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state));
     const showWrapped = Boolean(window.LifeLedgerWrapped && typeof window.LifeLedgerWrapped.shouldShowTab === "function" && window.LifeLedgerWrapped.shouldShowTab(s));
-    const base = V.simpleAppsFor(s).filter((a) => {
-      if (a.view === "email" && s.feature_mail_enabled === "false") return false;
-      if (a.view === "household" && s.feature_joint_enabled === "false") return false;
-      if (a.view === "social" && s.feature_social_enabled === "false") return false;
-      if (a.sec && dis && dis.has(a.sec)) return false;
-      if (a.secAny && dis && a.secAny.every((k) => dis.has(k))) return false;
-      if (a.view === "server_admin") return isSrvStaff;
-      if (a.view === "cycle_tracker") return s.feature_cycle_tracker_enabled === "true";
-      if (a.view === "diet_tracker") return s.feature_diet_tracker_enabled === "true";
-      if (a.view === "smart_detectors") return s.exp_smart_detectors_enabled === "true";
-      if (a.view === "trends") return s.feature_trends_enabled === "true";
-      if (a.view === "wrapped") return showWrapped;
-      if (a.view === "dev_plans") return s.dev_plans_enabled === "true" || s.dev_mode === "true";
-      if (a.view === "ai_assistant") return s.dev_ai_integration_enabled === "true";
-      if (a.view === "everything") return s.dev_everything_tab_enabled === "true" && (!dis || !dis.has("everything"));
-      return true;
-    });
-    if (s.dev_everything_tab_enabled === "true" && (!dis || !dis.has("everything")) && !base.some((x) => x.view === "everything")) {
-      base.push({ view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)" });
-    }
+    const base = V.simpleAppsFor(s).filter((a) => V.appVisible(a, s, dis, { isStaff: isSrvStaff, showWrapped }));
     return V.applyHomeCustomToApps(base, V.parseHomeCustom(s), true);
   }
 
@@ -2646,6 +2631,10 @@
 
   /** Is this sidebar entry the page (and sub-tab) the user is on? Shared by the main loop and rebuilt pins. */
   function navItemIsActive(b) {
+    // Household and My Data are Settings tabs: their clicks rewrite the view to "settings", so match on the tab instead.
+    const _setTab = { household: "joint", my_data: "storage" }[b.dataset.view];
+    if (_setTab) return state.view === "settings" && state.settingsTab === _setTab;
+    if (b.dataset.view === "settings" && !b.dataset.settingsTab && state.view === "settings" && (state.settingsTab === "joint" || state.settingsTab === "storage")) return false;
     const _tabOfView = { wellness: state.wellnessTab, running: state.runTab, disc_golf: state.dgTab, school: state.schoolTab || "overview", vehicles: state.vehicleTab || "garage", accounts: state.acctTab || "accounts" };
     if (b.dataset.subtab) {
       return b.dataset.view === state.view && (b.dataset.subtab === _tabOfView[b.dataset.view] || Boolean(b.dataset.subtabAlso && b.dataset.subtabAlso === _tabOfView[b.dataset.view]));
@@ -2736,7 +2725,12 @@
       const pick = (attr) => Array.from(document.querySelectorAll(`[${attr}]:checked`)).map((el) => el.getAttribute(attr));
       try {
         const hc = V.parseHomeCustom(state.meta.settings);
+        const _prevPins = new Set(hc.sub_shortcuts);
         hc.sub_shortcuts = pick("data-sc-home");
+        // A tile hidden before it became a shortcut (Credit, Homework, Routines...) must show once the user pins it.
+        const _tileKey = (id) => { const a = (V.SIMPLE_APPS || []).find((x) => x.sub === id); return a ? V.simpleAppKey(a) : "sub:" + id; };
+        const _newKeys = new Set(hc.sub_shortcuts.filter((id) => !_prevPins.has(id)).map(_tileKey));
+        if (_newKeys.size) hc.hidden = (hc.hidden || []).filter((k) => !_newKeys.has(k));
         hc.routines_pin_done = true; // the user has now chosen their shortcuts: stop re-adding the old Routines tile
         await saveHomeCustom(hc);
         const cfg = M.readSubtabCfg(state.meta.settings);
@@ -3435,7 +3429,7 @@
         const yr = state.meta.settings.tax_year || new Date().getFullYear();
         const data = await api(`/api/taxes?year=${yr}`);
         state.lastData.taxes = data;
-        content.innerHTML = V.renderModuleModeStrip("taxes", data, state) + V.renderTaxes(data);
+        content.innerHTML = V.renderAppTabs("taxes", "estimator", state) + V.renderModuleModeStrip("taxes", data, state) + V.renderTaxes(data);
       } else if (state.view === "investments") {
         // One app, three tabs: Overview · Stocks & IRAs · 401(k) & Retirement (each tab follows its own section toggle)
         const yr = state.meta.settings.tax_year || new Date().getFullYear();
@@ -3611,7 +3605,7 @@
         const data = await api(`/api/tax-center${yq}`);
         state.taxCenterYear = String(data.tax_year);
         state.lastData.tax_center = data;
-        content.innerHTML = V.renderTaxCenter(data, state);
+        content.innerHTML = V.renderAppTabs("taxes", "center", state) + V.renderTaxCenter(data, state);
         bindTaxCenterEvents(data);
       } else if (state.view === "reminders") {
         const data = await api("/api/reminders");
@@ -3747,11 +3741,6 @@
           } catch (err) {
             if (c) c.innerHTML = `<div class="card"><h3 class="neg">Failed to load AI module</h3><p class="muted">${V.esc(err.message || String(err))}</p></div>`;
           }
-        }
-      } else if (state.view === "financial_plans") {
-        const c = document.getElementById("content");
-        if (c && window.FinancialPlansView) {
-          window.FinancialPlansView.render(c, { api, toast, openModal, closeModal });
         }
       } else if (state.view === "trends") {
         const c = document.getElementById("content");
@@ -25425,7 +25414,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.1.3";
+      s.src = "/ai_assistant.js?v=13.1.4";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

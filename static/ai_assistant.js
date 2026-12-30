@@ -280,7 +280,7 @@ window.LifeLedgerAI = (function () {
           </div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;border-top:1px solid var(--border-subtle);padding-top:10px">
-          ${tabs.map(([id, lbl]) => `<button type="button" class="btn ${_st.tab === id ? "btn-primary" : "btn-ghost"} btn-sm" data-ai-tab="${id}">${lbl}</button>`).join("")}
+          <div class="subtabs">${tabs.map(([id, lbl]) => `<button type="button" class="subtab-btn ${_st.tab === id ? "active" : ""}" data-ai-tab="${id}">${lbl}</button>`).join("")}</div>
         </div>
       </div>
       ${s.ai_disclaimer_accepted !== "true" ? `

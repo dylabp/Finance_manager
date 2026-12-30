@@ -427,7 +427,7 @@ window.DietTrackerView = (function () {
           </div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;border-top:1px solid var(--border-subtle);padding-top:10px">
-          ${tabs.map(([id, lbl]) => `<button type="button" class="btn ${_ui.tab === id ? "btn-primary" : "btn-ghost"} btn-sm" data-diet-tab="${id}">${lbl}</button>`).join("")}
+          <div class="subtabs">${tabs.map(([id, lbl]) => `<button type="button" class="subtab-btn ${_ui.tab === id ? "active" : ""}" data-diet-tab="${id}">${lbl}</button>`).join("")}</div>
         </div>
       </div>
       ${!wizDone && _ui.tab === "today" ? renderWizard(data) : ""}

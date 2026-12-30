@@ -2914,7 +2914,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.1.3")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.1.4")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8193,7 +8193,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.1.3")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.1.4")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8305,7 +8305,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.1.3")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.1.4")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8956,7 +8956,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.1.3",
+                  appVersion: diag.app_version || "11.1.4",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -11175,7 +11175,7 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "courses" ? "active" : ""}" data-dg-tab="courses">Courses (${(data.course_presets || []).length})</button>
             <button class="subtab-btn ${tab === "people" || tab === "social" ? "active" : ""}" data-dg-tab="people">People${pendingTagCount ? ` <span class="badge badge-green" style="font-size:9px;margin-left:3px">${pendingTagCount}</span>` : ""}</button>
             <button class="subtab-btn ${tab === "analytics" ? "active" : ""}" data-dg-tab="analytics">Analytics</button>
-            <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-dg-tab="pbs">PBs</button>
+            <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-dg-tab="pbs">Personal Bests</button>
             <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">Bag (${bag.in_bag_count})</button>
             <button class="subtab-btn ${tab === "settings" ? "active" : ""}" data-dg-tab="settings">Settings</button>
           </div>
@@ -12324,6 +12324,17 @@ window.PulseViews = (function () {
     const subs = M.subsOn("tasks", M.ctxFromSettings((state && state.meta && state.meta.settings) || {}));
     if (subs.length < 2) return "";
     return `<div class="card mb-16 tasks-hub-header"><div class="card-header" style="margin-bottom:0;flex-wrap:wrap"><div class="subtabs">${subs.map((sub) =>
+      `<button type="button" class="subtab-btn ${activeKey === sub.key ? "active" : ""}" data-nav="${esc(sub.desktop.view)}">${esc(sub.icon)} ${esc(sub.label)}</button>`
+    ).join("")}</div></div></div>`;
+  }
+  /** Generic tab bar for an app whose sub-tabs are separate views (Taxes: Tax Center · Tax Estimator). Reads LL_MODULES, so
+   *  the sidebar drawer and this bar can never list different tabs. Left out when fewer than two tabs are on. */
+  function renderAppTabs(appKey, activeKey, state) {
+    const M = window.LL_MODULES;
+    if (!M) return "";
+    const subs = M.subsOn(appKey, M.ctxFromSettings((state && state.meta && state.meta.settings) || {}));
+    if (subs.length < 2) return "";
+    return `<div class="card mb-16 app-tabs-header"><div class="card-header" style="margin-bottom:0;flex-wrap:wrap"><div class="subtabs">${subs.map((sub) =>
       `<button type="button" class="subtab-btn ${activeKey === sub.key ? "active" : ""}" data-nav="${esc(sub.desktop.view)}">${esc(sub.icon)} ${esc(sub.label)}</button>`
     ).join("")}</div></div></div>`;
   }
@@ -16148,53 +16159,45 @@ window.PulseViews = (function () {
     { view: "routines", label: "Routines", icon: "🔁", grad: "linear-gradient(135deg,#10b981,#0d9488)", sub: "tasks.routines", sec: "routines" },
     { view: "shopping", label: "Shopping List", icon: "🛒", grad: "linear-gradient(135deg,#00c805,#059669)", sec: "shopping" },
     { view: "email", label: "Mail", icon: "✉", grad: "linear-gradient(135deg,#0ea5e9,#2563eb)", sec: "email" },
-    { view: "overview", label: "Money", icon: "◈", grad: "linear-gradient(135deg,#22c55e,#15803d)" },
+    { view: "overview", label: "Finance Dashboard", icon: "◈", grad: "linear-gradient(135deg,#22c55e,#15803d)" },
     { view: "transactions", label: "Transactions & Bills", icon: "⇄", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
-    { view: "accounts", label: "Accounts", icon: "▤", grad: "linear-gradient(135deg,#06b6d4,#0e7490)" },
+    { view: "accounts", label: "Accounts & Debts", icon: "▤", grad: "linear-gradient(135deg,#06b6d4,#0e7490)" },
+    { view: "metrics", label: "Metrics & Trends", icon: "∿", grad: "linear-gradient(135deg,#8b5cf6,#6366f1)", sec: "metrics" },
+    { view: "trends", label: "Trends", icon: "📈", grad: "linear-gradient(135deg,#06b6d4,#0e7490)" },
     { view: "goals", label: "Goals", icon: "◎", grad: "linear-gradient(135deg,#ec4899,#be185d)", sec: "goals" },
     { view: "credit", label: "Credit", icon: "★", grad: "linear-gradient(135deg,#38bdf8,#0369a1)", sub: "accounts.credit", sec: "credit" },
     { view: "investments", label: "Investments & Retirement", icon: "↗", grad: "linear-gradient(135deg,#10b981,#047857)", sec: "investments" },
     { view: "wrapped", label: "Year Wrapped", icon: "✨", grad: "linear-gradient(135deg,#ec4899,#8b5cf6)" },
     { view: "work", label: "Work & Gigs", icon: "◴", grad: "linear-gradient(135deg,#14b8a6,#0f766e)", secAny: ["spark", "paystubs", "work_schedule"] },
     { view: "tax_center", label: "Taxes", icon: "§", grad: "linear-gradient(135deg,#64748b,#334155)", sec: "taxes" },
-    { view: "school", label: "School", icon: "🎓", grad: "linear-gradient(135deg,#6366f1,#4338ca)", sec: "school" },
+    { view: "school", label: "School & Homework", icon: "🎓", grad: "linear-gradient(135deg,#6366f1,#4338ca)", sec: "school" },
     { view: "assignments", label: "Homework", icon: "📝", grad: "linear-gradient(135deg,#f97316,#c2410c)", sub: "school.assignments", sec: "assignments" },
     { view: "vehicles", label: "Vehicles", icon: "🚗", grad: "linear-gradient(135deg,#ef4444,#b91c1c)", sec: "vehicles" },
     { view: "notes", label: "Notes", icon: "✎", grad: "linear-gradient(135deg,#eab308,#ca8a04)", sec: "notes" },
-    { view: "file_cabinet", label: "Files", icon: "🗄", grad: "linear-gradient(135deg,#0f766e,#115e59)", sec: "file_cabinet" },
+    { view: "file_cabinet", label: "File Cabinet", icon: "🗄", grad: "linear-gradient(135deg,#0f766e,#115e59)", sec: "file_cabinet" },
     { view: "passwords", label: "Passwords", icon: "🔑", grad: "linear-gradient(135deg,#475569,#1e293b)", sec: "passwords" },
     { view: "disc_golf", label: "Disc Golf", icon: "🥏", grad: "linear-gradient(135deg,#84cc16,#4d7c0f)", sec: "disc_golf" },
     { view: "social", label: "Social", icon: "🌐", grad: "linear-gradient(135deg,#38bdf8,#0369a1)" },
-    { view: "wellness", label: "Health", icon: "♥", grad: "linear-gradient(135deg,#f43f5e,#be123c)", sec: "wellness" },
+    { view: "wellness", label: "Health & Wellness", icon: "♥", grad: "linear-gradient(135deg,#f43f5e,#be123c)", sec: "wellness" },
     { view: "medications", label: "Meds", icon: "💊", grad: "linear-gradient(135deg,#0a84ff,#5e5ce6)", sub: "health.meds", sec: "medications" },
     { view: "cycle_tracker", label: "Cycle Tracker", icon: "🌸", grad: "linear-gradient(135deg,#f472b6,#db2777)", sub: "health.cycle" },
     { view: "diet_tracker", label: "Diet Tracker", icon: "🥗", grad: "linear-gradient(135deg,#10b981,#047857)", sub: "health.diet" },
     { view: "running", label: "Running", icon: "🏃", grad: "linear-gradient(135deg,#fc4c02,#c23b00)", sec: "running" },
     { view: "household", label: "Household", icon: "👥", grad: "linear-gradient(135deg,#0ea5e9,#0284c7)" },
     { view: "server_admin", label: "Server Admin", icon: "🛡", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
-    { view: "my_data", label: "My Data", icon: "💽", grad: "linear-gradient(135deg,#64748b,#334155)" },
+    { view: "my_data", label: "My Data & Storage", icon: "💽", grad: "linear-gradient(135deg,#64748b,#334155)" },
     { view: "ai_assistant", label: "AI Assistant", icon: "🤖", grad: "linear-gradient(135deg,#8b5cf6,#6366f1)" },
-    { view: "dev_plans", label: "Roadmap", icon: "📋", grad: "linear-gradient(135deg,#8b5cf6,#4c1d95)" },
+    { view: "dev_plans", label: "Plans & Roadmap", icon: "📋", grad: "linear-gradient(135deg,#8b5cf6,#4c1d95)" },
     { view: "settings", label: "Themes", icon: "🎨", grad: "linear-gradient(135deg,#a855f7,#7e22ce)", settingsTab: "themes" },
-    { view: "settings", label: "Settings", icon: "⚙", grad: "linear-gradient(135deg,#6b7280,#374151)", settingsTab: "general" },
+    { view: "settings", label: "Settings & Rules", icon: "⚙", grad: "linear-gradient(135deg,#6b7280,#374151)", settingsTab: "general" },
     { view: "changelog", label: "Changelog", icon: "≡", grad: "linear-gradient(135deg,#64748b,#475569)" },
-    { view: "help", label: "Help", icon: "❓", grad: "linear-gradient(135deg,#0ea5e9,#0369a1)" },
-  ];
-
-  const SIMPLE_DIVISIONS = [
-    { label: "Daily Hub & Inbox", views: ["complete_overview", "my_day", "daily_checkin", "email", "calendar", "planner", "reminders", "routines", "shopping", "wrapped"] },
-    { label: "Finance & Wealth", views: ["overview", "transactions", "accounts", "goals", "credit", "investments"] },
-    { label: "Work & Gigs", views: ["work", "tax_center"] },
-    { label: "School", views: ["school", "assignments"] },
-    { label: "Health & Sports", views: ["wellness", "medications", "diet_tracker", "cycle_tracker", "running", "disc_golf"] },
-    { label: "Vehicles & Home", views: ["vehicles", "schedule"] },
-    { label: "Notes, Files & Security", views: ["notes", "file_cabinet", "passwords"] },
-    { label: "System, Data & Help", views: ["household", "server_admin", "my_data", "settings", "ai_assistant", "dev_plans", "everything", "help"] },
+    { view: "help", label: "Help & Guide", icon: "❓", grad: "linear-gradient(135deg,#0ea5e9,#0369a1)" },
+    { view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)", sec: "everything" },
   ];
 
   const SIMPLE_CORE_VIEWS = new Set([
     "complete_overview", "my_day", "daily_checkin", "calendar", "reminders",
-    "email", "overview", "transactions", "subscriptions", "shopping",
+    "email", "overview", "transactions", "shopping",
     "wellness", "medications", "running", "disc_golf", "notes", "settings",
   ]);
 
@@ -16216,8 +16219,6 @@ window.PulseViews = (function () {
     investments: "Stocks, IRAs & 401(k)",
     wrapped: "Annual life recap",
     work: "Shifts, gigs & paychecks",
-    spark: "Gig shifts & mileage",
-    paystubs: "Paychecks & deductions",
     tax_center: "Tax estimates & forms",
     school: "Classes, grades & degree plan",
     assignments: "Homework & deadlines",
@@ -16239,6 +16240,9 @@ window.PulseViews = (function () {
     everything: "All tables explorer",
     help: "Guides & shortcuts",
     changelog: "Release notes & history",
+    social: "Friends, feed & leaderboards",
+    metrics: "Earning, spending & cash flow charts",
+    trends: "How things change over time",
   };
 
   /** Home-screen apps for these settings. Main apps always; sub-features (Meds, Cycle, Diet, Homework, and any
@@ -16268,15 +16272,19 @@ window.PulseViews = (function () {
     return a.settingsTab && a.settingsTab !== "general" ? `${a.view}:${a.settingsTab}` : String(a.view || "");
   }
 
+  const _DEAD_HOME_KEYS = new Set(["spark", "paystubs", "work_schedule", "financial_plans", "k401", "subscriptions", "smart_detectors"]);
   function parseHomeCustom(s) {
     let raw = {};
     try {
       const val = s && s.home_launcher_custom_json;
       raw = typeof val === "string" ? JSON.parse(val || "{}") : (val || {});
     } catch { raw = {}; }
+    // Keys of apps that were merged away (their views now redirect into another app) mean nothing any more; drop them on read
+    // so they never hide or reorder a later shortcut. Nothing is deleted from the saved layout until the user next saves it.
+    const live = (arr) => (Array.isArray(arr) ? arr.map(String).filter((k) => !_DEAD_HOME_KEYS.has(k)) : []);
     return {
-      order: Array.isArray(raw.order) ? raw.order.map(String) : [],
-      hidden: Array.isArray(raw.hidden) ? raw.hidden.map(String) : [],
+      order: live(raw.order),
+      hidden: live(raw.hidden),
       labels: raw.labels && typeof raw.labels === "object" ? raw.labels : {},
       icons: raw.icons && typeof raw.icons === "object" ? raw.icons : {},
       grads: raw.grads && typeof raw.grads === "object" ? raw.grads : {},
@@ -16296,13 +16304,13 @@ window.PulseViews = (function () {
         return subs;
       })(),
       routines_pin_done: raw.routines_pin_done === true,
-      home_keys: Array.isArray(raw.home_keys) ? raw.home_keys.map(String) : [],
-      other_keys: Array.isArray(raw.other_keys) ? raw.other_keys.map(String) : [],
+      home_keys: live(raw.home_keys),
+      other_keys: live(raw.other_keys),
       groups: Array.isArray(raw.groups)
         ? raw.groups.filter((g) => g && g.id && g.name).map((g) => ({
             id: String(g.id),
             name: String(g.name),
-            keys: Array.isArray(g.keys) ? g.keys.map(String) : [],
+            keys: live(g.keys),
           }))
         : [],
     };
@@ -16436,6 +16444,29 @@ window.PulseViews = (function () {
     };
   }
 
+  /** ONE visibility rule for every app list (Home launcher, Home editor, top-bar ribbon, dock): section switch, then the
+   *  feature / staff / developer gate. ctx = { isStaff, showWrapped }. It only hides a tile, never deletes data. */
+  function appVisible(a, s, dis, ctx) {
+    s = s || {}; dis = dis || new Set(); ctx = ctx || {};
+    if (a.sec && dis.has(a.sec)) return false;
+    if (a.secAny && a.secAny.every((k) => dis.has(k))) return false;
+    switch (a.view) {
+      case "email": return s.feature_mail_enabled !== "false";
+      case "household": return s.feature_joint_enabled !== "false";
+      case "social": return s.feature_social_enabled !== "false";
+      case "server_admin": return Boolean(ctx.isStaff);
+      case "cycle_tracker": return s.feature_cycle_tracker_enabled === "true";
+      case "diet_tracker": return s.feature_diet_tracker_enabled === "true";
+      case "smart_detectors": return s.exp_smart_detectors_enabled === "true";
+      case "trends": return s.feature_trends_enabled === "true";
+      case "wrapped": return Boolean(ctx.showWrapped);
+      case "dev_plans": return s.dev_plans_tab_enabled === "true"; // same switch as the sidebar entry
+      case "ai_assistant": return s.dev_ai_integration_enabled === "true";
+      case "everything": return s.dev_everything_tab_enabled === "true";
+      default: return true;
+    }
+  }
+
   function renderSimpleLauncher(state, disabledSet) {
     const dis = disabledSet || new Set();
     const s = (state && state.meta && state.meta.settings) || {};
@@ -16446,25 +16477,7 @@ window.PulseViews = (function () {
     const ovCfg = parseHomeOverviewCfg(s);
     const isSrvStaff = Boolean(window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state));
     const showWrapped = Boolean(window.LifeLedgerWrapped && typeof window.LifeLedgerWrapped.shouldShowTab === "function" && window.LifeLedgerWrapped.shouldShowTab(s));
-    const isOptAllowed = (a) => {
-      if (a.view === "server_admin") return isSrvStaff;
-      if (a.view === "cycle_tracker") return s.feature_cycle_tracker_enabled === "true";
-      if (a.view === "diet_tracker") return s.feature_diet_tracker_enabled === "true";
-      if (a.view === "smart_detectors") return s.exp_smart_detectors_enabled === "true";
-      if (a.view === "wrapped") return showWrapped;
-      if (a.view === "dev_plans") return s.dev_plans_enabled === "true" || s.dev_mode === "true";
-      if (a.view === "ai_assistant") return s.dev_ai_integration_enabled === "true";
-      if (a.view === "everything") return s.dev_everything_tab_enabled === "true" && !dis.has("everything");
-      return true;
-    };
-    const rawApps = simpleAppsFor(s).filter((a) => {
-      if (a.view === "email" && s.feature_mail_enabled === "false") return false;
-      if (a.view === "household" && s.feature_joint_enabled === "false") return false;
-      if (a.view === "social" && s.feature_social_enabled === "false") return false;
-      if (a.sec && dis.has(a.sec)) return false;
-      if (a.secAny && a.secAny.every((k) => dis.has(k))) return false;
-      return isOptAllowed(a);
-    });
+    const rawApps = simpleAppsFor(s).filter((a) => appVisible(a, s, dis, { isStaff: isSrvStaff, showWrapped }));
     const disabledHomeCount = simpleAppsFor(s).filter((a) => {
       if (a.view === "email" && s.feature_mail_enabled === "false") return true;
       if (a.view === "household" && s.feature_joint_enabled === "false") return true;
@@ -16473,9 +16486,6 @@ window.PulseViews = (function () {
       if (a.view === "diet_tracker" && s.feature_diet_tracker_enabled !== "true") return true;
       return false;
     }).length;
-    if (s.dev_everything_tab_enabled === "true" && !dis.has("everything") && !rawApps.some((x) => x.view === "everything")) {
-      rawApps.push({ view: "everything", label: "Everything", icon: "∞", grad: "linear-gradient(135deg,#8b5cf6,#6d28d9)" });
-    }
     const allWithMeta = applyHomeCustomToApps(rawApps, custom, true);
     const hiddenCount = allWithMeta.filter((x) => x.hidden).length;
     const totalManageCount = hiddenCount + disabledHomeCount;
@@ -17468,7 +17478,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.1.3";
+    const appVer = meta.app_version || "11.1.4";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -19911,9 +19921,11 @@ window.PulseViews = (function () {
     LAYOUT_PRESETS,
     SIMPLE_APPS,
     simpleAppsFor,
+    appVisible,
     renderHealthTabs,
     renderHealthHubHeader,
     renderTasksHubHeader,
+    renderAppTabs,
     simpleAppKey,
     parseHomeCustom,
     partitionHomeApps,

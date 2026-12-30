@@ -412,7 +412,7 @@
           </div>
           ${introTxt ? `<div class="muted" style="font-size:12.5px;margin-top:10px;max-width:75ch">${esc(introTxt)}</div>` : ""}
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px">
-            ${tabs.map(([k, lbl]) => `<button type="button" class="btn ${activeTab === k ? "btn-primary" : "btn-ghost"} btn-sm" data-sd-tab="${k}">${esc(lbl)}</button>`).join("")}
+            <div class="subtabs">${tabs.map(([k, lbl]) => `<button type="button" class="subtab-btn ${activeTab === k ? "active" : ""}" data-sd-tab="${k}">${esc(lbl)}</button>`).join("")}</div>
           </div>
           ${tabWhat ? `<div style="font-size:12.5px;margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--surface-2)"><strong>What this looks for:</strong> ${esc(tabWhat)}</div>` : ""}
         </div>
