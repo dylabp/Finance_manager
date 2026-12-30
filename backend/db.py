@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.2.1"
+APP_VERSION = "13.2.2"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -2457,6 +2457,19 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         pe_cols = {r["name"] for r in conn.execute("PRAGMA table_info(plaid_enrollments)").fetchall()}
         if "app_slot" not in pe_cols:
             conn.execute("ALTER TABLE plaid_enrollments ADD COLUMN app_slot TEXT NOT NULL DEFAULT 'primary'")
+        # Item product knowledge (from /accounts/get `item`) so sync only calls endpoints the Item has consent for.
+        for _col, _ddl in (
+            ("institution_id", "TEXT DEFAULT ''"),
+            ("products_json", "TEXT DEFAULT ''"),
+            ("consented_products_json", "TEXT DEFAULT ''"),
+            ("available_products_json", "TEXT DEFAULT ''"),
+            ("tx_supported", "INTEGER"),  # NULL = unknown, 0 = Plaid said no transactions consent
+        ):
+            if _col not in pe_cols:
+                conn.execute(f"ALTER TABLE plaid_enrollments ADD COLUMN {_col} {_ddl}")
+        pa_cols = {r["name"] for r in conn.execute("PRAGMA table_info(plaid_accounts)").fetchall()}
+        if "persistent_account_id" not in pa_cols:
+            conn.execute("ALTER TABLE plaid_accounts ADD COLUMN persistent_account_id TEXT DEFAULT ''")
 
         # Idempotent Schema v26 additions on transactions (syncs cleanly via E2EE)
         tx_cols = {r["name"] for r in conn.execute("PRAGMA table_info(transactions)").fetchall()}

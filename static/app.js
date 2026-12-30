@@ -218,7 +218,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.2.1"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.2.2"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -25654,7 +25654,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.2.1";
+      s.src = "/ai_assistant.js?v=13.2.2";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -31981,6 +31981,76 @@ Script.complete();`;
     };
   }
 
+  // Plaid Update Mode: sign in to an existing bank again (or grant extra consent) without creating a second connection.
+  async function reconnectPlaidEnrollment(enrId, addTransactions = false, btn = null) {
+    if (btn) btn.disabled = true;
+    try {
+      const ltRes = await api("/api/plaid/link-token", { method: "POST", body: JSON.stringify({ enrollment_id: enrId, additional_consented_products: addTransactions ? ["transactions"] : [] }) });
+      if (!ltRes.ok || !ltRes.link_token) throw new Error(ltRes.error || "Could not start the Plaid reconnect.");
+      const Plaid = await _loadPlaidLinkScript();
+      Plaid.create({
+        token: ltRes.link_token,
+        onSuccess: async () => {
+          try {
+            const r = await api(`/api/plaid/enrollments/${enrId}/refresh`, { method: "POST", body: "{}" });
+            if (!r.ok) throw new Error(r.error || "Could not refresh the connection.");
+            await api("/api/plaid/sync", { method: "POST", body: JSON.stringify({ enrollment_id: enrId }) }).catch(() => null);
+            toast("Reconnected ✓ Your accounts and history are unchanged.");
+            await loadTellerState({ rerender: state.view === "settings" });
+          } catch (err) { toast(err.message, true); }
+        },
+        onExit: (err) => { if (err && err.error_message) toast(err.error_message, true); },
+      }).open();
+    } catch (err) { toast(err.message, true); }
+    finally { if (btn) btn.disabled = false; }
+  }
+
+  // Preview (dry run) then apply the Plaid repair: unlinked accounts, duplicate accounts, orphaned history.
+  async function openPlaidRepairModal() {
+    let res;
+    try { res = await api("/api/plaid/repair", { method: "POST", body: JSON.stringify({ dry_run: true }) }); }
+    catch (err) { toast(err.message, true); return; }
+    if (res.nothing_to_do) { toast("Nothing to repair. Your Plaid accounts look healthy."); return; }
+    const o = res.orphans || {};
+    const li = [];
+    if ((res.relinked || []).length) li.push(`<li><strong>${res.relinked.length}</strong> bank account(s) lost their link and will be reconnected to the account you already have: ${res.relinked.map((r) => V.esc(r.local_name || r.plaid_account)).join(", ")}.</li>`);
+    if ((res.collapsed_connections || []).length) li.push(`<li><strong>${res.collapsed_connections.length}</strong> bank account(s) are listed by more than one Plaid connection (each re-link added another). The copy that owns your account is kept, the empty copies are dropped: ${res.collapsed_connections.map((c) => V.esc(c.name) + (c.mask ? " ••" + V.esc(c.mask) : "")).join(", ")}.</li>`);
+    if (res.dangling_cleared) li.push(`<li><strong>${res.dangling_cleared}</strong> link(s) pointing at accounts that no longer exist will be cleared.</li>`);
+    if ((res.merged_accounts || []).length) li.push(`<li><strong>${res.merged_accounts.length}</strong> duplicate account(s) will be merged into the one linked to Plaid (${res.merged_accounts.map((m) => V.esc(m.name)).join(", ")}). Their transactions, holdings and history move over.</li>`);
+    if (o.rehomed) li.push(`<li><strong>${o.rehomed}</strong> older transaction(s) that lost their account will be put back on the right account${Object.keys(o.by_account || {}).length ? ` (${Object.entries(o.by_account).map(([k, v]) => `${V.esc(k)}: ${v}`).join(", ")})` : ""}.</li>`);
+    if (o.ira_rehomed) li.push(`<li><strong>${o.ira_rehomed}</strong> IRA contribution(s) will be put back on their account.</li>`);
+    if (o.duplicates_removed || o.ira_duplicates_removed) li.push(`<li><strong>${(o.duplicates_removed || 0) + (o.ira_duplicates_removed || 0)}</strong> exact duplicate(s) will be removed (an identical copy is kept).</li>`);
+    if (o.unresolved) li.push(`<li class="muted"><strong>${o.unresolved}</strong> transaction(s) could not be matched to an account and are left exactly as they are.</li>`);
+    (res.skipped || []).forEach((k) => li.push(`<li class="muted">Skipped ${V.esc(k.name || "")}: ${V.esc(k.reason)}.</li>`));
+    (res.removable_enrollments || []).forEach((e) => li.push(`<li class="muted">${V.esc(e.institution_name)}: ${V.esc(e.reason)} Remove it from the list above when you are ready; this does not happen automatically.</li>`));
+    const canApply = Boolean((res.relinked || []).length || (res.collapsed_connections || []).length || res.dangling_cleared || (res.merged_accounts || []).length || o.rehomed || o.ira_rehomed || o.duplicates_removed || o.ira_duplicates_removed);
+    openModal("🧹 Repair Plaid accounts", `
+      <p class="muted" style="margin-top:0">This is a preview. Nothing has changed yet.${canApply ? " A backup is saved first when you press Apply." : ""}</p>
+      <ul style="padding-left:18px;line-height:1.6">${li.join("")}</ul>
+      <details style="margin:8px 0"><summary class="muted" style="cursor:pointer">Advanced: also look for old history in another backup folder</summary>
+        <input type="text" id="plaid-repair-dir" placeholder="/path/to/backups (optional)" style="width:100%;margin-top:6px" />
+      </details>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+        <button type="button" class="btn btn-ghost" id="plaid-repair-cancel">Close</button>
+        ${canApply ? `<button type="button" class="btn btn-primary" id="plaid-repair-apply">Apply repair</button>` : ""}
+      </div>`, true);
+    const cancel = document.getElementById("plaid-repair-cancel");
+    if (cancel) cancel.onclick = () => closeModal();
+    const apply = document.getElementById("plaid-repair-apply");
+    if (apply) apply.onclick = async () => {
+      apply.disabled = true;
+      try {
+        const dir = (document.getElementById("plaid-repair-dir") || {}).value || "";
+        const done = await api("/api/plaid/repair", { method: "POST", body: JSON.stringify({ dry_run: false, backup_dir: dir.trim() }) });
+        closeModal();
+        const d = done.orphans || {};
+        toast(`Repair done: ${(done.relinked || []).length} relinked, ${(done.merged_accounts || []).length} merged, ${(d.rehomed || 0) + (d.ira_rehomed || 0)} history rows restored${done.backup_file ? ` • backup ${done.backup_file}` : ""}.`);
+        await loadTellerState({ rerender: state.view === "settings" });
+        if (typeof renderCurrentView === "function") renderCurrentView();
+      } catch (err) { apply.disabled = false; toast(err.message, true); }
+    };
+  }
+
   async function openPlaidLinkFlow(mode = "bank", btn = null, explicitSlot = null) {
     if (btn) btn.disabled = true;
     try {
@@ -31996,8 +32066,10 @@ Script.complete();`;
         onSuccess: async (public_token, metadata) => {
           try {
             const inst = (metadata && metadata.institution && metadata.institution.name) || (mode === "investments" ? "Connected Brokerage" : "Connected Bank");
-            const res = await api("/api/plaid/enrollments", { method: "POST", body: JSON.stringify({ public_token, institution_name: inst, slot }) });
+            const instId = (metadata && metadata.institution && metadata.institution.institution_id) || "";
+            const res = await api("/api/plaid/enrollments", { method: "POST", body: JSON.stringify({ public_token, institution_name: inst, institution_id: instId, slot }) });
             if (!res.ok) throw new Error(res.error || "Failed to save link.");
+            if (res.relinked) toast(`${res.institution_name} reconnected: ${res.relinked} account(s) kept their existing history (no duplicates).`);
             if (mode === "investments" && res.id) {
               // Automatically create mapped brokerage/IRA/401(k) accounts & pull live holdings right away!
               await api(`/api/plaid/enrollments/${res.id}/create-missing-locals`, { method: "POST", body: "{}" }).catch(() => null);
@@ -32278,6 +32350,8 @@ Script.complete();`;
     const pSyncNow = document.getElementById("btn-plaid-sync-now");
     if (pSyncNow) pSyncNow.onclick = () => doPlaidSync(pSyncNow, {});
     document.querySelectorAll("[data-plaid-sync-enr]").forEach((b) => { b.onclick = () => doPlaidSync(b, { enrollment_id: Number(b.dataset.plaidSyncEnr) }); });
+    document.querySelectorAll("[data-plaid-reconnect]").forEach((b) => { b.onclick = () => reconnectPlaidEnrollment(Number(b.dataset.plaidReconnect), b.dataset.plaidAddTx === "1", b); });
+    document.querySelectorAll("[data-plaid-repair]").forEach((b) => { b.onclick = () => openPlaidRepairModal(); });
     document.querySelectorAll("[data-plaid-create-missing]").forEach((b) => {
       b.onclick = async () => {
         try {

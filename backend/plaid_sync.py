@@ -34,6 +34,13 @@ from typing import Any
 from .db import DATA_DIR, get_conn
 from .importer import apply_rules, load_rules, parse_date_flex
 from .locks import get_lock_info
+from .plaid_rules import (
+    has_product,
+    is_product_unavailable,
+    local_type_for,
+    match_local_account,
+    match_plaid_row,
+)
 from .sync_local import _read_raw_config as get_local_sync_config
 from .transfer_matcher import LIABILITY_ACCOUNT_TYPES, match_loan_payments, match_transfers
 
@@ -44,7 +51,7 @@ PLAID_HOSTS: dict[str, str] = {
 }
 VALID_REFRESH_HOURS = (0, 1, 4, 6, 12, 24)
 _CFG_LOCK = threading.Lock()
-_UA = "LifeLedger-Desktop/11.2.1"
+_UA = "LifeLedger-Desktop/11.2.2"
 
 
 class PlaidError(RuntimeError):
@@ -389,7 +396,21 @@ def test_plaid_connection(slot: str = "primary") -> dict[str, Any]:
         return {"ok": False, "slot": sl, "mode": "direct", "error": str(exc)}
 
 
-def create_link_token(access_token: str = "", products: list[str] | None = None, mode: str = "bank", slot: str = "primary") -> dict[str, Any]:
+LINK_PRODUCTS = ("transactions", "investments", "auth", "liabilities")
+
+
+def create_link_token(
+    access_token: str = "",
+    products: list[str] | None = None,
+    mode: str = "bank",
+    slot: str = "primary",
+    additional_consented_products: list[str] | None = None,
+) -> dict[str, Any]:
+    """Link token for a NEW bank, or (with access_token) Plaid Update Mode for an existing Item.
+
+    Update Mode never sends `products`; to ask the user for extra consent (e.g. transactions on an
+    Item that was linked for investments only) pass additional_consented_products.
+    """
     sl = _normalize_slot(slot)
     cfg = get_plaid_config()
     if sl == "secondary" and not (cfg.get("secondary_enabled") and cfg.get("secondary_client_id") and cfg.get("secondary_secret")):
@@ -400,11 +421,14 @@ def create_link_token(access_token: str = "", products: list[str] | None = None,
         "country_codes": ["US"],
         "user": {"client_user_id": "ll_desktop_local_2" if sl == "secondary" else "ll_desktop_local"},
     }
+    extra = [str(p).strip().lower() for p in (additional_consented_products or []) if str(p).strip().lower() in LINK_PRODUCTS]
     if access_token:
         payload["access_token"] = access_token
+        if extra:
+            payload["additional_consented_products"] = list(dict.fromkeys(extra))
     else:
         if products and isinstance(products, list):
-            clean = [str(p).strip().lower() for p in products if str(p).strip().lower() in ("transactions", "investments", "auth", "liabilities")]
+            clean = [str(p).strip().lower() for p in products if str(p).strip().lower() in LINK_PRODUCTS]
             payload["products"] = clean or ["transactions"]
         elif str(mode or "").strip().lower() in ("investments", "investment", "brokerage", "ira"):
             payload["products"] = ["investments"]
@@ -412,36 +436,23 @@ def create_link_token(access_token: str = "", products: list[str] | None = None,
             payload["products"] = ["transactions", "investments"]
         else:
             payload["products"] = ["transactions"]
+        extra = [p for p in extra if p not in payload["products"]]
+        if extra:
+            payload["additional_consented_products"] = list(dict.fromkeys(extra))
     res = PlaidClient(cfg, slot=sl).post("/link/token/create", payload)
-    return {"ok": True, "link_token": res.get("link_token", ""), "expiration": res.get("expiration", ""), "products": payload.get("products", []), "slot": sl}
+    return {
+        "ok": True,
+        "link_token": res.get("link_token", ""),
+        "expiration": res.get("expiration", ""),
+        "products": payload.get("products", []),
+        "additional_consented_products": payload.get("additional_consented_products", []),
+        "update_mode": bool(access_token),
+        "slot": sl,
+    }
 
 
 def _map_plaid_local_type(p_type: str, p_subtype: str) -> str:
-    t = str(p_type or "").lower()
-    st = str(p_subtype or "").lower()
-    if t == "credit" or "credit" in st:
-        return "credit_card"
-    if t == "loan":
-        if "student" in st:
-            return "student_loan"
-        if "auto" in st:
-            return "car_loan"
-        if "mortgage" in st:
-            return "mortgage"
-        return "loan"
-    if t == "investment":
-        if "roth" in st and "401" not in st:
-            return "roth_ira"
-        if any(k in st for k in ("401k", "401(k)", "403b", "457b", "tsp", "pension", "retirement")):
-            return "401k"
-        if any(k in st for k in ("ira", "sep", "simple", "rollover", "keogh")):
-            return "traditional_ira"
-        if "crypto" in st:
-            return "crypto"
-        return "brokerage"
-    if "savings" in st or "money market" in st or "cd" in st:
-        return "savings"
-    return "checking"
+    return local_type_for(p_type, p_subtype)
 
 
 def _map_plaid_asset_type(sec_type: str, is_cash: bool = False) -> str:
@@ -465,7 +476,149 @@ def _map_plaid_asset_type(sec_type: str, is_cash: bool = False) -> str:
     return "other"
 
 
-def exchange_and_create_enrollment(conn: sqlite3.Connection, public_token: str = "", access_token: str = "", institution_name: str = "", slot: str = "primary") -> dict[str, Any]:
+def _rk(row: Any, key: str, default: Any = None) -> Any:
+    """Safe column read from a sqlite3.Row / dict (older rows may lack new columns)."""
+    try:
+        v = row[key]
+    except (KeyError, IndexError, TypeError):
+        return default
+    return default if v is None else v
+
+
+def _json_list(raw: Any) -> list[str]:
+    if isinstance(raw, list):
+        return [str(x) for x in raw]
+    try:
+        v = json.loads(raw or "[]")
+        return [str(x) for x in v] if isinstance(v, list) else []
+    except Exception:
+        return []
+
+
+def enrollment_allows(enr: Any, product: str) -> bool:
+    """May we call `product` endpoints on this enrollment's Item? (unknown = yes, try once and learn)"""
+    return has_product(
+        product,
+        _json_list(_rk(enr, "products_json", "")),
+        _json_list(_rk(enr, "consented_products_json", "")),
+        _rk(enr, "tx_supported", None),
+    )
+
+
+def store_item_info(conn: sqlite3.Connection, eid: int, item: dict[str, Any] | None, institution_id: str = "") -> None:
+    """Remember the Item's product lists from a /accounts/get (or balance) response. Does not commit."""
+    sets: list[str] = []
+    args: list[Any] = []
+    item = item if isinstance(item, dict) else {}
+
+    def _low(key: str) -> list[str]:
+        return sorted({str(x).strip().lower() for x in (item.get(key) or []) if str(x).strip()})
+
+    prods = sorted(set(_low("products")) | set(_low("billed_products")))
+    cons = _low("consented_products")
+    avail = _low("available_products")
+    if "products" in item or "billed_products" in item:
+        sets.append("products_json = ?")
+        args.append(json.dumps(prods))
+    if "consented_products" in item:
+        sets.append("consented_products_json = ?")
+        args.append(json.dumps(cons))
+    if "available_products" in item:
+        sets.append("available_products_json = ?")
+        args.append(json.dumps(avail))
+    if "transactions" in set(prods) | set(cons):
+        sets.append("tx_supported = CASE WHEN tx_supported = 0 THEN NULL ELSE tx_supported END")
+    if institution_id:
+        sets.append("institution_id = ?")
+        args.append(str(institution_id).strip()[:80])
+    elif item.get("institution_id"):
+        sets.append("institution_id = CASE WHEN COALESCE(institution_id, '') = '' THEN ? ELSE institution_id END")
+        args.append(str(item.get("institution_id")).strip()[:80])
+    if sets:
+        conn.execute(f"UPDATE plaid_enrollments SET {', '.join(sets)} WHERE id = ?", (*args, eid))
+
+
+def _plaid_row_candidates(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for r in conn.execute(
+        """SELECT pa.id, pa.enrollment_id, pa.plaid_account_id, COALESCE(pa.persistent_account_id, '') AS persistent_account_id,
+                  pa.name, pa.type, pa.subtype, pa.last_four, e.institution_name, COALESCE(e.institution_id, '') AS institution_id
+           FROM plaid_accounts pa JOIN plaid_enrollments e ON e.id = pa.enrollment_id"""
+    ).fetchall():
+        out.append({
+            "key": int(r["id"]), "enrollment_id": int(r["enrollment_id"]), "account_id": r["plaid_account_id"],
+            "persistent_account_id": r["persistent_account_id"], "name": r["name"], "type": r["type"],
+            "subtype": r["subtype"], "mask": r["last_four"], "inst_name": r["institution_name"], "inst_id": r["institution_id"],
+        })
+    return out
+
+
+def _place_plaid_accounts(
+    conn: sqlite3.Connection, eid: int, inst: str, inst_id: str, plaid_accs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Put each Plaid account on `eid`: take over the row it really is (re-link) or insert a new one.
+
+    A re-link gives every account a new account_id; matching by account_id alone made a second set
+    of rows and then a second set of local accounts. Does not commit.
+    """
+    rows = _plaid_row_candidates(conn)
+    placed: list[dict[str, Any]] = []
+    relinked = 0
+    touched_old: set[int] = set()
+    for a in plaid_accs:
+        aid = str(a.get("account_id") or "")
+        if not aid:
+            continue
+        acc = {
+            "account_id": aid,
+            "persistent_account_id": str(a.get("persistent_account_id") or ""),
+            "name": str(a.get("name") or a.get("official_name") or "Account"),
+            "type": str(a.get("type") or ""),
+            "subtype": str(a.get("subtype") or ""),
+            "mask": str(a.get("mask") or ""),
+        }
+        want_local = a.get("_local_account_id")
+        want_sync = 0 if a.get("_sync_enabled") is False else 1
+        key = match_plaid_row(acc, inst, inst_id, rows)
+        if key is not None:
+            old = next((r for r in rows if r["key"] == key), None)
+            conn.execute(
+                """UPDATE plaid_accounts SET enrollment_id = ?, plaid_account_id = ?, persistent_account_id = ?,
+                          name = ?, type = ?, subtype = ?, last_four = ? WHERE id = ?""",
+                (eid, acc["account_id"], acc["persistent_account_id"], acc["name"], acc["type"], acc["subtype"], acc["mask"], key),
+            )
+            if want_local and conn.execute("SELECT 1 FROM plaid_accounts WHERE id = ? AND local_account_id IS NULL", (key,)).fetchone() \
+                    and want_local not in _taken_local_ids(conn, key):
+                conn.execute("UPDATE plaid_accounts SET local_account_id = ? WHERE id = ?", (want_local, key))
+            if old is not None:
+                if old["enrollment_id"] != eid:
+                    relinked += 1
+                    touched_old.add(old["enrollment_id"])
+                rows = [r for r in rows if r["key"] != key]
+        else:
+            lid = want_local if (want_local and want_local not in _taken_local_ids(conn)) else None
+            conn.execute(
+                """INSERT INTO plaid_accounts (enrollment_id, plaid_account_id, persistent_account_id, name, type, subtype, last_four, sync_enabled, local_account_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (eid, acc["account_id"], acc["persistent_account_id"], acc["name"], acc["type"], acc["subtype"], acc["mask"], want_sync, lid),
+            )
+        placed.append({"plaid_account_id": aid, "name": acc["name"], "type": acc["type"], "subtype": acc["subtype"], "last_four": acc["mask"]})
+    replaced: list[int] = []
+    for old_eid in sorted(touched_old):
+        left = int(conn.execute("SELECT COUNT(*) FROM plaid_accounts WHERE enrollment_id = ?", (old_eid,)).fetchone()[0])
+        if left == 0:
+            conn.execute(
+                "UPDATE plaid_enrollments SET status = 'replaced', last_error = ? WHERE id = ?",
+                ("Replaced by a newer connection to the same bank. Disconnect it to free the Plaid slot.", old_eid),
+            )
+            replaced.append(old_eid)
+    return {"accounts": placed, "relinked": relinked, "replaced_enrollments": replaced}
+
+
+def exchange_and_create_enrollment(
+    conn: sqlite3.Connection, public_token: str = "", access_token: str = "", institution_name: str = "",
+    slot: str = "primary", institution_id: str = "",
+) -> dict[str, Any]:
     sl = _normalize_slot(slot)
     cfg = get_plaid_config()
     if sl == "secondary" and not (cfg.get("secondary_enabled") and cfg.get("secondary_client_id") and cfg.get("secondary_secret")):
@@ -485,34 +638,59 @@ def exchange_and_create_enrollment(conn: sqlite3.Connection, public_token: str =
     item_info = acc_resp.get("item") or {}
     item_id = item_id or str(item_info.get("item_id") or "")
     inst = (institution_name or "").strip() or "Connected Bank"
+    inst_id = (institution_id or str(item_info.get("institution_id") or "")).strip()
 
-    cur = conn.execute(
-        "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, sync_cursor, status, app_slot) VALUES (?, ?, ?, '', 'active', ?)",
-        (inst, tok, item_id, sl),
-    )
-    enr_id = int(cur.lastrowid)
-    created_accs = []
-    for a in plaid_accs:
-        aid = str(a.get("account_id") or "")
-        if not aid:
-            continue
-        name = str(a.get("name") or a.get("official_name") or "Account")
-        tp = str(a.get("type") or "")
-        st = str(a.get("subtype") or "")
-        mask = str(a.get("mask") or "")
+    # Same Item again (pasted token, retry after a timeout): update it, never add a second enrollment.
+    same = None
+    if item_id:
+        same = conn.execute("SELECT id FROM plaid_enrollments WHERE item_id = ?", (item_id,)).fetchone()
+    if not same:
+        same = conn.execute("SELECT id FROM plaid_enrollments WHERE access_token = ?", (tok,)).fetchone()
+    if same:
+        enr_id = int(same["id"])
         conn.execute(
-            """INSERT OR IGNORE INTO plaid_accounts (enrollment_id, plaid_account_id, name, type, subtype, last_four, sync_enabled)
-               VALUES (?, ?, ?, ?, ?, ?, 1)""",
-            (enr_id, aid, name, tp, st, mask),
+            "UPDATE plaid_enrollments SET access_token = ?, item_id = ?, status = 'active', last_error = '', app_slot = ? WHERE id = ?",
+            (tok, item_id, sl, enr_id),
         )
-        created_accs.append({"plaid_account_id": aid, "name": name, "type": tp, "subtype": st, "last_four": mask})
+        if institution_name.strip():
+            conn.execute("UPDATE plaid_enrollments SET institution_name = ? WHERE id = ?", (inst, enr_id))
+    else:
+        cur = conn.execute(
+            "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, sync_cursor, status, app_slot, institution_id) VALUES (?, ?, ?, '', 'active', ?, ?)",
+            (inst, tok, item_id, sl, inst_id),
+        )
+        enr_id = int(cur.lastrowid)
+    store_item_info(conn, enr_id, item_info, inst_id)
+    placed = _place_plaid_accounts(conn, enr_id, inst, inst_id, plaid_accs)
     conn.commit()
-    return {"ok": True, "id": enr_id, "institution_name": inst, "app_slot": sl, "accounts": created_accs}
+    return {"ok": True, "id": enr_id, "institution_name": inst, "app_slot": sl, **placed}
+
+
+def refresh_plaid_enrollment(conn: sqlite3.Connection, enrollment_id: int) -> dict[str, Any]:
+    """After Update Mode (Reconnect / extra consent): re-read the Item, keep the same enrollment and accounts."""
+    enr = conn.execute("SELECT * FROM plaid_enrollments WHERE id = ?", (enrollment_id,)).fetchone()
+    if not enr:
+        return {"ok": False, "error": "Enrollment not found."}
+    client = PlaidClient(slot=str(_rk(enr, "app_slot", "primary") or "primary"))
+    resp = client.post("/accounts/get", {}, access_token=str(enr["access_token"] or ""))
+    item = resp.get("item") or {}
+    store_item_info(conn, enrollment_id, item)
+    conn.execute("UPDATE plaid_enrollments SET status = 'active', last_error = '', tx_supported = NULL WHERE id = ?", (enrollment_id,))
+    placed = _place_plaid_accounts(
+        conn, enrollment_id, str(enr["institution_name"] or "Connected Bank"), str(_rk(enr, "institution_id", "") or ""),
+        resp.get("accounts") or [],
+    )
+    conn.commit()
+    return {"ok": True, "id": enrollment_id, **placed}
 
 
 def list_plaid_enrollments(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = conn.execute(
-        "SELECT id, institution_name, item_id, status, last_error, created_at, COALESCE(app_slot, 'primary') AS app_slot FROM plaid_enrollments ORDER BY id DESC"
+        """SELECT id, institution_name, item_id, status, last_error, created_at, COALESCE(app_slot, 'primary') AS app_slot,
+                  COALESCE(institution_id, '') AS institution_id, COALESCE(products_json, '') AS products_json,
+                  COALESCE(consented_products_json, '') AS consented_products_json,
+                  COALESCE(available_products_json, '') AS available_products_json, tx_supported
+           FROM plaid_enrollments ORDER BY id DESC"""
     ).fetchall()
     out: list[dict[str, Any]] = []
     for r in rows:
@@ -526,8 +704,85 @@ def list_plaid_enrollments(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                ORDER BY pa.id ASC""",
             (r["id"],),
         ).fetchall()
-        out.append({**dict(r), "accounts": [dict(a) for a in accs]})
+        d = dict(r)
+        prods, cons, avail = _json_list(d["products_json"]), _json_list(d["consented_products_json"]), _json_list(d["available_products_json"])
+        has_tx = enrollment_allows(r, "transactions")
+        d.update({
+            "products": prods,
+            "consented_products": cons,
+            "available_products": avail,
+            "can_sync_transactions": has_tx,
+            "can_sync_investments": enrollment_allows(r, "investments"),
+            # Only offered when Plaid says the bank supports transactions but the user never consented to them.
+            "can_add_transactions": bool((prods or cons) and not has_tx and "transactions" in avail),
+            "holdings_only": bool((prods or cons) and not has_tx and "investments" in (set(prods) | set(cons))),
+        })
+        for k in ("products_json", "consented_products_json", "available_products_json"):
+            d.pop(k, None)
+        out.append({**d, "accounts": [dict(a) for a in accs]})
     return out
+
+
+def _local_account_candidates(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    return [
+        dict(r) for r in conn.execute(
+            "SELECT id, name, institution, type, mask, is_active FROM accounts WHERE COALESCE(is_demo, 0) = 0"
+        ).fetchall()
+    ]
+
+
+def _taken_local_ids(conn: sqlite3.Connection, exclude_pa: int | None = None) -> set[int]:
+    taken = {
+        int(r[0]) for r in conn.execute(
+            "SELECT local_account_id FROM plaid_accounts WHERE local_account_id IS NOT NULL AND id != ?", (exclude_pa or -1,)
+        ).fetchall()
+    }
+    try:
+        taken |= {int(r[0]) for r in conn.execute("SELECT local_account_id FROM teller_accounts WHERE local_account_id IS NOT NULL").fetchall()}
+    except sqlite3.Error:
+        pass
+    return taken
+
+
+def _find_local_for_plaid(conn: sqlite3.Connection, pa: Any, inst_name: str) -> int | None:
+    lid = match_local_account(
+        {"name": pa["name"], "type": pa["type"], "subtype": pa["subtype"], "mask": pa["last_four"]},
+        inst_name, _local_account_candidates(conn), _taken_local_ids(conn, int(pa["id"])),
+    )
+    return int(lid) if lid is not None else None
+
+
+def _create_local_for_plaid(conn: sqlite3.Connection, pa: Any, inst_name: str) -> int:
+    ltype = _map_plaid_local_type(pa["type"], pa["subtype"])
+    suffix = f" (••{pa['last_four']})" if pa["last_four"] else ""
+    cur = conn.execute(
+        "INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES (?, ?, ?, 0, ?, 1, 0)",
+        (f"{pa['name']}{suffix}", inst_name, ltype, pa["last_four"] or ""),
+    )
+    return int(cur.lastrowid)
+
+
+def heal_plaid_links(conn: sqlite3.Connection) -> dict[str, int]:
+    """Repair Plaid -> local account links that were lost (account deleted/restored, FK SET NULL). Never creates.
+
+    Only rows that have synced before are re-matched, so an account the user left Unmapped on purpose
+    (update_plaid_account clears last_synced_at) or a brand-new link waiting for "+ Add Missing" is untouched.
+    Does not commit.
+    """
+    dangling = conn.execute(
+        "UPDATE plaid_accounts SET local_account_id = NULL WHERE local_account_id IS NOT NULL AND local_account_id NOT IN (SELECT id FROM accounts)"
+    ).rowcount
+    relinked = 0
+    for pa in conn.execute(
+        """SELECT pa.*, e.institution_name AS inst FROM plaid_accounts pa JOIN plaid_enrollments e ON e.id = pa.enrollment_id
+           WHERE pa.local_account_id IS NULL AND pa.sync_enabled = 1 AND COALESCE(pa.last_synced_at, '') != ''
+             AND e.status != 'replaced'"""
+    ).fetchall():
+        lid = _find_local_for_plaid(conn, pa, str(pa["inst"] or ""))
+        if lid is not None:
+            conn.execute("UPDATE plaid_accounts SET local_account_id = ? WHERE id = ?", (lid, int(pa["id"])))
+            relinked += 1
+    return {"dangling_cleared": int(dangling or 0), "relinked": relinked}
 
 
 def create_missing_plaid_local_accounts(conn: sqlite3.Connection, enrollment_id: int) -> dict[str, Any]:
@@ -535,22 +790,21 @@ def create_missing_plaid_local_accounts(conn: sqlite3.Connection, enrollment_id:
     if not enr:
         return {"ok": False, "error": "Enrollment not found."}
     unmapped = conn.execute(
-        "SELECT id, name, type, subtype, last_four FROM plaid_accounts WHERE enrollment_id = ? AND local_account_id IS NULL",
+        "SELECT * FROM plaid_accounts WHERE enrollment_id = ? AND local_account_id IS NULL",
         (enrollment_id,),
     ).fetchall()
-    created = 0
+    created = linked = 0
     for pa in unmapped:
-        ltype = _map_plaid_local_type(pa["type"], pa["subtype"])
-        suffix = f" (••{pa['last_four']})" if pa["last_four"] else ""
-        lname = f"{pa['name']}{suffix}"
-        cur = conn.execute(
-            "INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES (?, ?, ?, 0, ?, 1, 0)",
-            (lname, enr["institution_name"], ltype, pa["last_four"] or ""),
-        )
-        conn.execute("UPDATE plaid_accounts SET local_account_id = ?, sync_enabled = 1 WHERE id = ?", (int(cur.lastrowid), pa["id"]))
-        created += 1
+        # Re-link / second Link of the same bank: attach to the account we already have, create only as a last resort.
+        lid = _find_local_for_plaid(conn, pa, enr["institution_name"])
+        if lid is not None:
+            linked += 1
+        else:
+            lid = _create_local_for_plaid(conn, pa, enr["institution_name"])
+            created += 1
+        conn.execute("UPDATE plaid_accounts SET local_account_id = ?, sync_enabled = 1 WHERE id = ?", (lid, pa["id"]))
     conn.commit()
-    return {"ok": True, "created_count": created}
+    return {"ok": True, "created_count": created, "linked_count": linked}
 
 
 def update_plaid_account(conn: sqlite3.Connection, pa_id: int, patch: dict[str, Any]) -> dict[str, Any]:
@@ -559,18 +813,18 @@ def update_plaid_account(conn: sqlite3.Connection, pa_id: int, patch: dict[str, 
         return {"ok": False, "error": "Account not found."}
     sync_on = int(bool(patch["sync_enabled"])) if "sync_enabled" in patch else int(row["sync_enabled"])
     local_id = row["local_account_id"]
+    clear_synced = False
     if patch.get("create_local"):
         enr = conn.execute("SELECT institution_name FROM plaid_enrollments WHERE id = ?", (row["enrollment_id"],)).fetchone()
-        ltype = _map_plaid_local_type(row["type"], row["subtype"])
-        suffix = f" (••{row['last_four']})" if row["last_four"] else ""
-        cur = conn.execute(
-            "INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES (?, ?, ?, 0, ?, 1, 0)",
-            (f"{row['name']}{suffix}", (enr["institution_name"] if enr else ""), ltype, row["last_four"] or ""),
-        )
-        local_id = int(cur.lastrowid)
+        inst_name = enr["institution_name"] if enr else ""
+        local_id = _find_local_for_plaid(conn, row, inst_name) or _create_local_for_plaid(conn, row, inst_name)
     elif "local_account_id" in patch:
         local_id = int(patch["local_account_id"]) if patch["local_account_id"] else None
+        # Deliberately unmapped: stop heal_plaid_links from quietly re-attaching it.
+        clear_synced = local_id is None
     conn.execute("UPDATE plaid_accounts SET sync_enabled = ?, local_account_id = ? WHERE id = ?", (sync_on, local_id, pa_id))
+    if clear_synced:
+        conn.execute("UPDATE plaid_accounts SET last_synced_at = '' WHERE id = ?", (pa_id,))
     conn.commit()
     return {"ok": True, "id": pa_id, "sync_enabled": bool(sync_on), "local_account_id": local_id}
 
@@ -764,10 +1018,14 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
         allow_overwrite = _dev_allow_overwrite_manual(c)
         clean_desc_on = _plaid_clean_enabled(c)
         rules = load_rules(c)
+        heal_plaid_links(c)
+        c.commit()
         q = "SELECT * FROM plaid_enrollments" + (" WHERE id = ?" if enrollment_id else "")
         enrs = c.execute(q, (enrollment_id,) if enrollment_id else ()).fetchall()
         for enr in enrs:
             eid = int(enr["id"])
+            if str(enr["status"] or "") == "replaced":
+                continue  # superseded by a newer link to the same bank; waiting to be disconnected
             enr_slot = _normalize_slot(enr["app_slot"] if "app_slot" in enr.keys() else "primary")
             client = PlaidClient(cfg, slot=enr_slot)
             tok = str(enr["access_token"] or "")
@@ -781,10 +1039,19 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
             if not mapped:
                 continue
             cursor = str(enr["sync_cursor"] or "")
-            has_more = True
             try:
+                # Items linked before we tracked products: learn them once so an investments-only
+                # Item (e.g. Robinhood) is never asked for /transactions/sync.
+                if not _rk(enr, "products_json", "") and not _rk(enr, "consented_products_json", ""):
+                    try:
+                        store_item_info(c, eid, (client.post("/accounts/get", {}, access_token=tok) or {}).get("item"))
+                        enr = c.execute("SELECT * FROM plaid_enrollments WHERE id = ?", (eid,)).fetchone()
+                    except PlaidError as ipe:
+                        if ipe.needs_relink:
+                            raise
+                tx_supported = enrollment_allows(enr, "transactions")
+                has_more = tx_supported
                 pages = 0
-                tx_supported = True
                 while has_more and pages < 20:
                     pages += 1
                     payload: dict[str, Any] = {"count": 250}
@@ -793,8 +1060,10 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
                     try:
                         res = client.post("/transactions/sync", payload, access_token=tok)
                     except PlaidError as tpe:
-                        if tpe.code in ("PRODUCTS_NOT_SUPPORTED", "NO_AUTH_ACCOUNTS", "NO_TRANSACTION_ACCOUNTS"):
+                        if is_product_unavailable(tpe.code, str(tpe)):
+                            # Not a broken connection: this Item has no transactions consent (investments-only).
                             tx_supported = False
+                            c.execute("UPDATE plaid_enrollments SET tx_supported = 0 WHERE id = ?", (eid,))
                             break
                         raise
                     for raw_tx in (res.get("added") or []) + (res.get("modified") or []):
@@ -857,6 +1126,7 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
                             b_res = client.post("/accounts/balance/get", {}, access_token=tok)
                         except PlaidError:
                             b_res = client.post("/accounts/get", {}, access_token=tok)
+                        store_item_info(c, eid, b_res.get("item"))
                         for p_acc in (b_res.get("accounts") or []):
                             paid = str(p_acc.get("account_id") or "")
                             ma = mapped.get(paid)
@@ -978,6 +1248,11 @@ def sync_plaid_investments(
         enrs = c.execute(q, (enrollment_id,) if enrollment_id else ()).fetchall()
         for enr in enrs:
             eid = int(enr["id"])
+            if str(enr["status"] or "") == "replaced":
+                continue
+            if not enrollment_allows(enr, "investments"):
+                skipped_items += 1  # Item has no investments consent: never ask Plaid for holdings
+                continue
             enr_slot = _normalize_slot(enr["app_slot"] if "app_slot" in enr.keys() else "primary")
             client = PlaidClient(cfg, slot=enr_slot)
             tok = str(enr["access_token"] or "")
@@ -1002,7 +1277,7 @@ def sync_plaid_investments(
             try:
                 h_res = client.post("/investments/holdings/get", {}, access_token=tok)
             except PlaidError as pe:
-                if pe.code in ("PRODUCTS_NOT_SUPPORTED", "NO_INVESTMENT_ACCOUNTS", "PRODUCT_NOT_READY"):
+                if is_product_unavailable(pe.code, str(pe)):
                     skipped_items += 1
                     continue
                 errors.append({"enrollment_id": eid, "error": str(pe), "needs_relink": pe.needs_relink})
@@ -1174,7 +1449,7 @@ def sync_plaid_investments(
                                 )
                                 ira_contrib_added += 1
             except PlaidError as ipe:
-                if ipe.code not in ("PRODUCTS_NOT_SUPPORTED", "NO_INVESTMENT_ACCOUNTS", "PRODUCT_NOT_READY"):
+                if not is_product_unavailable(ipe.code, str(ipe)):
                     errors.append({"enrollment_id": eid, "error": f"Investment transactions: {ipe}"})
 
             c.execute("UPDATE plaid_accounts SET last_synced_at = datetime('now') WHERE enrollment_id = ? AND sync_enabled = 1", (eid,))
@@ -1200,15 +1475,17 @@ def export_plaid_bundle(conn: sqlite3.Connection) -> dict[str, Any]:
     cfg = get_plaid_config()
     enrs_out: list[dict[str, Any]] = []
     for er in conn.execute(
-        "SELECT id, institution_name, access_token, item_id, status, COALESCE(app_slot, 'primary') AS app_slot FROM plaid_enrollments ORDER BY id ASC"
+        "SELECT id, institution_name, access_token, item_id, status, COALESCE(app_slot, 'primary') AS app_slot, COALESCE(institution_id, '') AS institution_id, COALESCE(products_json, '') AS products_json, COALESCE(consented_products_json, '') AS consented_products_json FROM plaid_enrollments ORDER BY id ASC"
     ).fetchall():
         accs_out = []
         for ar in conn.execute(
-            "SELECT plaid_account_id, local_account_id, name, type, subtype, last_four, sync_enabled FROM plaid_accounts WHERE enrollment_id = ? ORDER BY id ASC",
+            "SELECT plaid_account_id, COALESCE(persistent_account_id, '') AS persistent_account_id, local_account_id, name, type, subtype, last_four, sync_enabled FROM plaid_accounts WHERE enrollment_id = ? ORDER BY id ASC",
             (int(er["id"]),),
         ).fetchall():
             accs_out.append({
                 "id": str(ar["plaid_account_id"] or ""),
+                "account_id": str(ar["plaid_account_id"] or ""),  # the phone calls it account_id; write both
+                "persistent_account_id": str(ar["persistent_account_id"] or ""),
                 "local_account_id": str(ar["local_account_id"]) if ar["local_account_id"] is not None else "",
                 "name": str(ar["name"] or ""),
                 "type": str(ar["type"] or ""),
@@ -1222,6 +1499,9 @@ def export_plaid_bundle(conn: sqlite3.Connection) -> dict[str, Any]:
             "access_token": str(er["access_token"] or ""),
             "status": str(er["status"] or "active"),
             "app_slot": _normalize_slot(er["app_slot"]),
+            "institution_id": str(er["institution_id"] or ""),
+            "products": _json_list(er["products_json"]),
+            "consented_products": _json_list(er["consented_products_json"]),
             "accounts": accs_out,
         })
     return {
@@ -1285,50 +1565,52 @@ def import_plaid_bundle(conn: sqlite3.Connection, bundle: dict[str, Any]) -> dic
         item_id = str(e.get("item_id") or "").strip()
         inst = str(e.get("institution_name") or "Connected Bank").strip()[:120]
         app_slot = _normalize_slot(e.get("app_slot"))
+        inst_id = str(e.get("institution_id") or "").strip()
         row = conn.execute(
-            "SELECT id, COALESCE(app_slot, 'primary') AS app_slot FROM plaid_enrollments WHERE access_token = ? OR (item_id != '' AND item_id = ?) LIMIT 1",
+            "SELECT id, status, COALESCE(app_slot, 'primary') AS app_slot FROM plaid_enrollments WHERE access_token = ? OR (item_id != '' AND item_id = ?) LIMIT 1",
             (tok, item_id),
         ).fetchone()
+        if row and str(row["status"] or "") == "replaced":
+            continue  # a stale bundle still lists an Item this device already replaced: don't pull accounts back
         if row:
             eid = int(row["id"])
             if app_slot == "secondary" and str(row["app_slot"] or "primary") != "secondary":
                 conn.execute("UPDATE plaid_enrollments SET app_slot = 'secondary' WHERE id = ?", (eid,))
         else:
             cur = conn.execute(
-                "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status, app_slot) VALUES (?, ?, ?, ?, ?)",
-                (inst, tok, item_id, str(e.get("status") or "active"), app_slot),
+                "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status, app_slot, institution_id) VALUES (?, ?, ?, ?, ?, ?)",
+                (inst, tok, item_id, str(e.get("status") or "active"), app_slot, inst_id),
             )
             eid = int(cur.lastrowid)
             imported_enrs += 1
+        store_item_info(conn, eid, {
+            "products": e.get("products") or [], "consented_products": e.get("consented_products") or [],
+        } if (e.get("products") or e.get("consented_products")) else {}, inst_id)
+        remote_accs: list[dict[str, Any]] = []
         for a in e.get("accounts") or []:
             if not isinstance(a, dict):
                 continue
-            pid = str(a.get("id") or a.get("plaid_account_id") or "").strip()
+            # desktop writes `id`, the phone writes `account_id`: accept every spelling
+            pid = str(a.get("id") or a.get("account_id") or a.get("plaid_account_id") or "").strip()
             if not pid:
-                continue
-            exists = conn.execute("SELECT id FROM plaid_accounts WHERE plaid_account_id = ? LIMIT 1", (pid,)).fetchone()
-            if exists:
                 continue
             lid_raw = a.get("local_account_id")
             lid = int(lid_raw) if str(lid_raw or "").isdigit() else None
-            if lid is not None:
-                lrow = conn.execute("SELECT id FROM accounts WHERE id = ?", (lid,)).fetchone()
-                if not lrow:
-                    lid = None
-            conn.execute(
-                """INSERT INTO plaid_accounts (
-                    enrollment_id, plaid_account_id, local_account_id, name, type, subtype, last_four, sync_enabled
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    eid, pid, lid,
-                    str(a.get("name") or "Account")[:120],
-                    str(a.get("type") or "")[:40],
-                    str(a.get("subtype") or "")[:40],
-                    str(a.get("last_four") or "")[:8],
-                    1 if a.get("sync_enabled", True) else 0,
-                ),
-            )
-            imported_accs += 1
+            if lid is not None and not conn.execute("SELECT 1 FROM accounts WHERE id = ?", (lid,)).fetchone():
+                lid = None
+            remote_accs.append({
+                "account_id": pid,
+                "persistent_account_id": str(a.get("persistent_account_id") or "")[:120],
+                "name": str(a.get("name") or "Account")[:120],
+                "type": str(a.get("type") or "")[:40],
+                "subtype": str(a.get("subtype") or "")[:40],
+                "mask": str(a.get("last_four") or a.get("mask") or "")[:8],
+                "_local_account_id": lid,
+                "_sync_enabled": bool(a.get("sync_enabled", True)),
+            })
+        before = int(conn.execute("SELECT COUNT(*) FROM plaid_accounts").fetchone()[0])
+        _place_plaid_accounts(conn, eid, inst, inst_id, remote_accs)
+        imported_accs += max(0, int(conn.execute("SELECT COUNT(*) FROM plaid_accounts").fetchone()[0]) - before)
     conn.commit()
     return {"ok": True, "updated_keys": updated_keys, "imported_enrollments": imported_enrs, "imported_accounts": imported_accs}
 

@@ -256,6 +256,7 @@ from .plaid_sync import (
     exchange_and_create_enrollment as plaid_exchange_enrollment,
     get_public_plaid_status,
     list_plaid_enrollments,
+    refresh_plaid_enrollment as plaid_refresh_enrollment,
     export_plaid_bundle,
     import_plaid_bundle,
     sync_all_plaid,
@@ -5201,8 +5202,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                             if erow:
                                 slot = str(erow["app_slot"] or "primary")
                         prods = body.get("products") if isinstance(body.get("products"), list) else None
+                        extra_prods = body.get("additional_consented_products") if isinstance(body.get("additional_consented_products"), list) else None
                         mode = str(body.get("mode") or "bank").strip().lower()
-                        self._send_json(plaid_create_link_token(access_token=acc_tok, products=prods, mode=mode, slot=slot))
+                        self._send_json(plaid_create_link_token(access_token=acc_tok, products=prods, mode=mode, slot=slot, additional_consented_products=extra_prods))
                     except PlaidError as pe:
                         self._send_json({"ok": False, "error": str(pe)}, pe.status or 400)
                     return
@@ -5223,10 +5225,22 @@ class PulseHandler(BaseHTTPRequestHandler):
                             access_token=str(body.get("access_token") or ""),
                             institution_name=str(body.get("institution_name") or ""),
                             slot=str(body.get("slot") or "primary"),
+                            institution_id=str(body.get("institution_id") or ""),
                         )
                         self._send_json(res, 201)
                     except PlaidError as pe:
                         self._send_json({"ok": False, "error": str(pe)}, pe.status or 400)
+                    return
+                m_prf = re.fullmatch(r"/api/plaid/enrollments/(\d+)/refresh", path)
+                if m_prf:
+                    try:
+                        self._send_json(plaid_refresh_enrollment(conn, int(m_prf.group(1))))
+                    except PlaidError as pe:
+                        self._send_json({"ok": False, "error": str(pe), "needs_relink": pe.needs_relink}, pe.status or 400)
+                    return
+                if path == "/api/plaid/repair":
+                    from .plaid_repair import run_repair
+                    self._send_json(run_repair(conn, dry_run=body.get("dry_run", True) is not False, extra_backup_dir=str(body.get("backup_dir") or "")[:500]))
                     return
                 if path == "/api/plaid/sync":
                     res = sync_all_plaid(conn, enrollment_id=_to_int(body.get("enrollment_id")))

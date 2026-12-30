@@ -3001,7 +3001,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.2.1")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.2.2")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -4041,6 +4041,9 @@ window.PulseViews = (function () {
           ? (() => {
             const pc = (state && state.lastData && state.lastData.plaidConfig) || {};
             const pEnrs = (state && state.lastData && Array.isArray(state.lastData.plaidEnrollments)) ? state.lastData.plaidEnrollments : [];
+            // Something the Repair tool could fix: a replaced connection, or an account that synced before but lost its link.
+            const plaidNeedsRepair = pEnrs.some((e) => e.status === "replaced" || (e.accounts || []).some((a) => !a.local_account_id && a.last_synced_at));
+            const plaidStatusLabel = (e) => e.status === "replaced" ? "Replaced" : e.status === "active" ? (e.holdings_only ? "Holdings only ✓" : "Connected ✓") : e.status === "needs_relink" ? "Needs Reconnect" : e.status === "error" ? "Error" : e.status;
             const tc = (state && state.lastData && state.lastData.tellerConfig) || {};
             const enrs = (state && state.lastData && Array.isArray(state.lastData.tellerEnrollments)) ? state.lastData.tellerEnrollments : [];
             const localAccs = (state && Array.isArray(state.accounts)) ? state.accounts : [];
@@ -4274,7 +4277,9 @@ window.PulseViews = (function () {
                     <div class="card-title">Connected Plaid Banks (${pEnrs.length})</div>
                     <div class="card-subtitle">Incremental cursor-based sync (<code>/transactions/sync</code>) • pending → posted • removed transactions handled automatically</div>
                   </div>
+                  ${pEnrs.length ? `<button type="button" class="btn btn-ghost btn-sm" data-plaid-repair="1" title="Find duplicate or unlinked bank accounts and fix them without losing any history. You see a preview first.">🧹 Repair duplicates &amp; unlinked</button>` : ""}
                 </div>
+                ${plaidNeedsRepair ? `<div style="padding:10px 12px;border:1px solid rgba(245,158,11,0.55);border-radius:8px;margin-bottom:10px;font-size:12.5px">Some bank accounts look duplicated or lost their link. <button type="button" class="btn btn-ghost btn-sm" data-plaid-repair="1">Preview the fix</button> <span class="muted">Nothing changes until you press Apply, and a backup is made first.</span></div>` : ""}
                 ${pEnrs.length ? pEnrs.map((e) => {
                   const accs = e.accounts || [];
                   const unmap = accs.filter((a) => !a.local_account_id).length;
@@ -4282,16 +4287,19 @@ window.PulseViews = (function () {
                     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
                       <div>
                         <strong style="font-size:14px">🏛 ${esc(e.institution_name)}</strong>
-                        <span class="badge ${e.status === "active" ? "badge-green" : "badge-amber"}" style="margin-left:6px">${e.status === "active" ? "Connected ✓" : esc(e.status)}</span>
+                        <span class="badge ${e.status === "active" ? "badge-green" : "badge-amber"}" style="margin-left:6px">${esc(plaidStatusLabel(e))}</span>
                         ${secOn || e.app_slot === "secondary" ? `<span class="badge ${e.app_slot === "secondary" ? "badge-purple" : "badge-neutral"}" style="margin-left:4px;font-size:9.5px">${e.app_slot === "secondary" ? esc(secLabel) : "App 1"}</span>` : ""}
                       </div>
                       <div style="display:flex;gap:6px;flex-wrap:wrap">
                         ${unmap ? `<button type="button" class="btn btn-primary btn-sm" data-plaid-create-missing="${e.id}">+ Add ${unmap} Missing</button>` : ""}
                         ${accs.some((a) => String(a.type || "").toLowerCase() === "investment") ? `<button type="button" class="btn btn-ghost btn-sm" data-plaid-sync-inv-enr="${e.id}">📊 Holdings</button>` : ""}
-                        <button type="button" class="btn btn-ghost btn-sm" data-plaid-sync-enr="${e.id}">↻ Sync</button>
-                        <button type="button" class="btn btn-danger btn-sm" data-plaid-del-enr="${e.id}" data-plaid-inst="${esc(e.institution_name)}">Disconnect</button>
+                        ${e.status === "needs_relink" || e.status === "error" ? `<button type="button" class="btn btn-primary btn-sm" data-plaid-reconnect="${e.id}" title="Sign in to the bank again. Keeps your accounts and history, no duplicates.">↻ Reconnect</button>` : ""}
+                        ${e.can_add_transactions ? `<button type="button" class="btn btn-ghost btn-sm" data-plaid-reconnect="${e.id}" data-plaid-add-tx="1" title="This bank can share transactions, but you only allowed holdings. Give consent without linking again.">＋ Bank transactions</button>` : ""}
+                        ${e.status === "replaced" ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-plaid-sync-enr="${e.id}">↻ Sync</button>`}
+                        <button type="button" class="btn btn-danger btn-sm" data-plaid-del-enr="${e.id}" data-plaid-inst="${esc(e.institution_name)}">${e.status === "replaced" ? "Remove old connection" : "Disconnect"}</button>
                       </div>
                     </div>
+                    ${e.holdings_only && e.status === "active" ? `<div class="muted" style="font-size:11.5px;margin-bottom:6px">This connection shares holdings only (no transactions). That is normal for a brokerage.</div>` : ""}
                     ${e.last_error ? `<div style="font-size:11.5px;color:#fbbf24;margin-bottom:6px">${esc(e.last_error)}</div>` : ""}
                     <div class="table-wrap">
                       <table style="font-size:12px">
@@ -8280,7 +8288,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.2.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.2.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8392,7 +8400,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.2.1")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.2.2")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9052,7 +9060,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.2.1",
+                  appVersion: diag.app_version || "11.2.2",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17574,7 +17582,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.2.1";
+    const appVer = meta.app_version || "11.2.2";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
