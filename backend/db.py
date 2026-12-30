@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.1.0"
+APP_VERSION = "13.1.1"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -366,6 +366,7 @@ DEFAULT_SETTINGS = {
     "classic_settings_off_v1_migrated": "false",
     "sync_simplify_1pw_dismissed": "false",
     "push_locked_broadcast_enabled": "true",
+    "feature_server_alerts_enabled": "false",  # opt-in: show Sync Server alerts (announcements, kudos, admin notices) in a top-bar bell
     "push_locked_broadcast_titles": "false",
     "phone_pings_default_on_v1_migrated": "false",
     "sync_offline_snooze_until": "0",

@@ -218,7 +218,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.1.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.1.1"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -228,21 +228,40 @@
   let _lastDeskPushSchedSig = "";
   let _deskPushStatusCache = { at: 0, st: null };
 
-  async function buildDesktopPushSchedules() {
+  async function buildDesktopPushSchedules(opts = {}) {
     const s = (state.meta && state.meta.settings) || {};
     const incTitles = s.push_locked_broadcast_titles === "true";
     const tzOff = new Date().getTimezoneOffset();
+    // `dated` = the server understands one-off pings (`on_date`). Data-dependent pings (reminders, bills, school) are
+    // ONLY sent that way, so an older server never repeats stale text every day.
+    const dated = opts.dated === true;
+    const maxN = Math.max(1, Math.min(200, Number(opts.max) || 20));
     const schedules = [];
     const seen = new Set();
-    const add = (label, body, category, hhmm, days) => {
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const isoOffset = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+    const nowD = new Date();
+    const nowHm = `${pad2(nowD.getHours())}:${pad2(nowD.getMinutes())}`;
+    const add = (key, label, body, category, hhmm, days, onDate) => {
       const t = String(hhmm || "").trim().slice(0, 5);
       if (t.length !== 5 || t[2] !== ":") return;
-      const key = `${category}|${t}|${label}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      schedules.push({ label, body, category, hhmm: t, days, tz_offset_min: tzOff, enabled: true });
+      const dk = `${key}|${onDate || ""}`;
+      const dk2 = `${category}|${t}|${label}|${onDate || ""}`;
+      if (seen.has(dk) || seen.has(dk2)) return;
+      seen.add(dk); seen.add(dk2);
+      const row = { key: String(key).slice(0, 96), label, body, category, hhmm: t, days, tz_offset_min: tzOff, enabled: true };
+      if (onDate) row.on_date = onDate;
+      schedules.push(row);
     };
-    const td = new Date().toISOString().slice(0, 10);
+    // Today (only while that time is still ahead) and tomorrow. `build(n, iso)` returns {label, body} or null.
+    const addDated = (key, category, hhmm, build) => {
+      if (!dated) return;
+      [0, 1].forEach((n) => {
+        if (n === 0 && String(hhmm) <= nowHm) return;
+        const r = build(n, isoOffset(n));
+        if (r) add(key, r.label, r.body, category, hhmm, [0, 1, 2, 3, 4, 5, 6], isoOffset(n));
+      });
+    };
     // 1. Medications (highest priority)
     const medRes = await api("/api/medications").catch(() => null);
     if (medRes && Array.isArray(medRes.medications) && s.notif_meds !== "false") {
@@ -252,6 +271,7 @@
           const hhmm = pad.length === 4 ? "0" + pad : pad;
           if (/^\d{2}:\d{2}$/.test(hhmm)) {
             add(
+              `meds:${m.id ?? m.name}:${hhmm}`,
               incTitles ? `Take ${m.name}` : "Medication Reminder",
               incTitles ? String(m.dosage_display || "Scheduled dose") : "Time for a scheduled medication.",
               "meds",
@@ -265,6 +285,7 @@
     // 2. Daily Check-In
     if (s.notif_checkin !== "false") {
       add(
+        "checkin",
         incTitles ? "Daily Check-In Reminder" : "LifeLedger Check-In",
         incTitles ? "Review meds, bills, shifts & daily check-in." : "Open LifeLedger for your scheduled check-in.",
         "checkin",
@@ -272,71 +293,59 @@
         [0, 1, 2, 3, 4, 5, 6]
       );
     }
-    // 3. Open Reminders due today or overdue (and timed reminders)
-    if (s.notif_reminders !== "false") {
+    // 3. Open Reminders due (timed ones ping at their own time; the rest are one daily count)
+    if (s.notif_reminders !== "false" && dated) {
       const remRes = await api("/api/reminders").catch(() => null);
       const rems = Array.isArray(remRes) ? remRes : ((remRes && remRes.reminders) || []);
-      const dueR = rems.filter((r) => !Number(r.is_completed) && r.due_date && String(r.due_date).slice(0, 10) <= td);
-      const timed = dueR.filter((r) => r.due_time && /^\d{1,2}:\d{2}/.test(String(r.due_time)));
-      timed.slice(0, 6).forEach((r) => {
-        const rawT = String(r.due_time).trim().slice(0, 5);
-        const hhmm = rawT.length === 4 ? "0" + rawT : rawT;
-        add(
-          incTitles ? String(r.title || "Reminder").slice(0, 60) : "Reminder Due",
-          incTitles ? "Open LifeLedger to check off your reminder." : "You have a scheduled reminder due.",
-          "reminders",
-          hhmm,
-          [0, 1, 2, 3, 4, 5, 6]
-        );
+      const open = rems.filter((r) => !Number(r.is_completed) && !Number(r.is_demo || 0) && r.due_date);
+      const hm = (r) => { const raw = String(r.due_time || "").trim().slice(0, 5); return /^\d{1,2}:\d{2}$/.test(raw) ? (raw.length === 4 ? "0" + raw : raw) : ""; };
+      open.filter((r) => hm(r)).slice(0, 6).forEach((r) => {
+        addDated(`rem:${r.id}`, "reminders", hm(r), (n, iso) => (String(r.due_date).slice(0, 10) <= iso ? {
+          label: incTitles ? String(r.title || "Reminder").slice(0, 60) : "Reminder Due",
+          body: incTitles ? "Open LifeLedger to check off your reminder." : "You have a scheduled reminder due.",
+        } : null));
       });
-      const untimedCount = dueR.length - timed.length;
-      if (untimedCount > 0) {
-        add(
-          incTitles ? `${untimedCount} Reminder${untimedCount === 1 ? "" : "s"} Due` : "Reminders Due",
-          incTitles ? dueR.filter((r) => !r.due_time).slice(0, 2).map((r) => r.title || "Task").join(", ") : "You have open reminders due today.",
-          "reminders",
-          "09:00",
-          [0, 1, 2, 3, 4, 5, 6]
-        );
-      }
+      addDated("reminders", "reminders", "09:00", (n, iso) => {
+        const dueR = open.filter((r) => !hm(r) && String(r.due_date).slice(0, 10) <= iso);
+        if (!dueR.length) return null;
+        return {
+          label: incTitles ? `${dueR.length} Reminder${dueR.length === 1 ? "" : "s"} Due` : "Reminders Due",
+          body: incTitles ? dueR.slice(0, 2).map((r) => r.title || "Task").join(", ") : "You have open reminders due today.",
+        };
+      });
     }
     // 4. Bills & Subscriptions due within 1 day
-    if (s.notif_bills !== "false") {
+    if (s.notif_bills !== "false" && dated) {
       const subRes = await api("/api/subscriptions").catch(() => null);
       const subs = Array.isArray(subRes) ? subRes : ((subRes && subRes.subscriptions) || []);
-      const cut = new Date(); cut.setDate(cut.getDate() + 1);
-      const cutIso = cut.toISOString().slice(0, 10);
-      const dueB = subs.filter((b) => (b.status || "active") === "active" && b.active !== 0 && b.next_due_date && String(b.next_due_date).slice(0, 10) <= cutIso);
-      if (dueB.length) {
-        add(
-          incTitles ? `${dueB.length} Bill${dueB.length === 1 ? "" : "s"} Due Soon` : "Bills Due Reminder",
-          incTitles ? dueB.slice(0, 2).map((b) => b.name || "Bill").join(", ") : "Open LifeLedger to check upcoming bills.",
-          "bills",
-          "09:30",
-          [0, 1, 2, 3, 4, 5, 6]
-        );
-      }
+      addDated("bills", "bills", "09:30", (n) => {
+        const cutIso = isoOffset(n + 1);
+        const dueB = subs.filter((b) => (b.status || "active") === "active" && b.active !== 0 && b.next_due_date && String(b.next_due_date).slice(0, 10) <= cutIso);
+        if (!dueB.length) return null;
+        return {
+          label: incTitles ? `${dueB.length} Bill${dueB.length === 1 ? "" : "s"} Due Soon` : "Bills Due Reminder",
+          body: incTitles ? dueB.slice(0, 2).map((b) => b.name || "Bill").join(", ") : "Open LifeLedger to check upcoming bills.",
+        };
+      });
     }
     // 5. School Assignments due within 1 day
-    if (s.notif_assignments !== "false") {
+    if (s.notif_assignments !== "false" && dated) {
       const asRes = await api("/api/assignments").catch(() => null);
       const asList = Array.isArray(asRes) ? asRes : ((asRes && asRes.assignments) || []);
-      const cut = new Date(); cut.setDate(cut.getDate() + 1);
-      const cutIso = cut.toISOString().slice(0, 10);
-      const dueA = asList.filter((a) => !["completed", "done", "submitted", "graded"].includes(String(a.status || "").toLowerCase()) && a.due_date && String(a.due_date).slice(0, 10) <= cutIso);
-      if (dueA.length) {
-        add(
-          incTitles ? `${dueA.length} Assignment${dueA.length === 1 ? "" : "s"} Due` : "School Reminder",
-          incTitles ? dueA.slice(0, 2).map((a) => a.title || "Assignment").join(", ") : "Check upcoming school assignments.",
-          "school",
-          "10:00",
-          [0, 1, 2, 3, 4, 5, 6]
-        );
-      }
+      addDated("school", "school", "10:00", (n) => {
+        const cutIso = isoOffset(n + 1);
+        const dueA = asList.filter((a) => !["completed", "done", "submitted", "graded"].includes(String(a.status || "").toLowerCase()) && a.due_date && String(a.due_date).slice(0, 10) <= cutIso);
+        if (!dueA.length) return null;
+        return {
+          label: incTitles ? `${dueA.length} Assignment${dueA.length === 1 ? "" : "s"} Due` : "School Reminder",
+          body: incTitles ? dueA.slice(0, 2).map((a) => a.title || "Assignment").join(", ") : "Check upcoming school assignments.",
+        };
+      });
     }
     // 6. Gig / Spark earnings reminder
     if (s.notif_gig !== "false") {
       add(
+        "gig",
         incTitles ? "Gig / Spark Earnings Log" : "Earnings Log Reminder",
         incTitles ? "Record weekly gig miles & earnings." : "Time to log your gig/job earnings.",
         "gig",
@@ -344,7 +353,7 @@
         [0]
       );
     }
-    return schedules.slice(0, 20);
+    return schedules.slice(0, maxN);
   }
 
   async function syncDesktopPushSchedulesToServer({ silent = false } = {}) {
@@ -357,7 +366,7 @@
       const s = (state.meta && state.meta.settings) || {};
       if (s.push_locked_broadcast_enabled === "false") {
         if (!silent) {
-          await syncRelay("DELETE", "/sync/v1/push/schedules");
+          await syncRelay("DELETE", "/sync/v1/push/schedules?source=desktop");
           _lastDeskPushSchedSig = "";
           toast("Cleared unencrypted push schedule from server ✓");
         }
@@ -377,16 +386,21 @@
         if (!silent) toast("Phone pings are currently disabled by your Sync Server admin.", true);
         return;
       }
-      const schedules = await buildDesktopPushSchedules();
+      // Unknown server capabilities: never upload a partial list (the upload replaces this device's whole list).
+      if (!st) return;
+      const schedules = await buildDesktopPushSchedules({
+        dated: st.dated_schedules === true,
+        max: Number(st.limits && st.limits.push_max_schedules_per_user) || 20,
+      });
       const sig = JSON.stringify(schedules);
       if (silent && sig === _lastDeskPushSchedSig) return;
-      const r = await syncRelay("PUT", "/sync/v1/push/schedules", { schedules });
+      const r = await syncRelay("PUT", "/sync/v1/push/schedules", { source: "desktop", schedules });
       if (r && r.ok) {
         _lastDeskPushSchedSig = sig;
         if (!silent) {
           const d = r.data || {};
           const lim = (d.limits && d.limits.push_max_schedules_per_user) || 20;
-          toast(`Synced ${(d.schedules || []).length}/${lim} locked-screen ping(s) to server ✓`);
+          toast(`Synced ${(d.schedules || []).filter((x) => !x.source || x.source === "desktop").length}/${lim} locked-screen ping(s) to server ✓`);
         }
       } else if (!silent) {
         toast((r && (r.error || (r.data && r.data.error))) || "Could not sync push schedule.", true);
@@ -401,6 +415,85 @@
     _deskPushSchedTimer = setTimeout(() => {
       syncDesktopPushSchedulesToServer({ silent: true }).catch(() => {});
     }, delayMs);
+  }
+
+
+  // ---- Sync Server alerts (opt-in bell) --------------------------------------------------------------------------
+  // The same alerts the phone shows. Read / dismissed is kept per account ON THE SERVER, so this bell, the phone and
+  // the Admin Console agree. Needs a server that reports `state_sync`; on an older one the bell simply stays hidden.
+  const _srvAlerts = { list: [], sync: false, timer: null, busy: false };
+  function serverAlertsOn() {
+    const st = (state.meta && state.meta.settings) || {};
+    return st.feature_server_alerts_enabled === "true" && Boolean(state.sync && state.sync.config && state.sync.config.has_token);
+  }
+  function paintServerAlertsBadge() {
+    const btn = document.getElementById("btn-topbar-alerts");
+    if (!btn) return;
+    const show = serverAlertsOn() && _srvAlerts.sync;
+    btn.classList.toggle("hidden", !show);
+    const n = _srvAlerts.list.filter((a) => !a.read).length;
+    const badge = document.getElementById("topbar-alerts-badge");
+    if (badge) { badge.textContent = n > 99 ? "99+" : String(n); badge.classList.toggle("hidden", !(show && n > 0)); }
+  }
+  async function refreshServerAlerts() {
+    if (!serverAlertsOn()) { _srvAlerts.list = []; _srvAlerts.sync = false; paintServerAlertsBadge(); return; }
+    if (_srvAlerts.busy) return;
+    _srvAlerts.busy = true;
+    try {
+      const r = await syncRelay("GET", "/sync/v1/notifications");
+      const d = r && r.ok ? r.data : null;
+      if (d && Array.isArray(d.notifications)) { _srvAlerts.list = d.notifications; _srvAlerts.sync = d.state_sync === true; }
+    } catch (_) { /* offline: keep what we have */ } finally { _srvAlerts.busy = false; paintServerAlertsBadge(); }
+  }
+  async function srvAlertsAct(action, ids) {
+    if (!ids.length) return;
+    if (action === "read") _srvAlerts.list.forEach((a) => { if (ids.includes(a.id)) a.read = true; });
+    else _srvAlerts.list = _srvAlerts.list.filter((a) => !ids.includes(a.id));
+    paintServerAlertsBadge();
+    try { await syncRelay("POST", `/sync/v1/notifications/${action === "dismiss" ? "dismiss" : "read"}`, { ids }); } catch (_) { /* the next refresh shows the server's truth */ }
+  }
+  function openServerAlertsModal() {
+    const paint = () => {
+      const body = document.getElementById("modal-body");
+      if (!body) return;
+      const list = _srvAlerts.list;
+      body.innerHTML = `
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:10px;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost btn-sm" data-sa="read-all" ${list.some((a) => !a.read) ? "" : "disabled"}>Mark all read</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-sa="clear-all" ${list.length ? "" : "disabled"}>🗑 Clear all</button>
+        </div>
+        ${list.length ? list.map((a) => `
+          <div class="srv-alert-row sev-${V.esc(String(a.severity || "info"))} ${a.read ? "" : "unread"}">
+            <div class="srv-alert-head"><strong>${V.esc(a.title || "Alert")}</strong>
+              <span style="display:flex;gap:6px;align-items:center"><span class="muted" style="font-size:11px">${V.esc(a.created_at ? new Date(a.created_at).toLocaleString() : "")}</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-sa="dismiss" data-id="${V.esc(String(a.id))}" aria-label="Clear this alert">×</button></span></div>
+            <div class="muted" style="font-size:12.5px;line-height:1.45">${V.esc(a.message || "")}</div>
+            ${a.read ? "" : `<div><button type="button" class="btn btn-ghost btn-sm" data-sa="read" data-id="${V.esc(String(a.id))}">Mark read</button></div>`}
+          </div>`).join("") : `<div class="muted" style="text-align:center;padding:22px 8px">All caught up. New alerts from your Sync Server will show up here.</div>`}`;
+    };
+    openModal("🔔 Sync Server Alerts", "");
+    paint();
+    const body = document.getElementById("modal-body");
+    if (body) body.onclick = async (e) => {
+      const t = e.target.closest ? e.target.closest("[data-sa]") : null;
+      if (!t) return;
+      const act = t.dataset.sa;
+      const id = Number(t.dataset.id);
+      if (act === "read-all") await srvAlertsAct("read", _srvAlerts.list.map((a) => a.id));
+      else if (act === "clear-all") await srvAlertsAct("dismiss", _srvAlerts.list.map((a) => a.id));
+      else if (act === "read") await srvAlertsAct("read", [id]);
+      else if (act === "dismiss") await srvAlertsAct("dismiss", [id]);
+      paint();
+    };
+  }
+  function initServerAlerts() {
+    const btn = document.getElementById("btn-topbar-alerts");
+    if (btn && !btn.dataset.wired) { btn.dataset.wired = "1"; btn.onclick = () => { refreshServerAlerts().finally(openServerAlertsModal); }; }
+    if (!_srvAlerts.timer) {
+      _srvAlerts.timer = setInterval(() => { if (document.visibilityState === "visible") refreshServerAlerts(); }, 60000);
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshServerAlerts(); });
+    }
+    setTimeout(refreshServerAlerts, 2500);
   }
 
   function scheduleAutoSyncIfEnabled(url, method) {
@@ -14625,6 +14718,8 @@
         } catch (err) { toast(err.message, true); } finally { syncAdmTogAudit.disabled = false; }
       };
     }
+    const privSrvAlerts = document.getElementById("chk-priv-srv-alerts");
+    if (privSrvAlerts) privSrvAlerts.onchange = () => savePrivPref({ feature_server_alerts_enabled: privSrvAlerts.checked ? "true" : "false" }, privSrvAlerts.checked ? "Sync Server alerts bell enabled." : "Sync Server alerts bell hidden.").then(() => refreshServerAlerts());
     const privBcastEn = document.getElementById("chk-priv-bcast-en");
     if (privBcastEn) privBcastEn.onchange = () => savePrivPref({ push_locked_broadcast_enabled: privBcastEn.checked ? "true" : "false" }, privBcastEn.checked ? "Locked-screen phone pings enabled — auto-syncing…" : "Locked-screen phone pings disabled.").then(() => scheduleDesktopPushSchedSync(100));
     const privBcastTitles = document.getElementById("sel-priv-bcast-titles");
@@ -25304,7 +25399,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.1.0";
+      s.src = "/ai_assistant.js?v=13.1.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -32394,6 +32489,7 @@ Script.complete();`;
       }
     }).catch(() => {});
     scheduleEmailPoll();
+    initServerAlerts();
     // Watch for background Teller sync completions that need E2EE push to sync server
     setInterval(async () => {
       if (document.visibilityState !== "visible") return;
