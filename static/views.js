@@ -2905,7 +2905,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.22.1")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.23.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -3527,6 +3527,43 @@ window.PulseViews = (function () {
             <button type="button" class="btn btn-ghost btn-sm" style="margin-left:auto" id="btn-order-reset">↺ Reset Everything</button>
           </div>
         </div>
+
+        ${(() => {
+          const M = window.LL_MODULES;
+          if (!M) return "";
+          const cfg = M.readSubtabCfg(settings);
+          return `
+        <div class="card mb-16" id="sb-subtabs-card" style="border-left:4px solid var(--blue, #0a84ff)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">📂 Sub-tabs in the Sidebar</div>
+              <div class="card-subtitle">Every app keeps its sub-tabs (Meds, Sleep, Homework, Rounds…) as tabs inside its own page and in the top-bar menu. Choose whether the sidebar also gets an <strong>arrow</strong> that lists them. Arrows are always closed until you click them.</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+            ${Object.entries(M.SIDEBAR_PRESETS).map(([id, p]) => `<button type="button" class="btn ${cfg.preset === id ? "btn-primary" : "btn-ghost"} btn-sm" data-sb-sub-preset="${id}" title="${esc(p.desc)}">${esc(p.label)}</button>`).join("")}
+            <span class="muted" style="font-size:11.5px">${esc(M.SIDEBAR_PRESETS[cfg.preset].desc)}</span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sb-sub-shortcuts">📌 Shortcuts to Meds, Sleep, Rounds…</button>
+            <span class="muted" style="font-size:11.5px">Pop a sub-feature out as its own Home tile or sidebar entry. ${cfg.pins.length ? `<strong>${cfg.pins.length}</strong> in the sidebar now.` : "Off by default."}</span>
+          </div>
+          <details>
+            <summary class="muted" style="cursor:pointer;font-size:12px">Per-app overrides</summary>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:8px">
+              ${M.MODULES.map((app) => `
+                <label style="display:flex;align-items:center;gap:8px;font-size:12.5px">
+                  <span style="flex:1">${esc(app.icon)} ${esc(app.label)} <span class="muted">(${app.subs.length})</span></span>
+                  <select data-sb-sub-app="${esc(app.key)}" style="padding:3px 6px;font-size:12px">
+                    <option value="" ${!cfg.apps[app.key] ? "selected" : ""}>Follow preset (${M.sidebarMode(app, { preset: cfg.preset, apps: {} }) === "arrow" ? "arrow" : "no arrow"})</option>
+                    <option value="arrow" ${cfg.apps[app.key] === "arrow" ? "selected" : ""}>Arrow</option>
+                    <option value="off" ${cfg.apps[app.key] === "off" ? "selected" : ""}>No arrow</option>
+                  </select>
+                </label>`).join("")}
+            </div>
+          </details>
+        </div>`;
+        })()}
 
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
@@ -8140,7 +8177,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.22.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.23.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8252,7 +8289,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.22.1")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.23.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8892,7 +8929,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.22.1",
+                  appVersion: diag.app_version || "10.23.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -12232,6 +12269,28 @@ window.PulseViews = (function () {
       </div>`;
   }
 
+  /** Health & Wellness tab bar: every sub-tab that is on (Overview ... Workouts, Supplements, Meds, Cycle, Diet).
+   *  Sub-tabs on the Health page switch in place (data-well-tab); Meds / Cycle / Diet keep their own views (data-nav). */
+  function renderHealthTabs(state, activeKey, counts) {
+    const M = window.LL_MODULES;
+    if (!M) return "";
+    const subs = M.subsOn("health", M.ctxFromSettings((state && state.meta && state.meta.settings) || {}));
+    const cnt = counts || {};
+    return `<div class="subtabs">${subs.map((sub) => {
+      const d = sub.desktop;
+      const label = `${esc(sub.icon)} ${esc(sub.label)}${cnt[sub.key] != null ? ` (${esc(cnt[sub.key])})` : ""}`;
+      const cls = `subtab-btn ${activeKey === sub.key ? "active" : ""}`;
+      return d.view === "wellness"
+        ? `<button type="button" class="${cls}" data-well-tab="${esc(d.tab)}">${label}</button>`
+        : `<button type="button" class="${cls}" data-nav="${esc(d.view)}">${label}</button>`;
+    }).join("")}</div>`;
+  }
+  /** The same bar as a card, for the Meds / Cycle / Diet pages so they read as tabs of Health. */
+  function renderHealthHubHeader(state, activeKey) {
+    return `<div class="card mb-16 health-hub-header"><div class="card-header" style="margin-bottom:0;flex-wrap:wrap">${renderHealthTabs(state, activeKey)}</div></div>`;
+  }
+  const _WELL_TAB_TO_SUB = { metrics: "overview", plans: "workouts" };
+
   function renderWellness(data, state) {
     const s = data.summary;
     const tab = state.wellnessTab || "metrics";
@@ -12345,18 +12404,8 @@ window.PulseViews = (function () {
     return `
       <div class="card mb-16">
         <div class="card-header" style="margin-bottom:0;flex-wrap:wrap">
-          <div class="subtabs">
-            <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-well-tab="metrics">♥ Overview</button>
-            ${sleepOn ? `<button class="subtab-btn ${tab === "sleep" ? "active" : ""}" data-well-tab="sleep">😴 Sleep</button>` : ""}
-            ${stepsOn ? `<button class="subtab-btn ${tab === "activity" ? "active" : ""}" data-well-tab="activity">👣 Activity &amp; Steps</button>` : ""}
-            ${weightOn ? `<button class="subtab-btn ${tab === "body" ? "active" : ""}" data-well-tab="body">⚖️ Body &amp; Weight</button>` : ""}
-            ${hydrationOn ? `<button class="subtab-btn ${tab === "hydration" ? "active" : ""}" data-well-tab="hydration">💧 Hydration</button>` : ""}
-            ${moodOn ? `<button class="subtab-btn ${tab === "mood" ? "active" : ""}" data-well-tab="mood">🙂 Mood &amp; Energy</button>` : ""}
-            ${workoutsOn ? `<button class="subtab-btn ${tab === "workouts" || tab === "plans" ? "active" : ""}" data-well-tab="workouts">💪 Workouts &amp; Plans (${s.total_workouts})</button>` : ""}
-            ${suppsOn ? `<button class="subtab-btn ${tab === "supplements" ? "active" : ""}" data-well-tab="supplements">🧪 Supplements</button>` : ""}
-          </div>
+          ${renderHealthTabs(state, _WELL_TAB_TO_SUB[tab] || tab, { workouts: s.total_workouts })}
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn btn-ghost btn-sm" data-nav="medications">💊 Manage Medications</button>
             <button class="btn btn-primary btn-sm" data-action="add-workout">+ Log Workout</button>
           </div>
         </div>
@@ -16071,7 +16120,7 @@ window.PulseViews = (function () {
     { view: "work", label: "Work & Gigs", icon: "◴", grad: "linear-gradient(135deg,#14b8a6,#0f766e)", secAny: ["spark", "paystubs", "work_schedule"] },
     { view: "tax_center", label: "Taxes", icon: "§", grad: "linear-gradient(135deg,#64748b,#334155)", sec: "taxes" },
     { view: "school", label: "School", icon: "🎓", grad: "linear-gradient(135deg,#6366f1,#4338ca)", sec: "school" },
-    { view: "assignments", label: "Homework", icon: "📝", grad: "linear-gradient(135deg,#f97316,#c2410c)", sec: "assignments" },
+    { view: "assignments", label: "Homework", icon: "📝", grad: "linear-gradient(135deg,#f97316,#c2410c)", sub: "school.assignments", sec: "assignments" },
     { view: "vehicles", label: "Vehicles", icon: "🚗", grad: "linear-gradient(135deg,#ef4444,#b91c1c)", sec: "vehicles" },
     { view: "notes", label: "Notes", icon: "✎", grad: "linear-gradient(135deg,#eab308,#ca8a04)", sec: "notes" },
     { view: "file_cabinet", label: "Files", icon: "🗄", grad: "linear-gradient(135deg,#0f766e,#115e59)", sec: "file_cabinet" },
@@ -16079,9 +16128,9 @@ window.PulseViews = (function () {
     { view: "disc_golf", label: "Disc Golf", icon: "🥏", grad: "linear-gradient(135deg,#84cc16,#4d7c0f)", sec: "disc_golf" },
     { view: "social", label: "Social", icon: "🌐", grad: "linear-gradient(135deg,#38bdf8,#0369a1)" },
     { view: "wellness", label: "Health", icon: "♥", grad: "linear-gradient(135deg,#f43f5e,#be123c)", sec: "wellness" },
-    { view: "medications", label: "Meds", icon: "💊", grad: "linear-gradient(135deg,#0a84ff,#5e5ce6)", sec: "medications" },
-    { view: "cycle_tracker", label: "Cycle Tracker", icon: "🌸", grad: "linear-gradient(135deg,#f472b6,#db2777)" },
-    { view: "diet_tracker", label: "Diet Tracker", icon: "🥗", grad: "linear-gradient(135deg,#10b981,#047857)" },
+    { view: "medications", label: "Meds", icon: "💊", grad: "linear-gradient(135deg,#0a84ff,#5e5ce6)", sub: "health.meds", sec: "medications" },
+    { view: "cycle_tracker", label: "Cycle Tracker", icon: "🌸", grad: "linear-gradient(135deg,#f472b6,#db2777)", sub: "health.cycle" },
+    { view: "diet_tracker", label: "Diet Tracker", icon: "🥗", grad: "linear-gradient(135deg,#10b981,#047857)", sub: "health.diet" },
     { view: "running", label: "Running", icon: "🏃", grad: "linear-gradient(135deg,#fc4c02,#c23b00)", sec: "running" },
     { view: "household", label: "Household", icon: "👥", grad: "linear-gradient(135deg,#0ea5e9,#0284c7)" },
     { view: "server_admin", label: "Server Admin", icon: "🛡", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
@@ -16154,8 +16203,30 @@ window.PulseViews = (function () {
     changelog: "Release notes & history",
   };
 
+  /** Home-screen apps for these settings. Main apps always; sub-features (Meds, Cycle, Diet, Homework, and any
+   *  other sub-tab) only when pinned via Settings or "+ Add shortcut". Pinned subs follow their own on/off switch. */
+  const SUB_TILE_GRAD = "linear-gradient(135deg,#64748b,#334155)";
+  function simpleAppsFor(settings) {
+    const st = settings || {};
+    const pins = new Set(parseHomeCustom(st).sub_shortcuts);
+    const out = SIMPLE_APPS.filter((a) => !a.sub || pins.has(a.sub));
+    const have = new Set(SIMPLE_APPS.filter((a) => a.sub).map((a) => a.sub));
+    const M = window.LL_MODULES;
+    if (M) {
+      const ctx = M.ctxFromSettings(st);
+      pins.forEach((id) => {
+        if (have.has(id)) return;
+        const f = M.findSub(id);
+        if (!f || !M.gateOn(f.sub.gate, ctx)) return;
+        out.push({ view: f.sub.desktop.view, subtab: f.sub.desktop.tab || "", label: f.sub.label, icon: f.sub.icon, grad: SUB_TILE_GRAD, sub: id, _gen: true });
+      });
+    }
+    return out;
+  }
+
   function simpleAppKey(a) {
     if (!a) return "";
+    if (a._gen && a.sub) return "sub:" + a.sub; // generated shortcut tile (e.g. Sleep): never collides with its parent app
     return a.settingsTab && a.settingsTab !== "general" ? `${a.view}:${a.settingsTab}` : String(a.view || "");
   }
 
@@ -16171,6 +16242,12 @@ window.PulseViews = (function () {
       labels: raw.labels && typeof raw.labels === "object" ? raw.labels : {},
       icons: raw.icons && typeof raw.icons === "object" ? raw.icons : {},
       grads: raw.grads && typeof raw.grads === "object" ? raw.grads : {},
+      // Never chosen yet: keep what the user explicitly placed on Home before sub-features became opt-in shortcuts.
+      sub_shortcuts: Array.isArray(raw.sub_shortcuts) ? raw.sub_shortcuts.map(String) : (() => {
+        const legacy = { medications: "health.meds", cycle_tracker: "health.cycle", diet_tracker: "health.diet", assignments: "school.assignments" };
+        const placed = [].concat(raw.home_keys || [], raw.other_keys || [], ...(Array.isArray(raw.groups) ? raw.groups.map((g) => (g && g.keys) || []) : []));
+        return placed.map((k) => legacy[String(k)]).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i);
+      })(),
       home_keys: Array.isArray(raw.home_keys) ? raw.home_keys.map(String) : [],
       other_keys: Array.isArray(raw.other_keys) ? raw.other_keys.map(String) : [],
       groups: Array.isArray(raw.groups)
@@ -16202,7 +16279,7 @@ window.PulseViews = (function () {
       if (inAnyGroup.has(a.key)) return;
       if (homeSet.has(a.key)) coreApps.push(a);
       else if (otherSet.has(a.key)) moreApps.push(a);
-      else if (SIMPLE_CORE_VIEWS.has(a.view)) coreApps.push(a);
+      else if (SIMPLE_CORE_VIEWS.has(a.view) || a.sub) coreApps.push(a);
       else moreApps.push(a);
     });
     return { coreApps, moreApps, groups: groupsOut };
@@ -16332,7 +16409,7 @@ window.PulseViews = (function () {
       if (a.view === "everything") return s.dev_everything_tab_enabled === "true" && !dis.has("everything");
       return true;
     };
-    const rawApps = SIMPLE_APPS.filter((a) => {
+    const rawApps = simpleAppsFor(s).filter((a) => {
       if (a.view === "email" && s.feature_mail_enabled === "false") return false;
       if (a.view === "household" && s.feature_joint_enabled === "false") return false;
       if (a.view === "social" && s.feature_social_enabled === "false") return false;
@@ -16340,7 +16417,7 @@ window.PulseViews = (function () {
       if (a.secAny && a.secAny.every((k) => dis.has(k))) return false;
       return isOptAllowed(a);
     });
-    const disabledHomeCount = SIMPLE_APPS.filter((a) => {
+    const disabledHomeCount = simpleAppsFor(s).filter((a) => {
       if (a.view === "email" && s.feature_mail_enabled === "false") return true;
       if (a.view === "household" && s.feature_joint_enabled === "false") return true;
       if (a.sec && dis.has(a.sec)) return true;
@@ -16449,6 +16526,7 @@ window.PulseViews = (function () {
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-add-group">📁 + Group</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-ov-cfg">⚙ Overview</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-personalize">🎨 Personalize</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-home-add-shortcut">＋ Shortcut</button>
           ${totalManageCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-home-hidden">+ Hidden / Off (${totalManageCount})</button>` : ""}
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-reset">↺ Reset</button>
           <button type="button" class="btn btn-primary btn-sm" id="btn-home-edit-done">✓ Done</button>
@@ -16457,6 +16535,7 @@ window.PulseViews = (function () {
     const editEnterBtn = !editing ? `<div class="home-edit-launcher-row">
       <button type="button" class="btn btn-ghost btn-sm home-edit-trigger" id="btn-home-ov-cfg">⚙ Overview${ovEnabled ? "" : " (Off)"}</button>
       ${totalManageCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm home-edit-trigger" id="btn-home-hidden">+ Sections / Hidden (${totalManageCount})</button>` : ""}
+      <button type="button" class="btn btn-ghost btn-sm home-edit-trigger" id="btn-home-add-shortcut" title="Add a shortcut to Meds, Sleep, Rounds… (kept inside their main app)">＋ Shortcut</button>
       <button type="button" class="btn btn-ghost btn-sm home-edit-trigger" id="btn-home-edit-enter">✎ Edit Home</button>
     </div>` : "";
 
@@ -16470,7 +16549,7 @@ window.PulseViews = (function () {
     };
 
     const renderIconTile = (a) => wrapTile(a, `
-      <button type="button" class="simple-app-tile" draggable="false" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} data-simple-key="${esc(a.key)}">
+      <button type="button" class="simple-app-tile" draggable="false" data-simple-open="${esc(a.view)}" ${a.settingsTab ? `data-simple-stab="${esc(a.settingsTab)}"` : ""} ${a.subtab ? `data-simple-subtab="${esc(a.subtab)}"` : ""} data-simple-key="${esc(a.key)}">
         <div class="simple-app-icon" style="background:${a.grad}">${renderAppIconContent(a.icon)}</div>
         <div class="simple-app-label">${esc(a.label)}</div>
       </button>`);
@@ -17343,7 +17422,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.22.1";
+    const appVer = meta.app_version || "10.23.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -19736,6 +19815,9 @@ window.PulseViews = (function () {
     THEME_PRESETS,
     LAYOUT_PRESETS,
     SIMPLE_APPS,
+    simpleAppsFor,
+    renderHealthTabs,
+    renderHealthHubHeader,
     simpleAppKey,
     parseHomeCustom,
     partitionHomeApps,

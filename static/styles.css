@@ -5512,7 +5512,7 @@ html[data-custom-cols="4"] .grid.g-3 { grid-template-columns: repeat(4, minmax(0
 }
 
 /* =====================================================================
- * v10.22.1 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
+ * v10.23.0 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
  * (Windows 11, 10, 8, 7, Vista, XP, 98 — each with Light & Dark modes)
  * ===================================================================== */
 
@@ -6326,7 +6326,7 @@ html[data-sidebar-side="right"] .sidebar {
   transform: rotate(90deg);
 }
 
-/* ---- v10.22.1: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
+/* ---- v10.23.0: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
 html[data-card-style="elevated"] .card {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
   border-color: transparent;
@@ -6371,7 +6371,7 @@ html[data-bg-pattern="aurora_mesh"] body {
     radial-gradient(at 55% 95%, color-mix(in srgb, var(--purple, #a855f7) 11%, transparent) 0, transparent 50%);
 }
 
-/* 4 New Dual-Mode v10.22.1 Themes */
+/* 4 New Dual-Mode v10.23.0 Themes */
 [data-theme="emerald_ledger"][data-polarity="dark"] {
   --bg: #07120e; --surface: #0e1f18; --surface-2: #142c22; --sidebar-bg: #091712;
   --border: #1e4234; --border-subtle: #153126; --text: #ebf9f2; --text-secondary: #9ac9b4;
@@ -6415,7 +6415,7 @@ html[data-bg-pattern="aurora_mesh"] body {
   --accent-fg: #ffffff;
 }
 
-/* ---- v10.22.1: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
+/* ---- v10.23.0: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
 .ll-sim-exit-bar {
   position: fixed;
   top: 10px;
@@ -8985,3 +8985,8 @@ html .topbar-nav[data-replaced="1"] { display: none !important; }
 html[data-cat-bar="true"] .settings-nav { top: calc(var(--topbar-h, 63px) + var(--cat-h, 46px) + 12px); max-height: calc(100vh - var(--topbar-h, 63px) - var(--cat-h, 46px) - 36px); }
 @media (max-width: 1220px) { .cat-bar { padding: 6px 16px; } }
 @media (max-width: 820px) { .cat-bar { padding: 6px 12px; } .cat-btn { padding: 7px 10px; } }
+
+/* Sidebar "Sub-tabs" setting = off: the app stays one plain entry (no arrow, no drawer). Its sub-tabs
+   still exist in the DOM so the top-bar category menu can list them. */
+.nav-tree-flat > .nav-tree-head .nav-tree-caret-btn,
+.nav-tree-flat > .nav-tree-children { display: none !important; }

@@ -1,0 +1,112 @@
+"""Module catalog (static/module_catalog.js): main apps + their sub-tabs, shared by the sidebar, top bar and shortcuts.
+
+Run:  cd finance_manager && python3 -m unittest discover -s tests -v
+
+Drives the real JS under node (skipped if node is missing). stdlib only, no data dir touched.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+JS = ROOT / "static" / "module_catalog.js"
+NODE = shutil.which("node")
+
+RUNNER = r"""
+const M = require(process.argv[1]);
+const q = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const out = {};
+out.modules = M.MODULES.map((a) => ({ key: a.key, treeKey: a.treeKey, sbKey: a.sbKey, desktop: a.desktop,
+  subs: a.subs.map((s) => ({ key: s.key, desktop: s.desktop, gate: s.gate })) }));
+out.subsOn = (q.cases || []).map((c) => {
+  const ctx = M.ctxFromSettings(c.settings);
+  return M.subsOn(c.app, ctx).map((s) => s.key);
+});
+out.modes = (q.modes || []).map((c) => M.sidebarMode(c.app, M.readSubtabCfg(c.settings)));
+out.appOfView = (q.views || []).map((v) => { const a = M.appOfView(v); return a ? a.key : null; });
+out.findSub = (q.ids || []).map((id) => { const f = M.findSub(id); return f ? f.app.key + ":" + f.sub.key : null; });
+console.log(JSON.stringify(out));
+"""
+
+
+def run(query: dict) -> dict:
+    p = subprocess.run([NODE, "-e", RUNNER, str(JS)], input=json.dumps(query), capture_output=True, text=True, timeout=30)
+    assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout)
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class ModuleCatalogTests(unittest.TestCase):
+    def test_catalog_ships_to_the_mobile_pwa(self):
+        self.assertIn('"module_catalog.js"', (ROOT / "package_pwa.py").read_text(encoding="utf-8"))
+        self.assertIn("/m/module_catalog.js", (ROOT / "mobile" / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("/m/module_catalog.js", (ROOT / "mobile" / "sw.js").read_text(encoding="utf-8"))
+
+    def test_catalog_shape(self):
+        mods = run({})["modules"]
+        self.assertTrue(mods)
+        tree_keys = [m["treeKey"] for m in mods]
+        self.assertEqual(len(tree_keys), len(set(tree_keys)), "treeKey must be unique")
+        for m in mods:
+            self.assertTrue(m["subs"], m["key"])
+            keys = [s["key"] for s in m["subs"]]
+            self.assertEqual(len(keys), len(set(keys)), f"duplicate sub key in {m['key']}")
+            self.assertTrue(m["sbKey"].startswith("tree:"))
+            for s in m["subs"]:
+                self.assertTrue(s["desktop"].get("view"), f"{m['key']}.{s['key']} needs a desktop view")
+                for g in s["gate"]:
+                    self.assertIn(g, {"sec", "on", "opt", "fit"})
+
+    def test_every_tree_in_index_html_is_in_the_catalog(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        mods = run({})["modules"]
+        for m in mods:
+            self.assertIn(f'data-tree-children="{m["treeKey"]}"', html, f"index.html has no drawer for {m['key']}")
+
+    def test_meds_lives_inside_health_and_follows_its_own_switch(self):
+        r = run({"cases": [
+            {"app": "health", "settings": {"disabled_sections": ""}},
+            {"app": "health", "settings": {"disabled_sections": "medications"}},
+            {"app": "health", "settings": {"disabled_sections": "wellness"}},
+        ]})["subsOn"]
+        self.assertIn("meds", r[0])
+        self.assertNotIn("meds", r[1])  # switch off hides it...
+        self.assertEqual(r[2], ["meds"])  # ...and meds alone survives Health being off (data never deleted)
+        self.assertEqual(run({"ids": ["health.meds", "school.assignments", "nope.x"]})["findSub"], ["health:meds", "school:assignments", None])
+
+    def test_optional_subs_default_off(self):
+        r = run({"cases": [{"app": "health", "settings": {}}, {"app": "health", "settings": {
+            "wellness_supplements_enabled": "true", "feature_cycle_tracker_enabled": "true", "feature_diet_tracker_enabled": "true"}}]})["subsOn"]
+        for k in ("supplements", "cycle", "diet"):
+            self.assertNotIn(k, r[0])
+            self.assertIn(k, r[1])
+
+    def test_metric_toggles_and_fitness_mode(self):
+        r = run({"cases": [{"app": "health", "settings": {"wellness_sleep_enabled": "false", "fitness_nav_mode": "running_only"}}]})["subsOn"][0]
+        self.assertNotIn("sleep", r)
+        self.assertNotIn("workouts", r)
+        self.assertIn("hydration", r)
+
+    def test_sidebar_modes_per_preset(self):
+        def mode(app, settings):
+            return run({"modes": [{"app": app, "settings": settings}]})["modes"][0]
+        self.assertEqual(mode("health", {}), "off")  # balanced default: big apps stay one entry
+        self.assertEqual(mode("school", {}), "off")
+        self.assertEqual(mode("vehicles", {}), "arrow")
+        self.assertEqual(mode("disc_golf", {}), "arrow")
+        self.assertEqual(mode("health", {"sidebar_subtabs_json": '{"preset":"detailed"}'}), "arrow")
+        self.assertEqual(mode("vehicles", {"sidebar_subtabs_json": '{"preset":"clean"}'}), "off")
+        self.assertEqual(mode("health", {"sidebar_subtabs_json": '{"preset":"clean","apps":{"health":"arrow"}}'}), "arrow")
+        self.assertEqual(mode("health", {"sidebar_subtabs_json": "not json"}), "off")
+
+    def test_view_to_app(self):
+        r = run({"views": ["wellness", "medications", "cycle_tracker", "diet_tracker", "school", "tax_center", "taxes", "overview"]})["appOfView"]
+        self.assertEqual(r, ["health", "health", "health", "health", "school", "taxes", "taxes", None])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -217,7 +217,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.22.1"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.23.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -1183,7 +1183,7 @@
     const isTopbarLayout = TOPBAR_LAYOUTS.has(layout);
     const isDockLayout = DOCK_LAYOUTS.has(layout);
     const dis = disabled || getDisabledSections();
-    const navItems = (V.SIMPLE_APPS || []).filter((a) => (!a.sec || !dis.has(a.sec)) && !(a.secAny && a.secAny.every((k) => dis.has(k))));
+    const navItems = V.simpleAppsFor(s).filter((a) => (!a.sec || !dis.has(a.sec)) && !(a.secAny && a.secAny.every((k) => dis.has(k))));
     const topNav = document.getElementById("topbar-nav");
     if (topNav) {
       topNav.classList.toggle("hidden", !isTopbarLayout);
@@ -1193,7 +1193,7 @@
       if (isTopbarLayout && !catReplaces) {
         topNav.innerHTML = navItems.map((a) => {
           const isAct = a.view === state.view && (!a.settingsTab || a.settingsTab === state.settingsTab);
-          return `<button type="button" class="topbar-nav-pill ${isAct ? "active" : ""}" data-alt-nav="${esc(a.view)}" ${a.settingsTab ? `data-alt-stab="${esc(a.settingsTab)}"` : ""}><span>${a.icon}</span><span>${esc(a.label)}</span></button>`;
+          return `<button type="button" class="topbar-nav-pill ${isAct ? "active" : ""}" data-alt-nav="${esc(a.view)}" ${a.settingsTab ? `data-alt-stab="${esc(a.settingsTab)}"` : ""} ${a.subtab ? `data-alt-sub="${esc(a.subtab)}"` : ""}><span>${a.icon}</span><span>${esc(a.label)}</span></button>`;
         }).join("");
         topNav.querySelectorAll("[data-alt-nav]").forEach((b) => {
           b.onclick = (ev) => {
@@ -1201,6 +1201,7 @@
             ev.stopPropagation();
             state.view = b.dataset.altNav;
             if (b.dataset.altStab) state.settingsTab = b.dataset.altStab;
+            applyViewSubtab(state.view, b.dataset.altSub);
             state.simpleHome = false;
             renderCurrentView();
           };
@@ -1213,11 +1214,11 @@
       if (isDockLayout) {
         const dockItems = navItems.slice(0, 14).concat(navItems.filter((x) => x.label === "Themes" || x.label === "Settings"));
         const seen = new Set();
-        const uniq = dockItems.filter((x) => { const k = `${x.view}:${x.settingsTab || ""}`; if (seen.has(k)) return false; seen.add(k); return true; });
+        const uniq = dockItems.filter((x) => { const k = `${x.view}:${x.settingsTab || ""}:${x.subtab || ""}`; if (seen.has(k)) return false; seen.add(k); return true; });
         dockBar.innerHTML = uniq.map((a, idx) => {
           const isAct = a.view === state.view && (!a.settingsTab || a.settingsTab === state.settingsTab);
           const sep = idx === 12 ? `<div class="dock-sep"></div>` : "";
-          return `${sep}<button type="button" class="dock-btn ${isAct ? "active" : ""}" title="${esc(a.label)}" data-alt-nav="${esc(a.view)}" ${a.settingsTab ? `data-alt-stab="${esc(a.settingsTab)}"` : ""}>${a.icon}</button>`;
+          return `${sep}<button type="button" class="dock-btn ${isAct ? "active" : ""}" title="${esc(a.label)}" data-alt-nav="${esc(a.view)}" ${a.settingsTab ? `data-alt-stab="${esc(a.settingsTab)}"` : ""} ${a.subtab ? `data-alt-sub="${esc(a.subtab)}"` : ""}>${a.icon}</button>`;
         }).join("");
         dockBar.querySelectorAll("[data-alt-nav]").forEach((b) => {
           b.onclick = (ev) => {
@@ -1225,6 +1226,7 @@
             ev.stopPropagation();
             state.view = b.dataset.altNav;
             if (b.dataset.altStab) state.settingsTab = b.dataset.altStab;
+            applyViewSubtab(state.view, b.dataset.altSub);
             state.simpleHome = false;
             renderCurrentView();
           };
@@ -1280,7 +1282,7 @@
     const s = (state && state.meta && state.meta.settings) || {};
     const isSrvStaff = Boolean(window.ServerAdminPanel && window.ServerAdminPanel.isStaff(state));
     const showWrapped = Boolean(window.LifeLedgerWrapped && typeof window.LifeLedgerWrapped.shouldShowTab === "function" && window.LifeLedgerWrapped.shouldShowTab(s));
-    const base = (V.SIMPLE_APPS || []).filter((a) => {
+    const base = V.simpleAppsFor(s).filter((a) => {
       if (a.view === "email" && s.feature_mail_enabled === "false") return false;
       if (a.view === "household" && s.feature_joint_enabled === "false") return false;
       if (a.view === "social" && s.feature_social_enabled === "false") return false;
@@ -1946,10 +1948,12 @@
     if (persBtn) persBtn.onclick = () => openPersonalizeHomeModal(null, dis);
     const hidBtn = launcher.querySelector("#btn-home-hidden");
     if (hidBtn) hidBtn.onclick = () => openHiddenHomeAppsModal(dis);
+    const addScBtn = launcher.querySelector("#btn-home-add-shortcut");
+    if (addScBtn) addScBtn.onclick = () => openSubShortcutsModal();
     const rstBtn = launcher.querySelector("#btn-home-reset");
     if (rstBtn) rstBtn.onclick = async () => {
       if (!confirm("Reset Home icon order, hidden icons, folders, custom names, and custom icons to defaults?")) return;
-      await saveHomeCustom({ order: [], hidden: [], labels: {}, icons: {}, grads: {}, home_keys: [], other_keys: [], groups: [] });
+      await saveHomeCustom({ order: [], hidden: [], labels: {}, icons: {}, grads: {}, home_keys: [], other_keys: [], groups: [], sub_shortcuts: V.parseHomeCustom(state.meta.settings).sub_shortcuts });
       toast("Home menu reset to defaults!");
       rerenderDesktopLauncher();
     };
@@ -2039,6 +2043,7 @@
         state.simpleHome = false;
         state.view = tile.dataset.simpleOpen;
         if (tile.dataset.simpleStab) state.settingsTab = tile.dataset.simpleStab;
+        applyViewSubtab(state.view, tile.dataset.simpleSubtab);
         renderCurrentView();
       };
     });
@@ -2257,6 +2262,7 @@
     document.querySelectorAll("#sidebar .nav-item[data-view]").forEach((btn) => styleBtn(btn, btn.dataset.view));
     document.querySelectorAll("#sidebar .nav-tree-toggle[data-tree-key]").forEach((btn) => styleBtn(btn, "tree:" + btn.dataset.treeKey));
     applySidebarOrder(s);
+    syncSidebarPins(s);
   }
 
   function applySidebarOrder(s) {
@@ -2528,6 +2534,142 @@
   function fitnessNavMode(settings) {
     const m = String((settings && settings.fitness_nav_mode) || "separate");
     return m === "workouts_only" || m === "running_only" ? m : "separate"; // legacy "combined" == both, as separate entries
+  }
+
+  /** Is this sidebar entry the page (and sub-tab) the user is on? Shared by the main loop and rebuilt pins. */
+  function navItemIsActive(b) {
+    const _tabOfView = { wellness: state.wellnessTab, running: state.runTab, disc_golf: state.dgTab, school: state.schoolTab || "overview", vehicles: state.vehicleTab || "garage" };
+    return b.dataset.subtab
+      ? (b.dataset.view === state.view && (b.dataset.subtab === _tabOfView[b.dataset.view] || Boolean(b.dataset.subtabAlso && b.dataset.subtabAlso === _tabOfView[b.dataset.view])))
+      : (b.dataset.view === state.view);
+  }
+
+  async function persistSubtabCfg(cfg) {
+    const raw = JSON.stringify({ preset: cfg.preset, apps: cfg.apps || {}, pins: cfg.pins || [] });
+    await api("/api/settings", { method: "PUT", body: JSON.stringify({ sidebar_subtabs_json: raw }) });
+    state.meta.settings.sidebar_subtabs_json = raw;
+    if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings.sidebar_subtabs_json = raw;
+  }
+
+  /** Sub-tabs popped out as their own sidebar entry (off by default). Each pin sits right after its app's entry
+   *  and follows its sub-tab's own on/off switch. Rebuilt on every chrome update; cheap and idempotent. */
+  function syncSidebarPins(st) {
+    const M = window.LL_MODULES;
+    const nav = document.getElementById("nav-list");
+    if (!M || !nav) return;
+    nav.querySelectorAll(".nav-pin").forEach((el) => el.remove());
+    const ctx = M.ctxFromSettings(st);
+    const lastAfter = new Map();
+    M.readSubtabCfg(st).pins.forEach((id) => {
+      const f = M.findSub(id);
+      if (!f || !M.gateOn(f.sub.gate, ctx)) return;
+      const anchor = document.querySelector(`[data-tree-children="${f.app.treeKey}"]`)?.parentElement;
+      if (!anchor || !anchor.parentElement) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "nav-item nav-pin";
+      btn.dataset.view = f.sub.desktop.view;
+      if (f.sub.desktop.tab) btn.dataset.subtab = f.sub.desktop.tab;
+      if (f.sub.desktop.tabAlso) btn.dataset.subtabAlso = f.sub.desktop.tabAlso;
+      btn.dataset.pin = id;
+      btn.title = `${f.sub.label} (shortcut inside ${f.app.label})`;
+      const ic = document.createElement("span"); ic.className = "nav-icon"; ic.textContent = f.sub.icon;
+      const lb = document.createElement("span"); lb.textContent = f.sub.label;
+      btn.appendChild(ic); btn.appendChild(lb);
+      btn.classList.toggle("active", navItemIsActive(btn));
+      const ref = lastAfter.get(anchor) || anchor;
+      ref.insertAdjacentElement("afterend", btn);
+      lastAfter.set(anchor, btn);
+    });
+  }
+
+  /** One picker for sub-feature shortcuts: 🏠 Home screen and ▤ Sidebar tick-boxes per sub-tab, off by default. */
+  function openSubShortcutsModal() {
+    const M = window.LL_MODULES;
+    if (!M) return;
+    const st = state.meta.settings;
+    const ctx = M.ctxFromSettings(st);
+    const home = new Set(V.parseHomeCustom(st).sub_shortcuts);
+    const side = new Set(M.readSubtabCfg(st).pins);
+    const rows = M.MODULES.map((app) => {
+      const subs = app.subs.filter((sub) => !(sub.desktop.view === app.desktop.view && (sub.desktop.tab || "") === (app.desktop.tab || "")));
+      return `<div style="margin-bottom:12px">
+        <div style="font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:4px">${esc(app.icon)} ${esc(app.label)}</div>
+        ${subs.map((sub) => {
+          const id = M.subId(app, sub);
+          const on = M.gateOn(sub.gate, ctx);
+          return `<div style="display:flex;align-items:center;gap:12px;padding:5px 8px;border-bottom:1px solid var(--border-subtle)">
+            <span style="flex:1;font-size:13px">${esc(sub.icon)} ${esc(sub.label)}${on ? "" : ` <span class="badge badge-neutral" style="font-size:9px" title="Turned off in Settings → Sections. The shortcut appears when you turn it on.">off</span>`}</span>
+            <label class="checkbox-row" style="font-size:12px"><input type="checkbox" data-sc-home="${esc(id)}" ${home.has(id) ? "checked" : ""} /> 🏠 Home</label>
+            <label class="checkbox-row" style="font-size:12px"><input type="checkbox" data-sc-side="${esc(id)}" ${side.has(id) ? "checked" : ""} /> ▤ Sidebar</label>
+          </div>`;
+        }).join("")}
+      </div>`;
+    }).join("");
+    openModal("📌 Shortcuts to sub-features", `
+      <div class="muted mb-12" style="font-size:12px">Everything stays inside its main app (Meds in Health, Homework in School…). Tick a box to <strong>also</strong> get its own shortcut on the Home screen and/or in the sidebar. All off by default; turning one off here never deletes data.</div>
+      <div style="max-height:52vh;overflow-y:auto;padding-right:4px">${rows}</div>
+      <div class="modal-actions mt-12"><button type="button" class="btn btn-ghost" id="btn-sc-cancel">Cancel</button><button type="button" class="btn btn-primary" id="btn-sc-save">Save shortcuts</button></div>
+    `, true, { skipAutoMode: true });
+    document.getElementById("btn-sc-cancel").onclick = () => closeModal();
+    document.getElementById("btn-sc-save").onclick = async () => {
+      const pick = (attr) => Array.from(document.querySelectorAll(`[${attr}]:checked`)).map((el) => el.getAttribute(attr));
+      try {
+        const hc = V.parseHomeCustom(state.meta.settings);
+        hc.sub_shortcuts = pick("data-sc-home");
+        await saveHomeCustom(hc);
+        const cfg = M.readSubtabCfg(state.meta.settings);
+        cfg.pins = pick("data-sc-side");
+        await persistSubtabCfg(cfg);
+      } catch (err) { toast((err && err.message) || "Could not save shortcuts.", true); return; }
+      closeModal();
+      toast("Shortcuts saved.");
+      updateChrome();
+      if (state.view === "settings") rerenderSettingsCached();
+    };
+  }
+
+  /** Open an app on one of its own sub-tabs (the app's state.*Tab). Used by sidebar entries, Home tiles and pins. */
+  function applyViewSubtab(view, tab) {
+    if (!tab) return;
+    if (view === "disc_golf") state.dgTab = tab;
+    else if (view === "wellness") state.wellnessTab = tab;
+    else if (view === "school") state.schoolTab = tab;
+    else if (view === "vehicles") state.vehicleTab = tab;
+    else if (view === "running") state.runTab = tab;
+  }
+
+  /** Build the sidebar drawers from the module catalog (static/module_catalog.js). Rebuilds a drawer's buttons only when its sub-tab set changes. */
+  function buildSidebarDrawers(st) {
+    const M = window.LL_MODULES;
+    if (!M) return;
+    const ctx = M.ctxFromSettings(st);
+    const cfg = M.readSubtabCfg(st);
+    const esc2 = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+    M.MODULES.forEach((app) => {
+      const kidsEl = document.querySelector(`[data-tree-children="${app.treeKey}"]`);
+      if (!kidsEl) return;
+      const wrap = kidsEl.parentElement;
+      const subs = M.subsOn(app, ctx);
+      const sig = subs.map((x) => x.key).join(",");
+      if (kidsEl.dataset.sig !== sig) {
+        kidsEl.dataset.sig = sig;
+        kidsEl.innerHTML = subs.map((sub) => {
+          const d = sub.desktop;
+          return `<button class="nav-tree-child" data-view="${esc2(d.view)}"${d.tab ? ` data-subtab="${esc2(d.tab)}"` : ""}${d.tabAlso ? ` data-subtab-also="${esc2(d.tabAlso)}"` : ""} data-module-sub="${esc2(M.subId(app, sub))}">${esc2(sub.icon)} ${esc2(sub.label)}</button>`;
+        }).join("");
+      }
+      wrap.classList.toggle("hidden", !subs.length);
+      wrap.classList.toggle("nav-tree-flat", M.sidebarMode(app, cfg) === "off");
+      // The app's own row opens its default page, or its first sub-tab that is on (e.g. only Medications is on).
+      const head = wrap.querySelector(":scope > .nav-tree-head > .nav-tree-toggle");
+      if (head && subs.length) {
+        const dd = app.desktop;
+        const dflt = subs.find((x) => x.desktop.view === dd.view && (x.desktop.tab || "") === (dd.tab || "")) || subs[0];
+        head.dataset.view = dflt.desktop.view;
+        if (dflt.desktop.tab) head.dataset.subtab = dflt.desktop.tab; else delete head.dataset.subtab;
+      }
+    });
   }
 
   /** Health & Wellness: a metric tab whose toggle is off falls back to the Overview (data is kept). */
@@ -2811,15 +2953,11 @@
     if (!isSrvStaff && state.view === "server_admin") {
       state.view = "complete_overview";
     }
-    const cyNavBtn = document.getElementById("nav-cycle-tracker-btn");
     const cyOn = stAll.feature_cycle_tracker_enabled === "true";
-    if (cyNavBtn) cyNavBtn.classList.toggle("hidden", !cyOn);
     if (!cyOn && state.view === "cycle_tracker") {
       state.view = "complete_overview";
     }
-    const dtNavBtn = document.getElementById("nav-diet-tracker-btn");
     const dtOn = stAll.feature_diet_tracker_enabled === "true";
-    if (dtNavBtn) dtNavBtn.classList.toggle("hidden", !dtOn);
     if (!dtOn && state.view === "diet_tracker") {
       state.view = "complete_overview";
     }
@@ -2854,35 +2992,12 @@
       const keys = String(el.dataset.sectionKeys).split(",").map((x) => x.trim()).filter(Boolean);
       el.classList.toggle("hidden", keys.length > 0 && keys.every((k) => disabled.has(k)));
     });
-    // School tree: hides itself when none of its children is visible (each child follows school / assignments).
-    const schoolTreeEl = document.getElementById("nav-school-tree");
-    if (schoolTreeEl) {
-      const anyKid = Array.from(schoolTreeEl.querySelectorAll("[data-school-child]")).some((el) => !el.classList.contains("hidden"));
-      schoolTreeEl.classList.toggle("hidden", !anyKid);
-    }
-    // Health & Wellness tree children + standalone Running entry.
+    // Sidebar drawers (Taxes, Health, Disc Golf, School, Vehicles): children come from LL_MODULES, each app's
+    // arrow is shown or hidden by the "Sub-tabs in sidebar" setting, and an app hides when none of its sub-tabs is on.
     // fitness_nav_mode: separate (default; legacy "combined" reads the same) | workouts_only | running_only
     const fitMode = fitnessNavMode(stAll);
-    const healthChildOn = {
-      sleep: stAll.wellness_sleep_enabled !== "false",
-      activity: stAll.wellness_steps_enabled !== "false",
-      body: stAll.wellness_weight_enabled !== "false",
-      hydration: stAll.wellness_hydration_enabled !== "false",
-      mood: stAll.wellness_mood_enabled !== "false",
-      workouts: fitMode !== "running_only",
-      supplements: stAll.wellness_supplements_enabled === "true",
-    };
-    document.querySelectorAll("#nav-health-tree [data-health-child]").forEach((el) => {
-      const k = el.dataset.healthChild;
-      if (Object.prototype.hasOwnProperty.call(healthChildOn, k)) {
-        el.classList.toggle("hidden", disabled.has("wellness") || !healthChildOn[k]);
-      }
-    });
-    const healthTreeEl = document.getElementById("nav-health-tree");
-    if (healthTreeEl) {
-      const anyChild = Array.from(healthTreeEl.querySelectorAll("[data-health-child]")).some((el) => !el.classList.contains("hidden"));
-      healthTreeEl.classList.toggle("hidden", !anyChild);
-    }
+    buildSidebarDrawers(stAll);
+    syncSidebarPins(stAll);
     const runNavBtn = document.getElementById("nav-running-btn");
     if (runNavBtn) runNavBtn.classList.toggle("hidden", disabled.has("running") || fitMode === "workouts_only");
     // Hide section group headers whose following buttons are all hidden
@@ -2897,22 +3012,18 @@
     });
 
     document.querySelectorAll(".nav-item").forEach((b) => {
-      const subMatch = b.dataset.subtab ? (b.dataset.view === state.view && ((b.dataset.view === "wellness" && b.dataset.subtab === state.wellnessTab) || (b.dataset.view === "running" && b.dataset.subtab === state.runTab))) : (b.dataset.view === state.view);
+      const subMatch = navItemIsActive(b);
       b.classList.toggle("active", subMatch);
     });
     // Ensure any nested sidebar group containing the active item stays expanded
     document.querySelectorAll("#nav-list .nav-nested-wrap").forEach((w) => {
       if (w.querySelector(".nav-nested-kids .nav-item.active, .nav-nested-kids .nav-tree-toggle.active")) w.classList.add("is-open");
     });
-    // Sidebar trees: the parent row opens its app, the chevron only peeks. Accordion: entering an app
-    // opens just its own tree (and folds the rest); chevron peeks then stick until you switch apps.
-    const TREE_OF_VIEW = { wellness: "wellness", medications: "wellness", cycle_tracker: "wellness", diet_tracker: "wellness", school: "school", assignments: "school", vehicles: "vehicles", disc_golf: "disc_golf", tax_center: "taxes", taxes: "taxes" };
-    const activeTree = TREE_OF_VIEW[state.view] || "";
-    if (activeTree !== (state._treeApp || "")) {
-      state._treeApp = activeTree;
-      Object.keys(state.openTrees).forEach((k) => { state.openTrees[k] = false; });
-      if (activeTree) state.openTrees[activeTree] = true;
-    }
+    // Sidebar trees: the parent row opens its app, the chevron alone shows or hides its sub-tabs.
+    // Entering an app NEVER opens or closes a drawer (state.openTrees only changes on an arrow click).
+    const _ownerApp = window.LL_MODULES && window.LL_MODULES.appOfView(state.view === "assignments" ? "school" : state.view);
+    const activeTree = _ownerApp ? _ownerApp.treeKey : (state.view === "assignments" ? "school" : "");
+    state._treeApp = activeTree;
     Object.keys(state.openTrees || {}).forEach((k) => {
       const isOpen = !!state.openTrees[k];
       const caretBtn = document.querySelector(`.nav-tree-caret-btn[data-tree-toggle="${k}"]`);
@@ -3439,7 +3550,7 @@
         const data = await api(`/api/medications${md ? "?date=" + encodeURIComponent(md) : ""}`);
         state.medDate = data.focus_date;
         state.lastData.medications = data;
-        content.innerHTML = V.renderModuleModeStrip("medications", data, state) + V.renderMedications(data, state);
+        content.innerHTML = V.renderHealthHubHeader(state, "meds") + V.renderModuleModeStrip("medications", data, state) + V.renderMedications(data, state);
         bindMedicationsEvents();
       } else if (state.view === "anger") {
         if ((state.meta.settings && state.meta.settings.anger_mgmt_enabled) !== "true") {
@@ -3584,7 +3695,7 @@
         state.lastData.diet = dData;
         const c = document.getElementById("content");
         if (c && window.DietTrackerView) {
-          c.innerHTML = V.renderModuleModeStrip("diet_tracker", dData, state) + window.DietTrackerView.renderView(dData, state);
+          c.innerHTML = V.renderHealthHubHeader(state, "diet") + V.renderModuleModeStrip("diet_tracker", dData, state) + window.DietTrackerView.renderView(dData, state);
           window.DietTrackerView.wireEvents({ data: dData, state, api, toast, openModal, closeModal, renderCurrentView });
         }
       } else if (state.view === "cycle_tracker") {
@@ -3600,7 +3711,7 @@
           }
           const c = document.getElementById("content");
           if (!c || !window.CycleTrackerView) return;
-          c.innerHTML = window.CycleTrackerView.render(state.lastData.cycle, state, medsArr);
+          c.innerHTML = V.renderHealthHubHeader(state, "cycle") + window.CycleTrackerView.render(state.lastData.cycle, state, medsArr);
           window.CycleTrackerView.bind({
             state, api, toast,
             reload: (rf) => paintCy(rf),
@@ -12937,6 +13048,28 @@
       if (msg) toast(msg);
     };
 
+    // Sub-tabs in the sidebar: preset + per-app override (own setting so layout presets never wipe it)
+    const saveSubtabCfg = async (cfg, msg) => {
+      await persistSubtabCfg(cfg);
+      updateChrome();
+      if (msg) toast(msg);
+      rerenderSettingsCached();
+    };
+    document.querySelectorAll("[data-sb-sub-preset]").forEach((btn) => {
+      btn.onclick = async () => {
+        await saveSubtabCfg({ preset: btn.dataset.sbSubPreset, apps: {}, pins: window.LL_MODULES.readSubtabCfg(state.meta.settings).pins }, `Sidebar sub-tabs: ${window.LL_MODULES.SIDEBAR_PRESETS[btn.dataset.sbSubPreset].label}`);
+      };
+    });
+    const scBtn = document.getElementById("btn-sb-sub-shortcuts");
+    if (scBtn) scBtn.onclick = () => openSubShortcutsModal();
+    document.querySelectorAll("[data-sb-sub-app]").forEach((sel) => {
+      sel.onchange = async () => {
+        const cfg = window.LL_MODULES.readSubtabCfg(state.meta.settings);
+        if (sel.value) cfg.apps[sel.dataset.sbSubApp] = sel.value; else delete cfg.apps[sel.dataset.sbSubApp];
+        await saveSubtabCfg(cfg, "Saved.");
+      };
+    });
+
     // Instant Sidebar Presets
     document.querySelectorAll("[data-sb-preset]").forEach((btn) => {
       btn.onclick = async () => {
@@ -20542,7 +20675,7 @@ Script.complete();`;
     const invTabBtn = e.target.closest("[data-inv-tab]");
     if (invTabBtn) { setInvTab(invTabBtn.dataset.invTab); renderCurrentView(); return; }
     const wellTab = e.target.closest("[data-well-tab]");
-    if (wellTab) { state.wellnessTab = wellTab.dataset.wellTab; renderCurrentView(); return; }
+    if (wellTab) { state.wellnessTab = wellTab.dataset.wellTab; if (state.view !== "wellness") state.view = "wellness"; renderCurrentView(); return; }
     const wellMet = e.target.closest("[data-well-metric]");
     if (wellMet) { state.wellnessMetric = wellMet.dataset.wellMetric; renderCurrentView(); return; }
     const wellMood = e.target.closest("[data-well-mood-series]");
@@ -25128,7 +25261,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.22.1";
+      s.src = "/ai_assistant.js?v=12.23.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
