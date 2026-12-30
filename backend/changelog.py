@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "13.1.2",
+        "date": "2026-12-29",
+        "channel": "release",
+        "title": "Release v13.1.2 — Notifications: choose which device reminds, DST-safe pings, Check now fixes (phase 3)",
+        "highlights": [
+            "New 'Remind me on' choice (all devices, phone first, or computer only) on both desktop and phone, so the same reminder no longer shows twice",
+            "Locked-screen pings follow your time zone by name, so they stay on time after daylight-saving changes",
+            "Phone reminders and due-soon lists now use your local date, fixing off-by-one-day results in the evening",
+            "Desktop 'Check now' no longer repeats alerts just shown and only marks alerts that were really delivered",
+            "Added tests for per-device ping lists, time zones, Check now and reminder devices",
+        ],
+    },
+    {
         "version": "13.1.1",
         "date": "2026-12-29",
         "channel": "release",

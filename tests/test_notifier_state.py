@@ -37,7 +37,7 @@ class NotifierStateTests(unittest.TestCase):
             conn.execute("DELETE FROM reminders")
             conn.execute("INSERT INTO reminders (title, due_date) VALUES ('Pay the test bill', ?)", (TODAY,))
             conn.commit()
-        db.update_settings({"notif_sent_keys": "{}", "focus_level": "3", "notif_enabled": "true"})
+        db.update_settings({"notif_sent_keys": "{}", "focus_level": "3", "notif_enabled": "true", "notif_reminder_devices": "all"})
         p = notifier._state_path()
         if p.exists():
             p.unlink()
@@ -110,3 +110,52 @@ class NotifierStateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CheckNowAndDeviceTests(unittest.TestCase):
+    setUp = NotifierStateTests.setUp
+    """'Check now' and the 'remind me on' choice. Inherits the fixture (one due reminder, fake OS sender)."""
+
+    def test_check_now_does_not_repeat_what_was_just_shown(self) -> None:
+        first = notifier.check_and_send_notifications(force=True, now=NOON)
+        self.assertGreaterEqual(first["sent"], 1)  # the due reminder (and the forced check-in)
+        n = len(self.sent)
+        again = notifier.check_and_send_notifications(force=True, now=NOON + dt.timedelta(minutes=1))
+        self.assertEqual(again["sent"], 0)
+        self.assertEqual(again["skipped_cooldown"], first["sent"])
+        self.assertIn("already shown", again["message"])
+        self.assertEqual(len(self.sent), n)
+
+    def test_check_now_still_works_in_quiet_hours(self) -> None:
+        night = dt.datetime(2026, 12, 29, 23, 30)
+        self.assertEqual(notifier.check_and_send_notifications(force=False, now=night)["reason"], "quiet_hours")
+        self.assertGreaterEqual(notifier.check_and_send_notifications(force=True, now=night)["sent"], 1)
+
+    def test_failed_send_is_not_marked_as_sent(self) -> None:
+        with mock.patch.object(notifier, "send_desktop_notification", return_value={"ok": False, "error": "no daemon"}):
+            res = notifier.check_and_send_notifications(force=True, now=NOON)
+        self.assertEqual(res["sent"], 0)
+        self.assertGreaterEqual(res["failed"], 1)
+        self.assertIn("Could not show", res["message"])
+        # nothing was marked as sent, so the next check retries (and now it works)
+        self.assertGreaterEqual(notifier.check_and_send_notifications(force=True, now=NOON + dt.timedelta(minutes=1))["sent"], 1)
+
+    def test_phone_first_keeps_the_computer_quiet_for_phone_covered_reminders(self) -> None:
+        db.update_settings({"notif_reminder_devices": "phone"})
+        res = notifier.check_and_send_notifications(force=True, now=NOON)
+        self.assertEqual(res["sent"], 0)
+        self.assertGreaterEqual(res["skipped_device"], 1)
+        self.assertEqual(self.sent, [])
+        db.update_settings({"notif_reminder_devices": "all"})
+        self.assertGreaterEqual(notifier.check_and_send_notifications(force=True, now=NOON)["sent"], 1)
+
+    def test_desktop_only_and_unknown_values_behave_like_all_on_this_side(self) -> None:
+        for v in ("desktop", "all", "banana", ""):
+            db.update_settings({"notif_reminder_devices": v})
+            notifier.clear_sent_keys()
+            self.sent.clear()
+            self.assertGreaterEqual(notifier.check_and_send_notifications(force=True, now=NOON)["sent"], 1, v)
+
+    def test_default_is_all(self) -> None:
+        self.assertEqual(db.DEFAULT_SETTINGS.get("notif_reminder_devices"), "all")
+        self.assertEqual(db.DEFAULT_SETTINGS.get("feature_server_alerts_enabled"), "false")

@@ -218,7 +218,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.1.1"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.1.2"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -232,6 +232,8 @@
     const s = (state.meta && state.meta.settings) || {};
     const incTitles = s.push_locked_broadcast_titles === "true";
     const tzOff = new Date().getTimezoneOffset();
+    let tzName = "";
+    try { tzName = String(Intl.DateTimeFormat().resolvedOptions().timeZone || ""); } catch (_) { /* older shell: the server falls back to the offset */ }
     // `dated` = the server understands one-off pings (`on_date`). Data-dependent pings (reminders, bills, school) are
     // ONLY sent that way, so an older server never repeats stale text every day.
     const dated = opts.dated === true;
@@ -249,7 +251,7 @@
       const dk2 = `${category}|${t}|${label}|${onDate || ""}`;
       if (seen.has(dk) || seen.has(dk2)) return;
       seen.add(dk); seen.add(dk2);
-      const row = { key: String(key).slice(0, 96), label, body, category, hhmm: t, days, tz_offset_min: tzOff, enabled: true };
+      const row = { key: String(key).slice(0, 96), label, body, category, hhmm: t, days, tz_offset_min: tzOff, tz_name: tzName, enabled: true };
       if (onDate) row.on_date = onDate;
       schedules.push(row);
     };
@@ -388,6 +390,14 @@
       }
       // Unknown server capabilities: never upload a partial list (the upload replaces this device's whole list).
       if (!st) return;
+      if (String(s.notif_reminder_devices || "all") === "desktop") {
+        // Reminders are set to this computer only: leave nothing on the server that would ping the phone (clear once).
+        if (_lastDeskPushSchedSig !== "[]") {
+          const rc = await syncRelay("DELETE", "/sync/v1/push/schedules?source=desktop");
+          if (rc && rc.ok) _lastDeskPushSchedSig = "[]";
+        }
+        return;
+      }
       const schedules = await buildDesktopPushSchedules({
         dated: st.dated_schedules === true,
         max: Number(st.limits && st.limits.push_max_schedules_per_user) || 20,
@@ -14596,6 +14606,7 @@
           notif_quiet_start: els.notif_quiet_start?.value || "22:00",
           notif_quiet_end: els.notif_quiet_end?.value || "07:30",
           notif_check_interval_mins: els.notif_check_interval_mins?.value || "30",
+          notif_reminder_devices: els.notif_reminder_devices?.value || "all",
           push_locked_broadcast_enabled: els.push_locked_broadcast_enabled?.checked ? "true" : "false",
           push_locked_broadcast_titles: els.push_locked_broadcast_titles?.value || "false",
         };
@@ -25399,7 +25410,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.1.1";
+      s.src = "/ai_assistant.js?v=13.1.2";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

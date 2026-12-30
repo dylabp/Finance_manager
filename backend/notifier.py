@@ -36,6 +36,18 @@ FOCUS_LEVEL_CFG: dict[str, dict[str, Any]] = {
 }
 
 
+# Reminder kinds the phone also covers (its own reminders and the server's locked-screen pings). When the person chooses
+# "remind me on my phone", the computer stays quiet for these. Vehicle and odometer nudges are computer-only and never skipped.
+PHONE_COVERED_KEY_PREFIXES = ("bill-", "assign-", "rem-", "gig-", "routines-", "daily-checkin")
+
+
+def reminder_devices(settings: dict[str, str] | None = None) -> str:
+    """'all' (default) | 'phone' | 'desktop': which device should remind. Unknown values mean 'all'."""
+    s = settings if settings is not None else get_settings()
+    v = str(s.get("notif_reminder_devices") or "all").strip().lower()
+    return v if v in ("all", "phone", "desktop") else "all"
+
+
 def get_focus_level_cfg(settings: dict[str, str] | None = None) -> tuple[str, dict[str, Any]]:
     s = settings if settings is not None else get_settings()
     lvl = str(s.get("focus_level", "3")).strip()
@@ -315,17 +327,43 @@ def _check_and_send_locked(force: bool, now: dt.datetime | None) -> dict[str, An
             except Exception:
                 pass
 
+    devices = reminder_devices(s)
     sent_count = 0
+    skipped_cooldown = 0
+    skipped_device = 0
+    failed = 0
     for key, title, body, urg in queued:
-        if not force and _on_cooldown(key):
+        if devices == "phone" and key.startswith(PHONE_COVERED_KEY_PREFIXES):
+            skipped_device += 1  # the phone reminds for this one
+            continue
+        # "Check now" skips the quiet-hours / focus gates above (the person asked), but it must still honour the
+        # cooldown: pressing it twice never repeats an alert that was just shown.
+        if _on_cooldown(key):
+            skipped_cooldown += 1
             continue
         res = send_desktop_notification(title, body, urgency=urg)
-        if res["ok"] or force:
+        if res["ok"]:
             sent_times[key] = now.isoformat(timespec="seconds")
             sent_count += 1
+        else:
+            failed += 1  # not delivered: do not mark it as sent, the next check retries it
         if sent_count >= max_per_cycle and not force:
             break  # Cap burst per cycle
 
     # Keep only today's sent keys (device-local file; never the synced settings table)
     _save_sent_times(today_s, sent_times)
-    return {"ok": True, "sent": sent_count, "queued_total": len(queued), "focus_level": focus_lvl, "capabilities": get_notification_capabilities()}
+    out: dict[str, Any] = {
+        "ok": True, "sent": sent_count, "queued_total": len(queued), "focus_level": focus_lvl,
+        "skipped_cooldown": skipped_cooldown, "skipped_device": skipped_device, "failed": failed,
+        "capabilities": get_notification_capabilities(),
+    }
+    if force and sent_count == 0:
+        if failed:
+            out["message"] = f"Could not show {failed} alert(s): check that desktop notifications are allowed on this computer."
+        elif skipped_cooldown:
+            out["message"] = f"Nothing new: {skipped_cooldown} alert(s) were already shown recently."
+        elif skipped_device:
+            out["message"] = "Nothing shown: reminders are set to your phone."
+        else:
+            out["message"] = "Nothing to remind you about right now."
+    return out
