@@ -2913,7 +2913,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.23.2")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.0.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8185,7 +8185,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.23.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.0.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8297,7 +8297,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.23.2")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.0.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8937,7 +8937,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.23.2",
+                  appVersion: diag.app_version || "11.0.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17429,7 +17429,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.23.2";
+    const appVer = meta.app_version || "11.0.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -18517,6 +18517,11 @@ window.PulseViews = (function () {
     const openIts = items.filter((x) => !x.is_checked);
     const chkIts = items.filter((x) => x.is_checked);
     const sum = d.summary || {};
+    // "Smart pricing" is opt-in (Settings default = off = the plain list). It adds remembered prices, a tax-aware trip estimate and Finish trip.
+    const cfg = d.config || {};
+    const smartOn = !!cfg.history_enabled;
+    const smart = smartOn && !isSimple;
+    const suggestions = d.suggestions || {};
 
     // Group open items by aisle
     const byAisle = {};
@@ -18528,14 +18533,19 @@ window.PulseViews = (function () {
 
     const itemRow = (it) => {
       const qtyTxt = Number(it.quantity || 1) !== 1 || it.unit ? `${it.quantity}${it.unit ? " " + it.unit : "×"}` : "";
-      const estVal = Number(it.est_price || 0) * Math.max(1, Number(it.quantity || 1));
+      const qn = Number(it.quantity) > 0 ? Number(it.quantity) : 1;
+      const estVal = (Number(it.est_price) > 0 ? Number(it.est_price) : 0) * qn;
+      const sg = smart && !(Number(it.est_price) > 0) && !it.is_checked ? suggestions[String(it.id)] : null;
+      const sgTitle = sg ? `${sg.basis === "store" ? "Last paid" : "Usual price"} ${money(sg.price)}${sg.store ? " at " + sg.store : ""}${sg.date ? " (" + sg.date + ")" : ""}. Tap to use it.` : "";
+      const subBits = [qtyTxt, smart && Number(it.est_price) > 0 && qn !== 1 ? `${money(it.est_price)} ea` : "", it.store, it.notes].filter(Boolean).map(esc).join(" • ");
       return `
         <div class="list-row" style="padding:${isSimple ? "12px 10px" : "8px 10px"};border-bottom:1px solid var(--border-subtle);align-items:center;gap:10px">
           <input type="checkbox" data-shop-toggle="${it.id}" ${it.is_checked ? "checked" : ""} style="width:19px;height:19px;accent-color:var(--green);color-scheme:dark;cursor:pointer;flex-shrink:0" />
           <div style="flex:1;min-width:0;${it.is_checked ? "text-decoration:line-through;opacity:0.58" : ""}">
-            <div style="font-weight:600;font-size:${isSimple ? "15.5px" : "13.5px"}">${esc(it.name)} ${it.priority === "high" ? `<span class="badge badge-red">High</span>` : ""}</div>
-            ${!isSimple ? `<div class="muted" style="font-size:11.5px">${[qtyTxt, it.store, it.notes].filter(Boolean).map(esc).join(" • ")}</div>` : ""}
+            <div style="font-weight:600;font-size:${isSimple ? "15.5px" : "13.5px"}">${esc(it.name)} ${it.priority === "high" ? `<span class="badge badge-red">High</span>` : ""}${smart && it.price_source === "history" && estVal > 0 ? ` <span class="badge badge-neutral" title="Filled in from a price you paid before">↺ last paid</span>` : ""}${smart && it.product_url ? ` <a href="${esc(it.product_url)}" target="_blank" rel="noopener noreferrer" title="Open product page" style="text-decoration:none">🔗</a>` : ""}${smart && Number(it.taxable) === 0 ? ` <span class="badge badge-neutral" title="Not taxed in the estimate">no tax</span>` : ""}</div>
+            ${!isSimple ? `<div class="muted" style="font-size:11.5px">${subBits}</div>` : ""}
           </div>
+          ${sg ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px" data-shop-sugg="${it.id}" data-shop-sugg-price="${sg.price}" title="${esc(sgTitle)}">💡 ${money(sg.price)}</button>` : ""}
           ${estVal > 0 ? `<strong class="num" style="font-size:12.5px">${money(estVal)}</strong>` : ""}
           ${isAdv ? `
             <div style="display:flex;gap:4px">
@@ -18566,6 +18576,39 @@ window.PulseViews = (function () {
       </div>
     ` : "";
 
+    const tripCardHtml = smart && activeList ? (() => {
+      const t = d.trip || {};
+      const bud = Number(activeList.budget_est || 0);
+      const diff = bud > 0 ? bud - Number(t.total || 0) : null;
+      const unpr = Number(t.unpriced || 0);
+      return `
+        <div class="card mb-16">
+          <div class="card-title">🧾 Trip estimate <span class="badge badge-neutral">${t.priced || 0} of ${t.count || 0} priced</span></div>
+          <div class="grid g-4">
+            <div class="kpi-card"><div class="kpi-label">Subtotal</div><div class="kpi-value num">${money(t.subtotal || 0)}</div></div>
+            ${Number(t.tax_rate) > 0 ? `<div class="kpi-card"><div class="kpi-label">Tax (${esc(String(t.tax_rate))}%)</div><div class="kpi-value num">${money(t.tax || 0)}</div></div>` : ""}
+            ${Number(t.buffer) > 0 ? `<div class="kpi-card"><div class="kpi-label">Buffer (${esc(String(t.buffer_pct))}%)</div><div class="kpi-value num">${money(t.buffer || 0)}</div></div>` : ""}
+            <div class="kpi-card"><div class="kpi-label">Estimated total</div><div class="kpi-value num">${money(t.total || 0)}</div>${diff !== null ? `<div class="kpi-meta ${diff >= 0 ? "pos" : "neg"}">${money(Math.abs(diff))} ${diff >= 0 ? "under" : "over"} budget</div>` : ""}</div>
+          </div>
+          ${unpr ? `<div class="muted" style="font-size:12px;margin-top:8px">${unpr} item${unpr === 1 ? " has" : "s have"} no price yet and ${unpr === 1 ? "is" : "are"} left out of the total. Add a price, or tap a 💡 suggestion.</div>` : ""}
+          ${Number(t.tax_rate) === 0 ? `<div class="muted" style="font-size:12px;margin-top:4px">No sales tax is set. Add your local rate under 💡 Smart pricing for a truer total.</div>` : ""}
+        </div>`;
+    })() : "";
+    const cmp = d.store_compare || [];
+    const compareHtml = smart && isAdv && cmp.length ? `
+      <div class="card mb-16">
+        <div class="card-title">Where this list is cheapest</div>
+        ${cmp.map((c, i) => `<div class="list-row"><span>${esc(c.store)} ${i === 0 ? `<span class="badge badge-neutral">most complete</span>` : ""} <span class="muted">(${c.priced} of ${c.count} items priced)</span></span><strong class="num">${money(c.total)}</strong></div>`).join("")}
+        <div class="muted" style="font-size:11.5px;margin-top:6px">Before tax, from prices you have paid at each store. Items a store has no price for are left out, never guessed.</div>
+      </div>` : "";
+    const tripsLog = d.trips || [];
+    const tstat = d.trip_stats || {};
+    const tripLogHtml = smart && isAdv && tripsLog.length ? `
+      <div class="card mb-16">
+        <div class="card-title">Past trips ${tstat.avg_error_pct != null ? `<span class="badge badge-neutral">estimates off by ${tstat.avg_error_pct}% on average</span>` : ""}</div>
+        ${tripsLog.map((t) => `<div class="list-row"><span>${esc(t.date)} · ${esc(t.store || t.list_name || "Trip")} <span class="muted">(${t.item_count} items)</span></span><span class="num">est ${money(t.est_total || 0)}${t.actual_total != null ? ` · paid <strong>${money(t.actual_total)}</strong>` : ""} <button type="button" class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:11px;color:#f87171" data-shop-trip-del="${t.id}" title="Delete this trip record">✕</button></span></div>`).join("")}
+      </div>` : "";
+
     return `
       ${!isSimple ? `
       <div class="grid g-4 mb-16">
@@ -18586,7 +18629,9 @@ window.PulseViews = (function () {
             <button type="button" class="btn btn-ghost btn-sm" id="btn-shop-new-list">+ New List</button>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${smart && activeList && chkIts.length ? `<button type="button" class="btn btn-primary btn-sm" id="btn-shop-finish" title="Log this trip and remember the prices you paid. Nothing is added to your accounts.">🏁 Finish trip</button>` : ""}
             ${activeList && chkIts.length ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-shop-clear">🧹 Clear Checked</button>` : ""}
+            ${!isSimple ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-shop-smart" title="Remember prices, add sales tax and see your trip total before you shop">💡 Smart pricing: ${smartOn ? "On" : "Off"}</button>` : ""}
             ${activeList && lists.length > 1 ? `<button type="button" class="btn btn-danger btn-sm" id="btn-shop-del-list" data-list-id="${activeList.id}">Delete List</button>` : ""}
           </div>
         </div>
@@ -18597,10 +18642,14 @@ window.PulseViews = (function () {
           <button type="submit" class="btn btn-primary">+ Add</button>
           ${!isSimple ? `<button type="button" class="btn btn-ghost" id="btn-shop-add-modal">Detailed Add</button>` : ""}
         </form>
+        ${!isSimple && !smartOn ? `<div class="muted" style="font-size:12px;margin-top:8px">💡 Optional: turn on <b>Smart pricing</b> to remember what you pay, add sales tax and see your whole trip total before you shop. It never touches your accounts.</div>` : ""}
         ${!isSimple ? `<div style="margin-top:8px"><input type="text" id="shop-search-input" value="${esc(state.shoppingSearch || "")}" placeholder="Filter items by name, aisle, store, or notes..." style="max-width:340px" /></div>` : ""}
       </div>
 
+      ${tripCardHtml}
+      ${compareHtml}
       ${analystHtml}
+      ${tripLogHtml}
 
       <div class="card mb-16">
         <div class="card-title">${activeList ? `${esc(activeList.icon || "🛒")} ${esc(activeList.name)}` : "Shopping List"} ${activeList && activeList.store ? `<span class="badge badge-neutral">${esc(activeList.store)}</span>` : ""}</div>
@@ -18609,7 +18658,7 @@ window.PulseViews = (function () {
             <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);padding:4px 10px;background:var(--surface-2);border-radius:7px;margin-bottom:4px">${esc(aisle)} (${byAisle[aisle].length})</div>
             ${byAisle[aisle].map(itemRow).join("")}
           </div>
-        `).join("") : `<div class="muted" style="padding:18px;text-align:center">List is empty — add items above (smart qty parsing like <code>2 gal Milk</code> supported!).</div>`}
+        `).join("") : `<div class="muted" style="padding:18px;text-align:center">List is empty — add items above (smart qty parsing like <code>2 gal Milk</code> supported!).${smart ? " Add prices once and LifeLedger remembers them for next time." : ""}</div>`}
       </div>
 
       ${chkIts.length ? `

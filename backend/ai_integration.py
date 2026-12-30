@@ -1618,7 +1618,7 @@ DATA_DOMAINS: list[dict[str, Any]] = [
     {"key": "jobs_income", "label": "Jobs, Shifts, Paystubs & Gig", "sensitive": False, "tables": ["jobs", "work_shifts", "work_time_off", "paystubs", "spark_entries"], "order": "id DESC"},
     {"key": "school", "label": "School, Courses & Assignments", "sensitive": False, "tables": ["school_semesters", "school_courses", "school_items", "school_aid", "assignments"], "order": "id DESC"},
     {"key": "calendar_planner", "label": "Calendar, Planner & Upkeep", "sensitive": False, "tables": ["appointments", "external_events", "planner_blocks", "planner_daily", "upkeep_items"], "order": "id DESC"},
-    {"key": "reminders_routines", "label": "Reminders, Routines & Shopping", "sensitive": False, "tables": ["reminder_lists", "reminders", "routines", "routine_steps", "routine_logs", "shopping_lists", "shopping_items"], "order": "id DESC"},
+    {"key": "reminders_routines", "label": "Reminders, Routines & Shopping", "sensitive": False, "tables": ["reminder_lists", "reminders", "routines", "routine_steps", "routine_logs", "shopping_lists", "shopping_items", "shopping_prices", "shopping_trips"], "order": "id DESC"},
     {"key": "notes", "label": "Notes & Folders", "sensitive": False, "tables": ["note_folders", "notes"], "order": "updated_at DESC, id DESC"},
     {"key": "vehicles", "label": "Vehicles & Maintenance", "sensitive": False, "tables": ["vehicles", "vehicle_odometer_logs", "vehicle_maintenance", "vehicle_records"], "order": "id DESC"},
     {"key": "wellness", "label": "Workouts, Sleep, Check-Ins & Plans", "sensitive": False, "tables": ["wellness_workouts", "wellness_daily", "daily_checkins", "workout_plans", "workout_plan_items"], "order": "id DESC"},

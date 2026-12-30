@@ -21,6 +21,8 @@ JOINT_TABLES: list[dict[str, str]] = [
     {"table": "credit_scores", "label": "Credit Scores", "group": "Finance"},
     {"table": "shopping_lists", "label": "Shopping Lists", "group": "Home & Daily"},
     {"table": "shopping_items", "label": "Shopping Items", "group": "Home & Daily"},
+    {"table": "shopping_prices", "label": "Shopping Price History", "group": "Home & Daily"},
+    {"table": "shopping_trips", "label": "Shopping Trips", "group": "Home & Daily"},
     {"table": "reminders", "label": "Reminders", "group": "Home & Daily"},
     {"table": "routines", "label": "Routines", "group": "Home & Daily"},
     {"table": "notes", "label": "Notes", "group": "Home & Daily"},

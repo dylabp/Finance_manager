@@ -286,11 +286,32 @@ from .transfer_matcher import (
 from .shopping import (
     AISLES as SHOPPING_AISLES,
     ensure_default_list,
+    finish_trip as shopping_finish_trip,
     get_shopping_overview,
     get_shopping_summary_widget,
     guess_aisle,
+    history_enabled as shopping_history_enabled,
+    item_key as shopping_item_key,
+    load_price_history as shopping_load_price_history,
     parse_quick_item,
+    suggest_price as shopping_suggest_price,
 )
+
+
+def _shop_clean_url(raw: Any) -> str:
+    """Only plain http(s) product links are kept (never javascript:/data: URLs)."""
+    u = str(raw or "").strip()[:300]
+    return u if re.match(r"^https?://[^\s<>\"']+$", u, re.I) else ""
+
+
+def _shop_clean_upc(raw: Any) -> str:
+    return re.sub(r"[^0-9]", "", str(raw or ""))[:32]
+
+
+def _shop_taxable(raw: Any, default: int = 1) -> int:
+    if raw is None or raw == "":
+        return default
+    return 0 if str(raw).strip().lower() in ("0", "false", "no", "off") else 1
 from .stride_import import commit_stride_import, preview_stride_import
 from .subscriptions import charge_subscription_now, process_due_subscriptions
 from .sync_local import (
@@ -1669,6 +1690,12 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/routines":
                     self._send_json(compute_routines(conn, target_date=qs.get("date")))
+                    return
+
+                if path == "/api/shopping/prices":
+                    nm = (qs.get("name") or "").strip()
+                    rows = shopping_load_price_history(conn, [shopping_item_key(nm)], limit=60) if nm else []
+                    self._send_json({"ok": True, "prices": rows, "history_enabled": shopping_history_enabled(conn)})
                     return
 
                 if path == "/api/shopping":
@@ -8276,23 +8303,40 @@ class PulseHandler(BaseHTTPRequestHandler):
                         qty = parsed_item["quantity"]
                     unit = str(body.get("unit") if body.get("unit") not in (None, "") else parsed_item["unit"]).strip()[:24]
                     aisle = str(body.get("aisle") or parsed_item["aisle"] or "Other").strip()[:40]
+                    item_store = str(body.get("store") or "").strip()[:80]
+                    price = max(0.0, _to_float(body.get("est_price"), 0.0))
+                    price_source = "manual" if price > 0 else ""
+                    price_when = dt.date.today().isoformat() if price > 0 else ""
+                    if price <= 0 and shopping_history_enabled(conn):
+                        # Pre-fill from what you paid before (latest at this store, else the recent median).
+                        lrow = conn.execute("SELECT store FROM shopping_lists WHERE id = ?", (lid,)).fetchone()
+                        sg = shopping_suggest_price(shopping_load_price_history(conn, [shopping_item_key(parsed_item["name"])]),
+                                                    parsed_item["name"], item_store or (lrow["store"] if lrow else ""))
+                        if sg:
+                            price, price_source, price_when = sg["price"], "history", sg["date"]
                     cur = conn.execute(
-                        """INSERT INTO shopping_items (list_id, name, quantity, unit, aisle, store, est_price, priority, notes)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        """INSERT INTO shopping_items (list_id, name, quantity, unit, aisle, store, est_price, priority, notes,
+                                                       taxable, upc, product_url, price_source, price_updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                         (
                             lid,
                             parsed_item["name"],
                             round(qty, 2),
                             unit,
                             aisle,
-                            str(body.get("store") or "").strip()[:80],
-                            max(0.0, _to_float(body.get("est_price"), 0.0)),
+                            item_store,
+                            price,
                             str(body.get("priority") or "normal").strip().lower()[:16],
                             str(body.get("notes") or "").strip()[:300],
+                            _shop_taxable(body.get("taxable")),
+                            _shop_clean_upc(body.get("upc")),
+                            _shop_clean_url(body.get("product_url")),
+                            price_source,
+                            price_when,
                         ),
                     )
                     conn.commit()
-                    self._send_json({"ok": True, "id": cur.lastrowid, "parsed": parsed_item}, 201)
+                    self._send_json({"ok": True, "id": cur.lastrowid, "parsed": parsed_item, "est_price": price, "price_source": price_source}, 201)
                     return
 
                 m_stog = re.fullmatch(r"/api/shopping/items/(\d+)/toggle", path)
@@ -8343,6 +8387,16 @@ class PulseHandler(BaseHTTPRequestHandler):
                     )
                     conn.commit()
                     self._send_json({"ok": True, "note_id": cur.lastrowid})
+                    return
+
+                m_sfin = re.fullmatch(r"/api/shopping/lists/(\d+)/finish-trip", path)
+                if m_sfin:
+                    try:
+                        res = shopping_finish_trip(conn, int(m_sfin.group(1)), body)
+                    except ValueError as ve:
+                        self._send_error(str(ve))
+                        return
+                    self._send_json(res)
                     return
 
                 m_sclr = re.fullmatch(r"/api/shopping/lists/(\d+)/clear-checked", path)
@@ -10485,8 +10539,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     d = dict(row)
                     chk = 1 if body.get("is_checked", d["is_checked"]) not in (False, 0, "0", "false") else 0
+                    new_price = max(0.0, _to_float(body.get("est_price"), d["est_price"] or 0.0))
+                    p_source = d.get("price_source") or ""
+                    p_when = d.get("price_updated_at") or ""
+                    if "est_price" in body and abs(new_price - float(d["est_price"] or 0.0)) > 1e-9:
+                        p_source = str(body.get("price_source") or ("manual" if new_price > 0 else ""))[:16]
+                        p_when = dt.date.today().isoformat() if new_price > 0 else ""
                     conn.execute(
-                        """UPDATE shopping_items SET list_id=?, name=?, quantity=?, unit=?, aisle=?, store=?, est_price=?, priority=?, is_checked=?, notes=?, updated_at=datetime('now') WHERE id=?""",
+                        """UPDATE shopping_items SET list_id=?, name=?, quantity=?, unit=?, aisle=?, store=?, est_price=?, priority=?, is_checked=?, notes=?,
+                                  taxable=?, upc=?, product_url=?, price_source=?, price_updated_at=?, updated_at=datetime('now') WHERE id=?""",
                         (
                             _to_int(body.get("list_id")) or d["list_id"],
                             (body.get("name") or d["name"]).strip()[:140],
@@ -10494,10 +10555,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                             str(body.get("unit") if body.get("unit") is not None else d["unit"]).strip()[:24],
                             str(body.get("aisle") or d["aisle"] or "Other").strip()[:40],
                             str(body.get("store") if body.get("store") is not None else d["store"]).strip()[:80],
-                            max(0.0, _to_float(body.get("est_price"), d["est_price"] or 0.0)),
+                            new_price,
                             str(body.get("priority") or d["priority"] or "normal").strip().lower()[:16],
                             chk,
                             str(body.get("notes") if body.get("notes") is not None else d["notes"]).strip()[:300],
+                            _shop_taxable(body.get("taxable"), 1 if d.get("taxable") is None else int(d["taxable"])),
+                            _shop_clean_upc(body.get("upc")) if body.get("upc") is not None else (d.get("upc") or ""),
+                            _shop_clean_url(body.get("product_url")) if body.get("product_url") is not None else (d.get("product_url") or ""),
+                            p_source,
+                            p_when,
                             iid,
                         ),
                     )
@@ -10711,6 +10777,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/running/shoes/(\d+)", "running_shoes"),
                     (r"/api/subscriptions/(\d+)", "subscriptions"),
                     (r"/api/credit/(\d+)", "credit_scores"),
+                    (r"/api/shopping/prices/(\d+)", "shopping_prices"),
+                    (r"/api/shopping/trips/(\d+)", "shopping_trips"),
                     (r"/api/categories/(\d+)", "categories"),
                     (r"/api/holdings/(\d+)", "holdings"),
                     (r"/api/ira-contributions/(\d+)", "ira_contributions"),

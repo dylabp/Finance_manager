@@ -13,8 +13,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "12.23.2"
-SCHEMA_VERSION = 36
+APP_VERSION = "13.0.0"
+SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -349,6 +349,14 @@ DEFAULT_SETTINGS = {
     "plaid_clean_descriptions": "true",
     "bank_desc_cleaner_v1_migrated": "false",
     "feature_sync_enabled": "true",
+    # Shopping List trip estimates (never linked to accounts or transactions)
+    "shopping_tax_rate": "0",
+    "shopping_tax_buffer_pct": "0",
+    "feature_shopping_price_history_enabled": "false",  # opt-in "Smart pricing": remember prices, auto-fill, trip estimate
+    "feature_shopping_live_prices_enabled": "false",
+    "shopping_kroger_location_id": "",
+    "shopping_kroger_location_name": "",
+    "shopping_openprices_enabled": "false",
     "feature_vault_enabled": "false",
     "dev_legacy_vault_enabled": "false",
     "dev_auto_restart_after_update": "false",
@@ -2236,6 +2244,51 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             )"""
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_shopping_items_list ON shopping_items(list_id)")
+        # Schema 37: trip estimates + price history. Additive only; nothing here touches accounts or transactions.
+        shop_cols = {r[1] for r in conn.execute("PRAGMA table_info(shopping_items)").fetchall()}
+        for col, ddl in (
+            ("taxable", "INTEGER DEFAULT 1"),
+            ("upc", "TEXT DEFAULT ''"),
+            ("product_url", "TEXT DEFAULT ''"),
+            ("price_source", "TEXT DEFAULT ''"),
+            ("price_updated_at", "TEXT DEFAULT ''"),
+        ):
+            if col not in shop_cols:
+                conn.execute(f"ALTER TABLE shopping_items ADD COLUMN {col} {ddl}")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS shopping_prices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_key TEXT NOT NULL,
+                name TEXT NOT NULL DEFAULT '',
+                store TEXT NOT NULL DEFAULT '',
+                unit_price REAL NOT NULL DEFAULT 0,
+                unit TEXT DEFAULT '',
+                upc TEXT DEFAULT '',
+                observed_date TEXT NOT NULL DEFAULT (date('now')),
+                source TEXT NOT NULL DEFAULT 'manual',
+                trip_id INTEGER,
+                is_demo INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_shopping_prices_key ON shopping_prices(item_key, observed_date)")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS shopping_trips (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                list_id INTEGER,
+                list_name TEXT DEFAULT '',
+                store TEXT DEFAULT '',
+                date TEXT NOT NULL DEFAULT (date('now')),
+                est_subtotal REAL DEFAULT 0,
+                est_tax REAL DEFAULT 0,
+                est_total REAL DEFAULT 0,
+                actual_total REAL,
+                item_count INTEGER DEFAULT 0,
+                notes TEXT DEFAULT '',
+                is_demo INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )"""
+        )
 
         # Protected / Locked Records (Schema v22 — prevents unintended edits, deletes & import overwrites)
         conn.execute(
@@ -2802,7 +2855,7 @@ NON_ESSENTIAL_SECTION_TABLES: dict[str, tuple[str, ...]] = {
     "daily_checkin": ("daily_checkins",),
     "planner": ("planner_blocks", "planner_daily"),
     "routines": ("routines", "routine_logs"),
-    "shopping": ("shopping_items",),
+    "shopping": ("shopping_items", "shopping_prices", "shopping_trips"),
     "metrics": (),  # Analytics overlay; only auto-kept if explicitly interacted with
     "subscriptions": ("subscriptions", "subscription_charges"),
     "credit": ("credit_scores",),
@@ -3093,6 +3146,8 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "routine_logs",
             "routine_steps",
             "routines",
+            "shopping_prices",
+            "shopping_trips",
             "shopping_items",
             "shopping_lists",
             "record_locks",
@@ -3266,6 +3321,8 @@ BACKUP_TABLES = [
     "routine_logs",
     "shopping_lists",
     "shopping_items",
+    "shopping_prices",
+    "shopping_trips",
     "record_locks",
     "vehicles",
     "vehicle_odometer_logs",

@@ -218,7 +218,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.23.2"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.0.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -25281,7 +25281,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.23.2";
+      s.src = "/ai_assistant.js?v=13.0.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -28200,6 +28200,7 @@ Script.complete();`;
 
   function openShoppingItemModal(existing = null) {
     const d = state.lastData.shopping || { lists: [], aisles: [] };
+    const smartOn = !!(d.config && d.config.history_enabled);
     const it = existing || { list_id: state.shoppingListId || (d.lists[0]?.id || 1), name: "", quantity: 1, unit: "", aisle: "Other", store: "", est_price: "", priority: "normal", notes: "" };
     openModal(existing ? "Edit Shopping Item" : "Add Shopping Item", `
       <form id="shop-item-form" class="form-grid">
@@ -28211,6 +28212,10 @@ Script.complete();`;
         <div class="field"><label>Est. Unit Price ($)</label><input type="number" step="0.01" min="0" name="est_price" value="${esc(it.est_price || "")}" /></div>
         <div class="field"><label>Store</label><input name="store" value="${esc(it.store || "")}" placeholder="e.g. Walmart, Costco" /></div>
         <div class="field"><label>Priority</label><select name="priority"><option value="normal" ${it.priority === "normal" ? "selected" : ""}>Normal</option><option value="high" ${it.priority === "high" ? "selected" : ""}>High</option><option value="low" ${it.priority === "low" ? "selected" : ""}>Low</option></select></div>
+        ${smartOn ? `
+        <div class="field"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" name="taxable" ${Number(it.taxable) === 0 ? "" : "checked"} /> Add sales tax to this item</label></div>
+        <div class="field"><label>Barcode (UPC, optional)</label><input name="upc" inputmode="numeric" value="${esc(it.upc || "")}" placeholder="digits only" /></div>
+        <div class="field full"><label>Product link (optional)</label><input name="product_url" type="url" value="${esc(it.product_url || "")}" placeholder="https://… (your own bookmark, for a quick price check)" /></div>` : ""}
         <div class="field full"><label>Notes</label><textarea name="notes" rows="2">${esc(it.notes || "")}</textarea></div>
         <div class="field full" style="display:flex;justify-content:flex-end;gap:8px">
           <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
@@ -28222,10 +28227,78 @@ Script.complete();`;
       e.preventDefault();
       const body = Object.fromEntries(new FormData(e.target).entries());
       body.smart_parse = false;
+      if (e.target.taxable) body.taxable = e.target.taxable.checked ? 1 : 0;
       if (existing) await api(`/api/shopping/items/${existing.id}`, { method: "PUT", body: JSON.stringify(body) });
       else await api("/api/shopping/items", { method: "POST", body: JSON.stringify(body) });
       closeModal();
       toast(existing ? "Item updated!" : "Item added!");
+      await loadAndRenderShopping();
+    };
+  }
+
+  function openShoppingSmartModal() {
+    const d = state.lastData.shopping || {};
+    const cfg = d.config || {};
+    const adv = state.mode === "advanced" || state.mode === "analyst";
+    openModal("💡 Smart pricing", `
+      <form id="shop-smart-form" class="form-grid">
+        <div class="field full muted" style="font-size:12.5px">Off = a plain shopping list. Turn it on to remember what you pay for things, pre-fill prices next time, add sales tax and see your whole trip total before you shop. Everything stays inside the Shopping List: it never creates transactions or changes account balances. Turning it off later hides these extras and keeps what was saved.</div>
+        <div class="field full"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" name="on" ${cfg.history_enabled ? "checked" : ""} /> <b>Use Smart pricing</b></label></div>
+        <div class="field"><label>Sales tax rate (%)</label><input type="number" name="tax" step="0.01" min="0" max="100" value="${esc(String(cfg.tax_rate || 0))}" /><div class="muted" style="font-size:11.5px">0 = don't add tax. Items can be marked "no tax" (e.g. groceries in many states).</div></div>
+        ${adv ? `<div class="field"><label>Safety buffer (%)</label><input type="number" name="buf" step="0.5" min="0" max="100" value="${esc(String(cfg.buffer_pct || 0))}" /><div class="muted" style="font-size:11.5px">Rounds the total up for surprises.</div></div>` : ""}
+        <div class="field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    `);
+    document.getElementById("shop-smart-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const clamp = (v) => Math.min(100, Math.max(0, Number(v) || 0));
+      const patch = { feature_shopping_price_history_enabled: f.on.checked, shopping_tax_rate: String(clamp(f.tax.value)) };
+      if (f.buf) patch.shopping_tax_buffer_pct = String(clamp(f.buf.value));
+      state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+      closeModal();
+      toast(f.on.checked ? "Smart pricing is on." : "Smart pricing is off. Saved prices are kept.");
+      await loadAndRenderShopping();
+    };
+  }
+
+  function openShoppingFinishModal() {
+    const d = state.lastData.shopping || { lists: [], items: [] };
+    const lst = d.lists.find((l) => Number(l.id) === Number(state.shoppingListId)) || d.lists[0];
+    if (!lst) return;
+    const checked = (d.items || []).filter((x) => Number(x.list_id) === Number(lst.id) && x.is_checked);
+    if (!checked.length) return;
+    const t = d.trip || {};
+    openModal("🏁 Finish trip", `
+      <form id="shop-finish-form" class="form-grid">
+        <div class="field full muted" style="font-size:12.5px">This saves the trip and remembers the prices you paid so next time's estimate is closer. It does <b>not</b> add a transaction or change any account.</div>
+        <div class="field"><label>Store</label><input name="store" value="${esc(lst.store || "")}" placeholder="e.g. Aldi" /></div>
+        <div class="field"><label>Date</label><input type="date" name="date" value="${esc(d.today || "")}" required /></div>
+        <div class="field full"><label>What you actually paid per item (optional, blank keeps the estimate)</label>
+          <div style="max-height:220px;overflow:auto;border:1px solid var(--border-subtle);border-radius:8px;padding:6px">
+            ${checked.map((it) => `<div class="list-row" style="gap:8px;align-items:center"><span style="flex:1;min-width:0">${esc(it.name)} <span class="muted">${Number(it.quantity) !== 1 ? "× " + esc(String(it.quantity)) : ""}</span></span><input type="number" step="0.01" min="0" data-fin-price="${it.id}" value="${Number(it.est_price) > 0 ? Number(it.est_price).toFixed(2) : ""}" placeholder="unit $" style="width:90px" /></div>`).join("")}
+          </div>
+        </div>
+        <div class="field"><label>Receipt total (optional)</label><input type="number" name="actual_total" step="0.01" min="0" placeholder="${Number(t.total || 0) > 0 ? "est. " + Number(t.total).toFixed(2) : "0.00"}" /></div>
+        <div class="field"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:22px"><input type="checkbox" name="clear" checked /> Clear checked items</label></div>
+        <div class="field full" style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save trip</button>
+        </div>
+      </form>
+    `);
+    document.getElementById("shop-finish-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const prices = {};
+      f.querySelectorAll("[data-fin-price]").forEach((inp) => { if (inp.value !== "") prices[inp.dataset.finPrice] = Number(inp.value); });
+      const body = { store: f.store.value, date: f.date.value, prices, actual_total: f.actual_total.value === "" ? null : Number(f.actual_total.value), clear_checked: f.clear.checked };
+      const res = await api(`/api/shopping/lists/${lst.id}/finish-trip`, { method: "POST", body: JSON.stringify(body) });
+      closeModal();
+      toast(`Trip saved (est. ${V.money(res.est_total)}${res.actual_total != null ? `, paid ${V.money(res.actual_total)}` : ""}). ${res.prices_saved} price${res.prices_saved === 1 ? "" : "s"} remembered.`);
       await loadAndRenderShopping();
     };
   }
@@ -28305,6 +28378,23 @@ Script.complete();`;
       toast(`Cleared ${res.deleted || 0} checked item(s).`);
       await loadAndRenderShopping();
     };
+    document.querySelectorAll("[data-shop-sugg]").forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/shopping/items/${b.dataset.shopSugg}`, { method: "PUT", body: JSON.stringify({ est_price: Number(b.dataset.shopSuggPrice), price_source: "history" }) });
+        await loadAndRenderShopping();
+      };
+    });
+    document.querySelectorAll("[data-shop-trip-del]").forEach((b) => {
+      b.onclick = async () => {
+        if (!confirm("Delete this trip record? (Prices it taught LifeLedger are kept.)")) return;
+        await api(`/api/shopping/trips/${b.dataset.shopTripDel}`, { method: "DELETE" });
+        await loadAndRenderShopping();
+      };
+    });
+    const smartBtn = document.getElementById("btn-shop-smart");
+    if (smartBtn) smartBtn.onclick = () => openShoppingSmartModal();
+    const finBtn = document.getElementById("btn-shop-finish");
+    if (finBtn) finBtn.onclick = () => openShoppingFinishModal();
     const delListBtn = document.getElementById("btn-shop-del-list");
     if (delListBtn) delListBtn.onclick = async () => {
       if (!confirm("Delete this shopping list and all its items?")) return;
