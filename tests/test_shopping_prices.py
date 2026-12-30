@@ -19,6 +19,7 @@ import tempfile
 import threading
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -266,6 +267,40 @@ class SmartPricingOn(_Http):
         items = {i["id"]: i for i in self.call("GET", f"/api/shopping?list_id={lid}")["items"]}
         self.assertEqual((items[bad]["product_url"], items[bad]["upc"]), ("", "012345"))
         self.assertEqual(items[good]["product_url"], "https://example.com/p/1")
+
+
+class LiveLookupRecording(_Http):
+    """A price the user picked from a live lookup (Kroger / Open Prices) is remembered only with Smart pricing on."""
+
+    def _hist(self, name: str) -> list:
+        return self.call("GET", f"/api/shopping/prices?name={urllib.parse.quote(name)}")["prices"]
+
+    def test_not_remembered_while_smart_pricing_is_off(self) -> None:
+        lid = self.call("POST", "/api/shopping/lists", {"name": "Groceries"})["id"]
+        self.call("POST", "/api/shopping/items", {"list_id": lid, "name": "Cracker cuts", "est_price": 7.49, "price_source": "openprices", "upc": "0725439803595"})
+        self.assertEqual(self._hist("Cracker cuts"), [])
+
+    def test_remembered_with_store_source_and_barcode_when_on(self) -> None:
+        self.smart(True)
+        lid = self.call("POST", "/api/shopping/lists", {"name": "Groceries"})["id"]
+        iid = self.call("POST", "/api/shopping/items", {"list_id": lid, "name": "Milk", "store": "Test Kroger", "upc": "0001111041700"})["id"]
+        for _ in range(2):   # the same price twice is stored once (only a CHANGED price is a new observation)
+            self.call("PUT", f"/api/shopping/items/{iid}", {"est_price": 2.99, "price_source": "kroger"})
+        rows = self._hist("milk")
+        self.assertEqual([(r["store"], r["unit_price"], r["source"], r["upc"]) for r in rows], [("Test Kroger", 2.99, "kroger", "0001111041700")])
+        self.call("PUT", f"/api/shopping/items/{iid}", {"est_price": 3.19, "price_source": "kroger"})
+        self.assertEqual(len(self._hist("milk")), 2)
+
+    def test_unknown_price_source_from_a_client_is_sanitised(self) -> None:
+        self.smart(True)
+        lid = self.call("POST", "/api/shopping/lists", {"name": "Groceries"})["id"]
+        r = self.call("POST", "/api/shopping/items", {"list_id": lid, "name": "Tea", "est_price": 4, "price_source": "<script>x"})
+        self.assertEqual(r["price_source"], "manual")
+        iid = r["id"]
+        self.call("PUT", f"/api/shopping/items/{iid}", {"est_price": 5, "price_source": "<script>x"})
+        item = next(i for i in self.call("GET", f"/api/shopping?list_id={lid}")["items"] if i["id"] == iid)
+        self.assertEqual(item["price_source"], "manual")
+        self.assertEqual(self._hist("tea"), [])
 
 
 class BackupRoundTrip(_Http):

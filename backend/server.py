@@ -293,7 +293,9 @@ from .shopping import (
     history_enabled as shopping_history_enabled,
     item_key as shopping_item_key,
     load_price_history as shopping_load_price_history,
+    LOOKUP_SOURCES as SHOPPING_LOOKUP_SOURCES,
     parse_quick_item,
+    record_price as shopping_record_price,
     suggest_price as shopping_suggest_price,
 )
 
@@ -8305,7 +8307,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     aisle = str(body.get("aisle") or parsed_item["aisle"] or "Other").strip()[:40]
                     item_store = str(body.get("store") or "").strip()[:80]
                     price = max(0.0, _to_float(body.get("est_price"), 0.0))
-                    price_source = "manual" if price > 0 else ""
+                    price_source = ((str(body.get("price_source") or "") if str(body.get("price_source") or "") in SHOPPING_LOOKUP_SOURCES else "manual") if price > 0 else "")
                     price_when = dt.date.today().isoformat() if price > 0 else ""
                     if price <= 0 and shopping_history_enabled(conn):
                         # Pre-fill from what you paid before (latest at this store, else the recent median).
@@ -8335,6 +8337,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                             price_when,
                         ),
                     )
+                    if price_source in SHOPPING_LOOKUP_SOURCES:
+                        shopping_record_price(conn, parsed_item["name"], item_store, price, unit, _shop_clean_upc(body.get("upc")), price_source)
                     conn.commit()
                     self._send_json({"ok": True, "id": cur.lastrowid, "parsed": parsed_item, "est_price": price, "price_source": price_source}, 201)
                     return
@@ -10544,6 +10548,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     p_when = d.get("price_updated_at") or ""
                     if "est_price" in body and abs(new_price - float(d["est_price"] or 0.0)) > 1e-9:
                         p_source = str(body.get("price_source") or ("manual" if new_price > 0 else ""))[:16]
+                        if p_source not in ("manual", "history", "trip", *SHOPPING_LOOKUP_SOURCES):
+                            p_source = "manual" if new_price > 0 else ""
                         p_when = dt.date.today().isoformat() if new_price > 0 else ""
                     conn.execute(
                         """UPDATE shopping_items SET list_id=?, name=?, quantity=?, unit=?, aisle=?, store=?, est_price=?, priority=?, is_checked=?, notes=?,
@@ -10567,6 +10573,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                             iid,
                         ),
                     )
+                    price_changed = abs(new_price - float(d["est_price"] or 0.0)) > 1e-9
+                    if price_changed and new_price > 0 and p_source in SHOPPING_LOOKUP_SOURCES:
+                        shopping_record_price(conn, (body.get("name") or d["name"]).strip(), str(body.get("store") if body.get("store") is not None else d["store"]),
+                                              new_price, str(d.get("unit") or ""), _shop_clean_upc(body.get("upc")) if body.get("upc") is not None else (d.get("upc") or ""), p_source)
                     conn.commit()
                     self._send_json({"ok": True, "id": iid})
                     return

@@ -316,6 +316,24 @@ def finish_trip(conn: sqlite3.Connection, list_id: int, body: dict[str, Any]) ->
     return {"ok": True, "trip_id": trip_id, "est_total": est["total"], "actual_total": actual, "prices_saved": saved, "cleared": cleared}
 
 
+LOOKUP_SOURCES = ("kroger", "openprices")
+
+
+def record_price(conn: sqlite3.Connection, name: str, store: str, unit_price: float, unit: str = "", upc: str = "",
+                 source: str = "manual", date: str | None = None) -> bool:
+    """Remember one observed price (e.g. a store price the user picked from a live lookup). Only when Smart pricing is on."""
+    price = round2(unit_price)
+    if price <= 0 or not history_enabled(conn) or not item_key(name):
+        return False
+    conn.execute(
+        """INSERT INTO shopping_prices (item_key, name, store, unit_price, unit, upc, observed_date, source, trip_id, is_demo)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 0)""",
+        (item_key(name), str(name)[:140], str(store or "").strip()[:80], price, str(unit or "")[:24], str(upc or "")[:32],
+         str(date or dt.date.today().isoformat())[:10], source if source in ("manual", "trip", *LOOKUP_SOURCES) else "manual"),
+    )
+    return True
+
+
 def trip_stats(trips: list[dict[str, Any]]) -> dict[str, Any]:
     """How good the estimates were: average absolute error (%) over trips that have a receipt total."""
     errs = []

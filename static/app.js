@@ -218,7 +218,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.0.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.0.1"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -25281,7 +25281,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.0.0";
+      s.src = "/ai_assistant.js?v=13.0.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -28198,6 +28198,49 @@ Script.complete();`;
     }
   }
 
+  async function shopRunLookup(frm, cfg) {
+    const box = document.getElementById("shop-lookup-res");
+    const name = String(frm.name.value || "").trim();
+    const upc = String((frm.upc && frm.upc.value) || "").replace(/\D/g, "");
+    if (name.length < 2 && !upc) { box.textContent = "Type the item name first."; return; }
+    box.textContent = "Looking up…";
+    const info = await shopLiveInfo(true);
+    if (!info) { box.textContent = SHOP_LIVE_UNAVAILABLE; return; }
+    box.textContent = "";
+    const addNote = (t) => { const n = document.createElement("div"); n.textContent = t; box.appendChild(n); };
+    const addPick = (label, fn) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "btn btn-ghost btn-sm"; b.style.cssText = "display:block;margin:3px 0;text-align:left;max-width:100%;white-space:normal";
+      b.textContent = label; b.onclick = () => { fn(); box.textContent = "Filled in. Adjust it if you like, then Save Item."; };
+      box.appendChild(b);
+    };
+    const setPrice = (price, source) => { frm.est_price.value = Number(price).toFixed(2); if (frm.price_source) frm.price_source.value = source; };
+    if (info.kroger && info.kroger.enabled) {
+      if (!cfg.kroger_location_id) addNote("Pick your Kroger-family store first (💡 Smart pricing → Find stores).");
+      else {
+        const q = upc ? `productId=${upc}` : `term=${shopEnc(name)}`;
+        const r = await shopLive(`/sync/v1/prices/kroger/products?${q}&locationId=${encodeURIComponent(cfg.kroger_location_id)}`);
+        if (!r.ok) addNote(r.error);
+        else if (!(r.data.results || []).length) addNote(`Kroger found no priced match${r.data.no_price ? ` (${r.data.no_price} had no price at your store)` : ""}.`);
+        (r.ok ? r.data.results || [] : []).forEach((x) => addPick(`${x.brand ? x.brand + " " : ""}${x.name}${x.size ? " · " + x.size : ""} — $${Number(x.price).toFixed(2)}${x.promo > 0 && x.promo < x.regular ? " (sale)" : ""} · Kroger`, () => {
+          setPrice(x.price, "kroger");
+          if (frm.upc && x.upc) frm.upc.value = x.upc;
+          if (!frm.store.value) frm.store.value = cfg.kroger_location_name || "Kroger";
+        }));
+      }
+    }
+    if (cfg.openprices_enabled && info.openprices && info.openprices.enabled) {
+      if (upc.length < 8) addNote("Open Prices needs the item's barcode (fill the Barcode field).");
+      else {
+        const r = await shopLive(`/sync/v1/prices/openprices?code=${upc}`);
+        if (!r.ok) addNote(r.error);
+        else if (!(r.data.prices || []).length) addNote("Open Prices has no US prices for that barcode yet.");
+        (r.ok ? r.data.prices || [] : []).forEach((x) => addPick(`Community price $${Number(x.price).toFixed(2)}${x.store ? " · " + x.store : ""}${x.city ? ", " + x.city : ""} · ${x.date}${x.discounted ? " (sale)" : ""}`, () => setPrice(x.price, "openprices")));
+      }
+    }
+    if (!box.childNodes.length) addNote("Nothing to look up with the current settings.");
+  }
+
   function openShoppingItemModal(existing = null) {
     const d = state.lastData.shopping || { lists: [], aisles: [] };
     const smartOn = !!(d.config && d.config.history_enabled);
@@ -28216,6 +28259,8 @@ Script.complete();`;
         <div class="field"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" name="taxable" ${Number(it.taxable) === 0 ? "" : "checked"} /> Add sales tax to this item</label></div>
         <div class="field"><label>Barcode (UPC, optional)</label><input name="upc" inputmode="numeric" value="${esc(it.upc || "")}" placeholder="digits only" /></div>
         <div class="field full"><label>Product link (optional)</label><input name="product_url" type="url" value="${esc(it.product_url || "")}" placeholder="https://… (your own bookmark, for a quick price check)" /></div>` : ""}
+        ${smartOn && d.config && d.config.live_prices_enabled ? `
+        <div class="field full"><button type="button" class="btn btn-ghost btn-sm" id="shop-lookup-btn">🔎 Look up price</button><div id="shop-lookup-res" class="muted" style="font-size:12px;margin-top:6px"></div><input type="hidden" name="price_source" value="${esc(it.price_source || "")}" /></div>` : ""}
         <div class="field full"><label>Notes</label><textarea name="notes" rows="2">${esc(it.notes || "")}</textarea></div>
         <div class="field full" style="display:flex;justify-content:flex-end;gap:8px">
           <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
@@ -28223,6 +28268,12 @@ Script.complete();`;
         </div>
       </form>
     `);
+    const lookupBtn = document.getElementById("shop-lookup-btn");
+    if (lookupBtn) {
+      const frm = document.getElementById("shop-item-form");
+      frm.est_price.addEventListener("input", () => { if (frm.price_source) frm.price_source.value = "manual"; });
+      lookupBtn.onclick = () => shopRunLookup(frm, d.config || {});
+    }
     document.getElementById("shop-item-form").onsubmit = async (e) => {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(e.target).entries());
@@ -28236,6 +28287,27 @@ Script.complete();`;
     };
   }
 
+  /* ---- Optional live price lookups (Kroger store prices, Open Prices hints). Off by default; goes through the sync server's
+   * stateless relay, so only the search words / barcode / store id / ZIP leave the machine, and only when the user asks. ---- */
+  const shopEnc = (v) => encodeURIComponent(String(v || "").replace(/[^\w\s&'.,%/+-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60)).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+  async function shopLive(path) {
+    try {
+      const r = await syncRelay("GET", path);
+      return { ok: !!(r && r.ok), data: (r && r.data) || {}, error: r && r.ok ? "" : ((r && r.data && r.data.error) || "Lookup failed.") };
+    } catch (err) {
+      return { ok: false, data: {}, error: (err && err.message) || "Could not reach your sync server." };
+    }
+  }
+  async function shopLiveInfo(force = false) {
+    const c = state.shopLiveInfo;
+    if (!force && c && Date.now() - c.t < 60000) return c.info;
+    const r = await shopLive("/sync/v1/prices/info");
+    const info = r.ok && r.data && r.data.any_enabled ? r.data : null;
+    state.shopLiveInfo = { t: Date.now(), info };
+    return info;
+  }
+  const SHOP_LIVE_UNAVAILABLE = "Not available: sign in to your sync server (Settings → Sync) and ask its admin to turn on Shopping price lookups (Admin Console).";
+
   function openShoppingSmartModal() {
     const d = state.lastData.shopping || {};
     const cfg = d.config || {};
@@ -28246,18 +28318,58 @@ Script.complete();`;
         <div class="field full"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" name="on" ${cfg.history_enabled ? "checked" : ""} /> <b>Use Smart pricing</b></label></div>
         <div class="field"><label>Sales tax rate (%)</label><input type="number" name="tax" step="0.01" min="0" max="100" value="${esc(String(cfg.tax_rate || 0))}" /><div class="muted" style="font-size:11.5px">0 = don't add tax. Items can be marked "no tax" (e.g. groceries in many states).</div></div>
         ${adv ? `<div class="field"><label>Safety buffer (%)</label><input type="number" name="buf" step="0.5" min="0" max="100" value="${esc(String(cfg.buffer_pct || 0))}" /><div class="muted" style="font-size:11.5px">Rounds the total up for surprises.</div></div>` : ""}
+        <div class="field full" style="border-top:1px solid var(--border-subtle);padding-top:10px">
+          <div style="font-weight:700">🔎 Live price lookups (optional)</div>
+          <div class="muted" style="font-size:12px;margin:2px 0 6px">Look up a store's price while you add an item. Searches go through your LifeLedger sync server, which stores nothing; only the item name, barcode or ZIP code is sent to Kroger or Open Prices, and only when you tap Look up. Off by default. Walmart can't be supported (it has no price API for individuals and blocks scrapers).</div>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" name="live" ${cfg.live_prices_enabled ? "checked" : ""} /> Use live lookups</label>
+          <div class="muted" id="shop-live-status" style="font-size:12px;margin:4px 0">Checking your sync server…</div>
+          <div class="muted" style="font-size:12px">Kroger-family store (Kroger, Ralphs, Fred Meyer, King Soopers, Smith's, Fry's, Harris Teeter…): <b>${esc(cfg.kroger_location_name || "none picked")}</b></div>
+          <div style="display:flex;gap:6px;margin-top:4px"><input name="zip" inputmode="numeric" maxlength="5" placeholder="ZIP" style="width:90px" /><button type="button" class="btn btn-ghost btn-sm" id="shop-find-stores">Find stores</button></div>
+          <select name="store_pick" style="display:none;margin-top:6px;max-width:100%"></select>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:8px"><input type="checkbox" name="op" ${cfg.openprices_enabled ? "checked" : ""} /> Also show Open Prices hints (free community prices by barcode, thin US coverage)</label>
+        </div>
         <div class="field full" style="display:flex;justify-content:flex-end;gap:8px">
           <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
           <button type="submit" class="btn btn-primary">Save</button>
         </div>
       </form>
     `);
+    const liveForm = document.getElementById("shop-smart-form");
+    const syncLive = () => { liveForm.live.disabled = !liveForm.on.checked; };
+    liveForm.on.onchange = syncLive;
+    syncLive();
+    shopLiveInfo(true).then((info) => {
+      const st = document.getElementById("shop-live-status");
+      if (!st) return;
+      st.textContent = info ? `Available on your server: ${[info.kroger && info.kroger.enabled ? "Kroger store prices" : "", info.openprices && info.openprices.enabled ? "Open Prices hints" : ""].filter(Boolean).join(" + ")}.` : SHOP_LIVE_UNAVAILABLE;
+    });
+    document.getElementById("shop-find-stores").onclick = async () => {
+      const zip = String(liveForm.zip.value || "").trim();
+      if (!/^\d{5}$/.test(zip)) { toast("Enter a 5-digit ZIP code.", true); return; }
+      const r = await shopLive(`/sync/v1/prices/kroger/locations?zip=${zip}`);
+      if (!r.ok) { toast(r.error, true); return; }
+      const stores = r.data.stores || [];
+      const sel = liveForm.store_pick;
+      sel.innerHTML = stores.length ? stores.map((x) => `<option value="${esc(x.id)}" data-name="${esc(`${x.name}${x.city ? " (" + x.city + ")" : ""}`)}">${esc(x.name)} — ${esc(x.address)}, ${esc(x.city)}</option>`).join("") : "";
+      sel.style.display = stores.length ? "" : "none";
+      toast(stores.length ? "Pick your store from the list, then Save." : "No Kroger-family stores found near that ZIP.", !stores.length);
+    };
     document.getElementById("shop-smart-form").onsubmit = async (e) => {
       e.preventDefault();
       const f = e.target;
       const clamp = (v) => Math.min(100, Math.max(0, Number(v) || 0));
-      const patch = { feature_shopping_price_history_enabled: f.on.checked, shopping_tax_rate: String(clamp(f.tax.value)) };
+      const patch = {
+        feature_shopping_price_history_enabled: f.on.checked,
+        shopping_tax_rate: String(clamp(f.tax.value)),
+        feature_shopping_live_prices_enabled: f.on.checked && f.live.checked,
+        shopping_openprices_enabled: f.op.checked,
+      };
       if (f.buf) patch.shopping_tax_buffer_pct = String(clamp(f.buf.value));
+      const pick = f.store_pick;
+      if (pick && pick.style.display !== "none" && pick.value) {
+        patch.shopping_kroger_location_id = pick.value;
+        patch.shopping_kroger_location_name = pick.selectedOptions[0].dataset.name || "";
+      }
       state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
       closeModal();
       toast(f.on.checked ? "Smart pricing is on." : "Smart pricing is off. Saved prices are kept.");
@@ -28391,6 +28503,29 @@ Script.complete();`;
         await loadAndRenderShopping();
       };
     });
+    const refBtn = document.getElementById("btn-shop-refresh");
+    if (refBtn) refBtn.onclick = async () => {
+      const d = state.lastData.shopping || {};
+      const cfg = d.config || {};
+      const its = (d.items || []).filter((i) => Number(i.list_id) === Number(state.shoppingListId) && !i.is_checked && i.upc).slice(0, 30);
+      const info = await shopLiveInfo(true);
+      if (!info || !(info.kroger && info.kroger.enabled)) { toast("Live Kroger prices aren't available right now.", true); return; }
+      refBtn.disabled = true;
+      let changed = 0, same = 0, missed = 0;
+      for (const it of its) {
+        const r = await shopLive(`/sync/v1/prices/kroger/products?productId=${encodeURIComponent(it.upc)}&locationId=${encodeURIComponent(cfg.kroger_location_id)}`);
+        if (!r.ok) { missed++; if (/too many/i.test(r.error)) break; continue; }
+        const strip = (v) => String(v || "").replace(/^0+/, "");
+        const hit = (r.data.results || []).find((x) => strip(x.upc) === strip(it.upc));
+        if (!hit || !(hit.price > 0)) { missed++; continue; }
+        if (Math.abs(hit.price - Number(it.est_price || 0)) < 0.005) { same++; continue; }
+        await api(`/api/shopping/items/${it.id}`, { method: "PUT", body: JSON.stringify({ est_price: hit.price, price_source: "kroger", store: it.store || cfg.kroger_location_name || "Kroger" }) });
+        changed++;
+        await new Promise((res) => setTimeout(res, 120));
+      }
+      toast(`Kroger prices: ${changed} updated, ${same} unchanged${missed ? `, ${missed} not found` : ""}.`);
+      await loadAndRenderShopping();
+    };
     const smartBtn = document.getElementById("btn-shop-smart");
     if (smartBtn) smartBtn.onclick = () => openShoppingSmartModal();
     const finBtn = document.getElementById("btn-shop-finish");
