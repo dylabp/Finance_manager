@@ -12,6 +12,7 @@
     workTab: (() => { try { return localStorage.getItem("ll_work_tab") || "overview"; } catch { return "overview"; } })(),
     gigPlat: "all",
     acctTab: "accounts", // Accounts & Debts tabs: accounts | credit (in-memory; sidebar click resets to accounts)
+    metricsTab: (() => { try { return localStorage.getItem("ll_metrics_tab") === "money" ? "money" : "trends"; } catch { return "trends"; } })(), // Metrics & Trends tabs: trends (default) | money; the last one used is remembered
     dashTab: "dashboard", // Finance Dashboard tabs: dashboard | plans (in-memory; sidebar click resets to dashboard)
     mode: "basic",
     range: "3M",
@@ -152,7 +153,7 @@
     my_day: ["My Day at a Glance", () => "Everything due, scheduled & overdue today in one calm view"],
     daily_checkin: ["Daily Check-In", () => "Quick end-of-day log for spending, wellness, activity & reflection"],
     overview: ["Finance Dashboard", () => state.dashTab === "plans" ? "Debt payoff, school financing, car, savings, home & retirement plans — E2EE synced" : (state.mode === "basic" ? "Weekly pay, spending & bills at a glance" : state.mode === "analyst" ? "Full balance sheet, velocity & deep analyst metrics" : "Total net worth & wealth snapshot")],
-    metrics: ["Metrics & Trends", () => "Interactive analytics of earning, spending & cash flow"],
+    metrics: ["Metrics & Trends", () => state.metricsTab === "money" ? "Interactive analytics of earning, spending & cash flow" : "How things are changing over time across the parts of LifeLedger you use"],
     transactions: ["Transactions & Bills", () => "Ledger, file imports, recurring bills & subscriptions in one place"],
     subscriptions: ["Subscriptions & Bills", () => "Auto-renewals, recurring bills & automatic account pulls"],
     credit: ["Credit Monitoring", () => "Manual Equifax, Experian & TransUnion tracking + utilization targets"],
@@ -215,10 +216,9 @@
     dev_plans: ["Plans & GitHub Roadmap", () => "Multi-phase feature roadmap synced with Finance_manager & Life_Ledger_Server GitHub Issues"],
     ai_assistant: ["AI Assistant (Experimental)", () => "Opt-in Desktop AI • Hardware calculator, Ollama/API setup, non-sensitive context, pre-AI backups & review queue"],
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
-    trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.2.5"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.2.6"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2255,8 +2255,8 @@
   const DEFAULT_SB_ASSIGNMENTS = {
     complete_overview: "daily", my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily",
     reminders: "daily", planner: "daily", notes: "daily", shopping: "daily", wrapped: "daily",
-    overview: "money", transactions: "money", accounts: "money", trends: "daily",
-    goals: "money", credit: "money", investments: "money", metrics: "money",
+    overview: "money", transactions: "money", accounts: "money",
+    goals: "money", credit: "money", investments: "money", metrics: "daily",
     work: "work", paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
     "tree:wellness": "health", running: "sports", "tree:disc_golf": "sports",
     "tree:school": "school", "tree:vehicles": "vehicles", schedule: "daily",
@@ -2268,7 +2268,7 @@
   const DEFAULT_SB_PARENTS = {};
   // Keys that older saved sidebar layouts used: map them onto the current node keys.
   // School + Homework are one app now (tree:school); Homework is a child of the tree, not a sidebar node.
-  const SB_KEY_ALIASES = { financial_plans: "", credit: "", spark: "work", paystubs: "work", work_schedule: "work", "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "", vehicles: "tree:vehicles", routines: "" };
+  const SB_KEY_ALIASES = { financial_plans: "", credit: "", spark: "work", paystubs: "work", work_schedule: "work", "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "", vehicles: "tree:vehicles", routines: "", trends: "" };
 
   function _getSidebarLayout(s) {
     let raw = {};
@@ -2635,7 +2635,7 @@
     const _setTab = { household: "joint", my_data: "storage" }[b.dataset.view];
     if (_setTab) return state.view === "settings" && state.settingsTab === _setTab;
     if (b.dataset.view === "settings" && !b.dataset.settingsTab && state.view === "settings" && (state.settingsTab === "joint" || state.settingsTab === "storage")) return false;
-    const _tabOfView = { wellness: state.wellnessTab, running: state.runTab, disc_golf: state.dgTab, school: state.schoolTab || "overview", vehicles: state.vehicleTab || "garage", accounts: state.acctTab || "accounts" };
+    const _tabOfView = { wellness: state.wellnessTab, running: state.runTab, disc_golf: state.dgTab, school: state.schoolTab || "overview", vehicles: state.vehicleTab || "garage", accounts: state.acctTab || "accounts", metrics: state.metricsTab };
     if (b.dataset.subtab) {
       return b.dataset.view === state.view && (b.dataset.subtab === _tabOfView[b.dataset.view] || Boolean(b.dataset.subtabAlso && b.dataset.subtabAlso === _tabOfView[b.dataset.view]));
     }
@@ -2753,6 +2753,7 @@
     else if (view === "vehicles") state.vehicleTab = tab;
     else if (view === "running") state.runTab = tab;
     else if (view === "accounts") state.acctTab = tab === "credit" ? "credit" : "accounts";
+    else if (view === "metrics") setMetricsTab(tab);
   }
 
   /** Build the sidebar drawers from the module catalog (static/module_catalog.js). Rebuilds a drawer's buttons only when its sub-tab set changes. */
@@ -3015,6 +3016,8 @@
     // Financial Plans is a tab of the Finance Dashboard, not its own app.
     if (state.view === "financial_plans") { state.view = "overview"; state.dashTab = "plans"; }
     if (state.view === "k401") { state.view = "investments"; state.invTab = "k401"; }
+    // Trends is the first tab of Metrics & Trends, not its own app (old links, search, Home tiles and saved layouts still say "trends").
+    if (state.view === "trends") { state.view = "metrics"; state.metricsTab = "trends"; }
     // Credit is a tab of Accounts & Debts, not its own app (old links, search, Home tiles and saved layouts still say "credit").
     if (state.view === "credit") { state.view = "accounts"; state.acctTab = "credit"; }
     // Reminders & Tasks is one app: with only Routines switched on, its sidebar entry and Home tile open Routines.
@@ -3027,6 +3030,15 @@
     state.txTab = tab;
     // only the two everyday tabs are remembered; Import / Detectors are one-off visits
     if (tab === "ledger" || tab === "bills") { try { localStorage.setItem("ll_tx_tab", tab); } catch {} }
+  }
+  function setMetricsTab(tab) {
+    state.metricsTab = tab === "money" ? "money" : "trends";
+    try { localStorage.setItem("ll_metrics_tab", state.metricsTab); } catch {}
+  }
+  /** Which Metrics & Trends tabs are on: Trends follows feature_trends_enabled, Money follows the "metrics" section. */
+  function metricsAvail() {
+    const st = (state.meta && state.meta.settings) || {};
+    return { trends: st.feature_trends_enabled === "true", money: !getDisabledSections().has("metrics") };
   }
   function setInvTab(tab) {
     state.invTab = tab;
@@ -3046,6 +3058,7 @@
     if (state.view === "work" ? (disabled.has("spark") && disabled.has("paystubs") && disabled.has("work_schedule"))
       : state.view === "investments" ? (disabled.has("investments") && disabled.has("k401"))
       : state.view === "school" ? (disabled.has("school") && disabled.has("assignments"))
+      : state.view === "metrics" ? (disabled.has("metrics") && stAll.feature_trends_enabled !== "true")
       : disabled.has(state.view)) {
       state.view = "complete_overview";
     }
@@ -3100,14 +3113,15 @@
     }
     maybeAutoEnableTrends(stAll);
     maybeSocialAutoV6(stAll);
-    const trNavBtn = document.getElementById("nav-trends-btn");
-    if (trNavBtn) trNavBtn.classList.toggle("hidden", stAll.feature_trends_enabled !== "true");
     const socNavBtn = document.getElementById("nav-social-btn");
     if (socNavBtn) socNavBtn.classList.toggle("hidden", stAll.feature_social_enabled === "false");
     // Hide/show section-gated nav buttons & footer calendar button
     document.querySelectorAll("[data-section-key]").forEach((el) => {
       el.classList.toggle("hidden", disabled.has(el.dataset.sectionKey));
     });
+    // Metrics & Trends: shown while its Money tab (section "metrics") OR its Trends tab (feature_trends_enabled) is on
+    const mtNavBtn = document.getElementById("nav-metrics-btn");
+    if (mtNavBtn) mtNavBtn.classList.toggle("hidden", disabled.has("metrics") && stAll.feature_trends_enabled !== "true");
     // Merged apps: shown while ANY of their sections is on (e.g. Investments & Retirement = investments + k401)
     document.querySelectorAll("[data-section-keys]").forEach((el) => {
       const keys = String(el.dataset.sectionKeys).split(",").map((x) => x.trim()).filter(Boolean);
@@ -3311,13 +3325,40 @@
         state.accounts = data.accounts;
         content.innerHTML = V.renderDashHubHeader(state, { plans: hasPlans }) + (analyst ? V.renderAnalystPanel(analyst) : "") + V.renderOverview(data, state);
         requestAnimationFrame(() => drawOverviewCharts(data));
+      } else if (state.view === "metrics" && (() => { const av = metricsAvail(); if (av.trends && !av.money) state.metricsTab = "trends"; else if (av.money && !av.trends) state.metricsTab = "money"; return state.metricsTab === "trends"; })()) {
+        // Trends tab (cross-life board). Its tab bar only shows while the Money tab is on too.
+        const c = document.getElementById("content");
+        if (c && window.LL_TRENDS) {
+          c.innerHTML = V.renderMetricsHubHeader(state, metricsAvail()) + `<div class="card muted" id="metrics-trends-host">Loading trends…</div>`;
+          let tables = {};
+          try { tables = await api("/api/trends/data"); } catch (err) { toast(err.message, true); }
+          const host = document.getElementById("metrics-trends-host");
+          if (host && state.view === "metrics" && state.metricsTab === "trends") {
+            const st = state.meta.settings || {};
+            const dis = new Set(String(st.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
+            const on = new Set();
+            if (!dis.has("wellness")) on.add("wellness");
+            if (!dis.has("running")) on.add("running");
+            if (!dis.has("school")) on.add("school");
+            host.className = "";
+            host.innerHTML = "";
+            window.LL_TRENDS.mount(host, {
+              getTables: () => tables,
+              modulesOn: () => on,
+              mode: () => st.mode || "basic",
+              todayIso: () => todayISO(),
+              loadConfig: () => { try { return st.trends_config ? JSON.parse(st.trends_config) : null; } catch (_) { return null; } },
+              saveConfig: async (cfg) => { st.trends_config = JSON.stringify(cfg); try { await api("/api/settings", { method: "PUT", body: JSON.stringify({ trends_config: st.trends_config }) }); } catch (err) { toast(err.message, true); } },
+            });
+          }
+        }
       } else if (state.view === "metrics") {
         const [data, analyst] = await Promise.all([
           api(`/api/metrics?range=${encodeURIComponent(state.range)}`),
           state.mode === "analyst" ? api(`/api/analyst?range=${encodeURIComponent(state.range)}`) : Promise.resolve(null),
         ]);
         state.lastData.metrics = data;
-        content.innerHTML = (analyst ? V.renderAnalystPanel(analyst) : "") + V.renderMetrics(data);
+        content.innerHTML = V.renderMetricsHubHeader(state, metricsAvail()) + (analyst ? V.renderAnalystPanel(analyst) : "") + V.renderMetrics(data);
         requestAnimationFrame(() => drawMetricsCharts(data));
       } else if (state.view === "transactions") {
         // One app, four tabs: Transactions · Bills & Subscriptions · Import · Smart Detectors (each follows its own toggle)
@@ -3742,28 +3783,6 @@
           } catch (err) {
             if (c) c.innerHTML = `<div class="card"><h3 class="neg">Failed to load AI module</h3><p class="muted">${V.esc(err.message || String(err))}</p></div>`;
           }
-        }
-      } else if (state.view === "trends") {
-        const c = document.getElementById("content");
-        if (c && window.LL_TRENDS) {
-          c.innerHTML = `<div class="card muted">Loading trends…</div>`;
-          let tables = {};
-          try { tables = await api("/api/trends/data"); } catch (err) { toast(err.message, true); }
-          const st = state.meta.settings || {};
-          const dis = new Set(String(st.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
-          const on = new Set();
-          if (!dis.has("wellness")) on.add("wellness");
-          if (!dis.has("running")) on.add("running");
-          if (!dis.has("school")) on.add("school");
-          c.innerHTML = "";
-          window.LL_TRENDS.mount(c, {
-            getTables: () => tables,
-            modulesOn: () => on,
-            mode: () => st.mode || "basic",
-            todayIso: () => todayISO(),
-            loadConfig: () => { try { return st.trends_config ? JSON.parse(st.trends_config) : null; } catch (_) { return null; } },
-            saveConfig: async (cfg) => { st.trends_config = JSON.stringify(cfg); try { await api("/api/settings", { method: "PUT", body: JSON.stringify({ trends_config: st.trends_config }) }); } catch (err) { toast(err.message, true); } },
-          });
         }
       } else if (state.view === "wrapped") {
         if (!state.wrappedUi) state.wrappedUi = { idx: 0, grid: false, playing: false, year: window.LifeLedgerWrapped ? window.LifeLedgerWrapped.getActiveYear() : new Date().getFullYear() };
@@ -4245,6 +4264,7 @@
   }
 
   function drawMetricsCharts(m) {
+    if (!document.getElementById("metrics-cashflow-bars")) return; // Trends tab is showing, not the Money charts
     const el = document.getElementById("metrics-nw-chart");
     if (el) {
       _drawRichFinanceHero(
@@ -11499,7 +11519,7 @@
 
         <div class="form-field full" style="border-bottom:1px solid var(--border-subtle);padding:6px 0 4px"><strong>4. v7.0 Smart Features &amp; Modules</strong></div>
         <div class="form-field full" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px">
-          <label class="checkbox-row"><input type="checkbox" name="feature_trends_enabled" ${s.feature_trends_enabled === "true" ? "checked" : ""} /> 📈 Trends page (changes over time)</label>
+          <label class="checkbox-row"><input type="checkbox" name="feature_trends_enabled" ${s.feature_trends_enabled === "true" ? "checked" : ""} /> 📈 Trends tab in Metrics &amp; Trends (changes over time)</label>
           <label class="checkbox-row"><input type="checkbox" name="exp_smart_detectors_enabled" ${s.exp_smart_detectors_enabled === "true" ? "checked" : ""} /> 🛰️ Smart Detectors (bills, dupes, fees)</label>
           <label class="checkbox-row"><input type="checkbox" name="exp_auto_categorize_on_sync" ${s.exp_auto_categorize_on_sync === "true" ? "checked" : ""} /> 🏷️ Auto-categorize on bank sync</label>
           <label class="checkbox-row"><input type="checkbox" name="exp_quick_links_enabled" ${s.exp_quick_links_enabled === "true" ? "checked" : ""} /> 🔗 Quick-Pay / bank app links</label>
@@ -20088,6 +20108,8 @@ Script.complete();`;
           state.runTab = navBtn.dataset.subtab;
         } else if (state.view === "accounts") {
           state.acctTab = navBtn.dataset.subtab === "credit" ? "credit" : "accounts";
+        } else if (state.view === "metrics") {
+          setMetricsTab(navBtn.dataset.subtab);
         }
       } else if (state.view === "accounts") {
         state.acctTab = "accounts"; // the plain sidebar / Home entry opens the Accounts tab
@@ -21037,6 +21059,8 @@ Script.complete();`;
     }
     const acctTabBtn = e.target.closest("[data-acct-tab]");
     if (acctTabBtn) { state.acctTab = acctTabBtn.dataset.acctTab === "credit" ? "credit" : "accounts"; renderCurrentView(); return; }
+    const metricsTabBtn = e.target.closest("[data-metrics-tab]");
+    if (metricsTabBtn) { setMetricsTab(metricsTabBtn.dataset.metricsTab); renderCurrentView(); return; }
     const dashTabBtn = e.target.closest("[data-dash-tab]");
     if (dashTabBtn) { state.dashTab = dashTabBtn.dataset.dashTab === "plans" ? "plans" : "dashboard"; renderCurrentView(); return; }
     const workTabBtn = e.target.closest("[data-work-tab]");
@@ -25655,7 +25679,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.2.5";
+      s.src = "/ai_assistant.js?v=13.2.6";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -26716,7 +26740,7 @@ Script.complete();`;
     api("/api/settings", { method: "PUT", body: JSON.stringify(changes) }).then(() => { Object.assign(state.meta.settings, changes); }).catch(() => {});
   }
 
-  // One-time: people using 2+ modules get the Trends page turned on (it only adds a menu item; they can switch it off in Settings and it stays off).
+  // One-time: people using 2+ modules get the Trends page turned on (it shows the Trends tab of Metrics & Trends; they can switch it off in Settings and it stays off).
   let _trendsAutoTried = false;
   function maybeAutoEnableTrends(st) {
     if (_trendsAutoTried || !st || st.trends_auto_checked === "true") return;
@@ -26727,8 +26751,7 @@ Script.complete();`;
     if (extra >= 1 && st.feature_trends_enabled !== "true") changes.feature_trends_enabled = "true";
     api("/api/settings", { method: "PUT", body: JSON.stringify(changes) }).then(() => {
       Object.assign(state.meta.settings, changes);
-      const b = document.getElementById("nav-trends-btn");
-      if (b) b.classList.toggle("hidden", state.meta.settings.feature_trends_enabled !== "true");
+      updateChrome();
     }).catch(() => {});
   }
 

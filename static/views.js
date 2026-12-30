@@ -318,7 +318,7 @@ window.PulseViews = (function () {
           </div>
           <div class="mt-16" style="display:flex;gap:8px">
             <button class="btn btn-primary btn-sm" style="flex:1" data-nav="transactions">⇄ Ledger &amp; Import</button>
-            <button class="btn btn-ghost btn-sm" style="flex:1" data-nav="metrics">∿ Deep Metrics</button>
+            <button class="btn btn-ghost btn-sm" style="flex:1" data-nav="metrics" data-subtab="money">∿ Deep Metrics</button>
           </div>
         </div>
       </div>
@@ -401,6 +401,14 @@ window.PulseViews = (function () {
     const tab = (state && state.dashTab) === "plans" ? "plans" : "dashboard";
     const tb = (key, label) => `<button type="button" class="subtab-btn ${tab === key ? "active" : ""}" data-dash-tab="${key}">${label}</button>`;
     return `<div class="card mb-16" id="dash-hub-header"><div class="subtabs">${tb("dashboard", "◈ Dashboard")}${tb("plans", "🗺️ Financial Plans")}</div></div>`;
+  }
+
+  // Metrics & Trends tabs: Trends · Money (each follows its own switch; one tab = no bar)
+  function renderMetricsHubHeader(state, avail) {
+    if (!avail || !avail.trends || !avail.money) return "";
+    const tab = (state && state.metricsTab) === "money" ? "money" : "trends";
+    const tb = (key, label) => `<button type="button" class="subtab-btn ${tab === key ? "active" : ""}" data-metrics-tab="${key}">${label}</button>`;
+    return `<div class="card mb-16" id="metrics-hub-header"><div class="subtabs">${tb("trends", "📈 Trends")}${tb("money", "💰 Money")}</div></div>`;
   }
 
   // Accounts & Debts tabs: Accounts · Credit (Credit follows its own toggle; one tab = no bar)
@@ -2524,7 +2532,7 @@ window.PulseViews = (function () {
     ["my_day", "My Day at a Glance", "Hub", "Calm daily sheet showing everything due, scheduled & overdue today"],
     ["daily_checkin", "Daily Check-In", "Hub", "Fast end-of-day log for transactions, wellness, habits & reflection"],
     ["email", "Mail (Zero-Storage)", "Hub", "Live multi-account IMAP/SMTP client — zero emails saved on disk, encrypted passwords only"],
-    ["metrics", "Metrics & Trends", "Finance", "Multi-chart analytics, savings rate & spending breakdowns"],
+    ["metrics", "Metrics & Trends: Money tab", "Finance", "Multi-chart money analytics, savings rate & spending breakdowns (the Trends tab has its own switch)"],
     ["subscriptions", "Subscriptions & Bills", "Finance", "Auto-renewals, recurring bills & automatic account pulls"],
     ["credit", "Credit (tab of Accounts & Debts)", "Finance", "Log Equifax / Experian / TransUnion scores yourself + live card utilization & paydown targets"],
     ["investments", "IRAs & Stocks", "Finance", "Holdings, daily price history, 1D gains/losses & IRA limits"],
@@ -3001,7 +3009,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.2.5")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.2.6")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6722,7 +6730,7 @@ window.PulseViews = (function () {
                 title: "Finance, Work & Taxes",
                 kind: "section",
                 items: [
-                  ["metrics", "∿ Metrics & Trends", "Multi-chart analytics & savings rates."],
+                  ["metrics", "∿ Metrics & Trends: Money tab", "A tab of Metrics & Trends — multi-chart money analytics & savings rates."],
                   ["subscriptions", "↻ Transactions & Bills: Bills & Subscriptions", "A tab of Transactions & Bills — recurring bills, auto-pay tracking & charge history."],
                   ["credit", "★ Credit Monitoring", "Equifax / Experian / TransUnion scores & utilization."],
                   ["investments", "↗ Investments: Stocks & IRAs", "A tab of Investments & Retirement — holdings, prices, 1D moves & IRA caps."],
@@ -8288,7 +8296,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.2.5")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.2.6")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8400,7 +8408,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.2.5")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.2.6")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9060,7 +9068,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.2.5",
+                  appVersion: diag.app_version || "11.2.6",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -16266,8 +16274,7 @@ window.PulseViews = (function () {
     { view: "overview", label: "Finance Dashboard", icon: "◈", grad: "linear-gradient(135deg,#22c55e,#15803d)" },
     { view: "transactions", label: "Transactions & Bills", icon: "⇄", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
     { view: "accounts", label: "Accounts & Debts", icon: "▤", grad: "linear-gradient(135deg,#06b6d4,#0e7490)" },
-    { view: "metrics", label: "Metrics & Trends", icon: "∿", grad: "linear-gradient(135deg,#8b5cf6,#6366f1)", sec: "metrics" },
-    { view: "trends", label: "Trends", icon: "📈", grad: "linear-gradient(135deg,#06b6d4,#0e7490)" },
+    { view: "metrics", label: "Metrics & Trends", icon: "∿", grad: "linear-gradient(135deg,#8b5cf6,#6366f1)" }, // shown while its Money tab (section "metrics") or Trends tab (feature_trends_enabled) is on: see appVisible
     { view: "goals", label: "Goals", icon: "◎", grad: "linear-gradient(135deg,#ec4899,#be185d)", sec: "goals" },
     { view: "credit", label: "Credit", icon: "★", grad: "linear-gradient(135deg,#38bdf8,#0369a1)", sub: "accounts.credit", sec: "credit" },
     { view: "investments", label: "Investments & Retirement", icon: "↗", grad: "linear-gradient(135deg,#10b981,#047857)", sec: "investments" },
@@ -16345,8 +16352,7 @@ window.PulseViews = (function () {
     help: "Guides & shortcuts",
     changelog: "Release notes & history",
     social: "Friends, feed & leaderboards",
-    metrics: "Earning, spending & cash flow charts",
-    trends: "How things change over time",
+    metrics: "Trends across your life + money charts",
   };
 
   /** Home-screen apps for these settings. Main apps always; sub-features (Meds, Cycle, Diet, Homework, and any
@@ -16376,7 +16382,7 @@ window.PulseViews = (function () {
     return a.settingsTab && a.settingsTab !== "general" ? `${a.view}:${a.settingsTab}` : String(a.view || "");
   }
 
-  const _DEAD_HOME_KEYS = new Set(["spark", "paystubs", "work_schedule", "financial_plans", "k401", "subscriptions", "smart_detectors"]);
+  const _DEAD_HOME_KEYS = new Set(["spark", "paystubs", "work_schedule", "financial_plans", "k401", "subscriptions", "smart_detectors", "trends"]);
   function parseHomeCustom(s) {
     let raw = {};
     try {
@@ -16562,7 +16568,7 @@ window.PulseViews = (function () {
       case "cycle_tracker": return s.feature_cycle_tracker_enabled === "true";
       case "diet_tracker": return s.feature_diet_tracker_enabled === "true";
       case "smart_detectors": return s.exp_smart_detectors_enabled === "true";
-      case "trends": return s.feature_trends_enabled === "true";
+      case "metrics": return !dis.has("metrics") || s.feature_trends_enabled === "true";
       case "wrapped": return Boolean(ctx.showWrapped);
       case "dev_plans": return s.dev_plans_tab_enabled === "true"; // same switch as the sidebar entry
       case "ai_assistant": return s.dev_ai_integration_enabled === "true";
@@ -17582,7 +17588,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.2.5";
+    const appVer = meta.app_version || "11.2.6";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -20085,6 +20091,7 @@ window.PulseViews = (function () {
     renderTxHubHeader,
     renderDashHubHeader,
     renderAcctHubHeader,
+    renderMetricsHubHeader,
     renderCredit,
     renderMyDay,
     renderCheckinSectionToggles,

@@ -5521,7 +5521,7 @@ html[data-custom-cols="4"] .grid.g-3 { grid-template-columns: repeat(4, minmax(0
 }
 
 /* =====================================================================
- * v11.2.5 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
+ * v11.2.6 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
  * (Windows 11, 10, 8, 7, Vista, XP, 98 — each with Light & Dark modes)
  * ===================================================================== */
 
@@ -6362,7 +6362,7 @@ html[data-sidebar-side="right"] .sidebar {
   transform: rotate(90deg);
 }
 
-/* ---- v11.2.5: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
+/* ---- v11.2.6: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
 html[data-card-style="elevated"] .card {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
   border-color: transparent;
@@ -6407,7 +6407,7 @@ html[data-bg-pattern="aurora_mesh"] body {
     radial-gradient(at 55% 95%, color-mix(in srgb, var(--purple, #a855f7) 11%, transparent) 0, transparent 50%);
 }
 
-/* 4 New Dual-Mode v11.2.5 Themes */
+/* 4 New Dual-Mode v11.2.6 Themes */
 [data-theme="emerald_ledger"][data-polarity="dark"] {
   --bg: #07120e; --surface: #0e1f18; --surface-2: #142c22; --sidebar-bg: #091712;
   --border: #1e4234; --border-subtle: #153126; --text: #ebf9f2; --text-secondary: #9ac9b4;
@@ -6451,7 +6451,7 @@ html[data-bg-pattern="aurora_mesh"] body {
   --accent-fg: #ffffff;
 }
 
-/* ---- v11.2.5: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
+/* ---- v11.2.6: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
 .ll-sim-exit-bar {
   position: fixed;
   top: 10px;

@@ -66,7 +66,7 @@
     { group: "Pages", icon: "🗄", title: "File Cabinet", subtitle: "Documents, scans, PDFs & drawers", view: "file_cabinet", kw: "file cabinet scans pdf documents receipts" },
     { group: "Pages", icon: "🔑", title: "Passwords", subtitle: "Encrypted password manager", view: "passwords", kw: "passwords logins credentials" },
     { group: "Pages", icon: "💽", title: "My Data & Storage", subtitle: "DB breakdown, cache & sync quota", view: "settings", settingsTab: "storage", kw: "storage data quota disk size" },
-    { group: "Pages", icon: "📊", title: "Analytics", subtitle: "Deep charts & cross-module insights", view: "metrics", kw: "analytics charts graphs reports" },
+    { group: "Pages", icon: "📊", title: "Metrics & Trends", subtitle: "Trends across your life + deep money charts", view: "metrics", kw: "analytics trends metrics charts graphs reports changes over time" },
     { group: "Pages", icon: "✨", title: "Year Wrapped", subtitle: "Annual replay across your life data", view: "wrapped", kw: "wrapped replay spotify annual year" },
     { group: "Pages", icon: "≡", title: "Changelog", subtitle: "Every LifeLedger release, beta & milestone", view: "changelog", kw: "changelog release notes updates history version whats new" },
 

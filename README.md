@@ -1,9 +1,9 @@
-# LifeLedger (`v13.2.5`)
+# LifeLedger (`v13.2.6`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v13.2.5` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v11.2.5`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v13.2.6` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v11.2.6`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -198,7 +198,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v13.2.5` (Current)** — Plaid brokerage buys/sells/contribution legs are internal money moves, not spending or income; Bank-side deposits to a brokerage count as invested, not spending; Same rule on dashboard, budgets, daily series, AI digest, KDE widget and the phone (`Life_Ledger_Server v11.2.5`).
+- **`v13.2.6` (Current)** — Trends and Metrics & Trends are now ONE app, Metrics & Trends, with two tabs: Trends (the cross-life board: money, health, running, disc golf, school) and Money (net worth, cash flow, spending and income donuts, merchants, takeaways). Nothing was removed; Metrics & Trends moved out of the Money sidebar group into the everyday group, since most of it is not about money; the separate Trends sidebar entry and Home tile are gone (old links still open the Trends tab); Phone: Analytics & Trends is now Metrics & Trends with 📈 Trends and 📊 Charts & Storage chips; the separate More → Trends row is gone; Each tab keeps its own on/off switch (Trends toggle, Metrics section); turning one off hides it and never deletes data (`Life_Ledger_Server v11.2.6`).
+- **`v13.2.5`** — Plaid brokerage buys/sells/contribution legs are internal money moves, not spending or income; Bank-side deposits to a brokerage count as invested, not spending; Same rule on dashboard, budgets, daily series, AI digest, KDE widget and the phone (`Life_Ledger_Server v11.2.5`).
 - **`v13.2.4`** — Settings no longer asks the backend about LifeLedger.exe on non-Windows; Desktop-shell status and Electron lookup skip all Windows file checks off Windows (`Life_Ledger_Server v11.2.4`).
 - **`v13.2.3`** — Desktop: View Profile now replaces the people list with the profile and a Back button, instead of rendering below the list; Phone: opening or leaving a profile scrolls to the top (`Life_Ledger_Server v11.2.3`).
 - **`v13.2.2`** — Fixed the PRODUCT_TRANSACTIONS consent error: banks linked for investments only (Robinhood) are no longer asked for transactions. LifeLedger learns each connection's products and shows 'Holdings only' instead of an error.; Re-linking a bank now updates your existing accounts and history instead of creating duplicates, on desktop and phone. Lost links heal themselves on the next sync.; New Reconnect button (Plaid Update Mode) for expired logins, plus an optional '+ Bank transactions' consent for banks that offer it.; New Settings > Bank Sync > Repair duplicates & unlinked: previews, then merges duplicate accounts and restores orphaned history without losing anything.; Phone and desktop now understand each other's Plaid bundle (account ids were spelled differently), and the sync server relay accepts additional_consented_products. (`Life_Ledger_Server v11.2.2`).

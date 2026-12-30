@@ -55,13 +55,27 @@ class NavGateTests(unittest.TestCase):
             {"settings": {"feature_mail_enabled": "false", "feature_joint_enabled": "false", "feature_social_enabled": "false"}, "ctx": {}},
         ]})["visible"]
         off, on, feat_off = r
-        for v in ("server_admin", "ai_assistant", "dev_plans", "wrapped", "trends", "everything", "cycle_tracker", "diet_tracker"):
+        for v in ("server_admin", "ai_assistant", "dev_plans", "wrapped", "everything", "cycle_tracker", "diet_tracker"):
             self.assertNotIn(v, off, f"{v} must be hidden by default (ribbon, dock and Home share this rule)")
-        for v in ("server_admin", "ai_assistant", "dev_plans", "wrapped", "trends", "everything"):
+        for v in ("server_admin", "ai_assistant", "dev_plans", "wrapped", "everything"):
             self.assertIn(v, on, f"{v} must show once its own switch is on")
         for v in ("email", "household", "social"):
             self.assertIn(v, off)
             self.assertNotIn(v, feat_off)
+
+    def test_metrics_and_trends_is_one_app_with_two_switches(self):
+        # Trends is the first tab of Metrics & Trends; the app shows while its Money tab (section "metrics") OR its Trends tab is on.
+        r = run({"cases": [
+            {"settings": {}, "disabled": []},
+            {"settings": {}, "disabled": ["metrics"]},
+            {"settings": {"feature_trends_enabled": "true"}, "disabled": ["metrics"]},
+        ]})
+        money_only, none_on, trends_only = r["visible"]
+        self.assertIn("metrics", money_only)
+        self.assertNotIn("metrics", none_on)
+        self.assertIn("metrics", trends_only)
+        for v in (money_only, none_on, trends_only):
+            self.assertNotIn("trends", v, "Trends is no longer its own Home app")
 
     def test_roadmap_follows_the_sidebar_switch(self):
         r = run({"cases": [{"settings": {"dev_plans_tab_enabled": "true"}}, {"settings": {"dev_plans_enabled": "true"}}]})["visible"]
@@ -77,7 +91,7 @@ class NavGateTests(unittest.TestCase):
         r = run({})
         keys = [v if lbl not in ("Themes",) else v + ":themes" for v, lbl in r["labels"]]
         self.assertEqual(len(keys), len(set(keys)))
-        for dead in ("subscriptions", "spark", "paystubs", "work_schedule", "financial_plans", "k401", "smart_detectors"):
+        for dead in ("subscriptions", "spark", "paystubs", "work_schedule", "financial_plans", "k401", "smart_detectors", "trends"):
             self.assertNotIn(dead, r["simpleViews"])
 
     def test_home_names_match_the_sidebar(self):
@@ -91,7 +105,7 @@ class NavGateTests(unittest.TestCase):
         c = run({"customs": [{
             "order": ["spark", "wellness", "paystubs", "k401"],
             "hidden": ["credit", "work_schedule", "financial_plans"],
-            "home_keys": ["subscriptions", "school"],
+            "home_keys": ["subscriptions", "trends", "school"],
             "groups": [{"id": "g1", "name": "Work", "keys": ["spark", "work"]}],
         }]})["custom"][0]
         self.assertEqual(c["order"], ["wellness"])
