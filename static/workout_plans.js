@@ -47,8 +47,8 @@
             Create a structured weekly plan, or import a <strong>CSV</strong>, <strong>PDF</strong> (like a Gemini-generated starter plan), or pasted text. Assign plans directly to your <strong>Routines &amp; Schedule</strong>!
           </div>
           <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
-            <button type="button" class="btn btn-primary" id="btn-wp-import">⇪ Import CSV / PDF / Text</button>
-            <button type="button" class="btn btn-ghost" id="btn-wp-new">+ Create Blank Plan</button>
+            <button type="button" class="btn btn-primary" id="btn-wp-import-empty">⇪ Import CSV / PDF / Text</button>
+            <button type="button" class="btn btn-ghost" id="btn-wp-new-empty">+ Create Blank Plan</button>
           </div>
         </div>`;
     } else {
@@ -415,8 +415,11 @@
       };
     };
 
-    const newBtn = document.getElementById("btn-wp-new");
-    if (newBtn) newBtn.onclick = () => openPlanModal(null);
+    // Unique ids: the empty-state card has its own "-empty" copies of the header buttons.
+    ["btn-wp-new", "btn-wp-new-empty"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.onclick = () => openPlanModal(null);
+    });
     const pdfFrame = document.getElementById("wp-pdf-frame");
     if (pdfFrame && sel && sel.source_pdf_base64) {
       try { pdfFrame.src = _b64ToPdfBlobUrl(sel.source_pdf_base64); } catch {}
@@ -439,8 +442,10 @@
       toast("Attached PDF removed.");
       renderCurrentView();
     };
-    const impBtn = document.getElementById("btn-wp-import");
-    if (impBtn) impBtn.onclick = openImportModal;
+    ["btn-wp-import", "btn-wp-import-empty"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.onclick = openImportModal;
+    });
     const editBtn = document.getElementById("btn-wp-edit");
     if (editBtn && sel) editBtn.onclick = () => openPlanModal(sel);
     const addItBtn = document.getElementById("btn-wp-add-item");

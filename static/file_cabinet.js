@@ -248,8 +248,8 @@
             Store PDFs, scans, receipts, warranties, IDs, and tax papers neatly inside local drawers. Sync is <strong>OFF by default</strong> — turn it on anytime with optional secondary double-encryption.
           </div>
           <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
-            <button type="button" class="btn btn-primary" id="btn-cab-wizard">🧭 Run Setup Wizard</button>
-            <button type="button" class="btn btn-ghost" id="btn-cab-add-file">+ Add First File / Scan</button>
+            <button type="button" class="btn btn-primary" id="btn-cab-wizard-empty">🧭 Run Setup Wizard</button>
+            <button type="button" class="btn btn-ghost" id="btn-cab-add-file-empty">+ Add First File / Scan</button>
           </div>
         </div>`;
     } else if (cfg.layout === "list") {
@@ -779,12 +779,16 @@
       drawStep();
     };
 
-    const wiz1 = document.getElementById("btn-cab-wizard");
-    if (wiz1) wiz1.onclick = openWizard;
-    const wiz2 = document.getElementById("btn-cab-wizard-banner");
-    if (wiz2) wiz2.onclick = openWizard;
-    const addFileBtn = document.getElementById("btn-cab-add-file");
-    if (addFileBtn) addFileBtn.onclick = () => openFileModal(null);
+    // Every id must be unique in the page (getElementById only returns the first match), so the
+    // empty-state card uses its own "-empty" ids and each one is bound here.
+    ["btn-cab-wizard", "btn-cab-wizard-empty", "btn-cab-wizard-banner"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.onclick = openWizard;
+    });
+    ["btn-cab-add-file", "btn-cab-add-file-empty"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.onclick = () => openFileModal(null);
+    });
     const addDrBtn = document.getElementById("btn-cab-add-drawer");
     if (addDrBtn) addDrBtn.onclick = () => openDrawerModal(null);
     const setBtn = document.getElementById("btn-cab-settings");

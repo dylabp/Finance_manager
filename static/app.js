@@ -218,7 +218,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.0.4"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.0.5"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -15337,7 +15337,7 @@ Script.complete();`;
         ui_card_opacity: opRng?.value || "100",
         ui_bg_image: document.getElementById("inp-bg-image")?.value || "",
         ui_card_style: document.getElementById("sel-card-style")?.value || "solid",
-        ui_border_style: document.getElementById("sel-border-style")?.value || "default",
+        ui_border_style: document.getElementById("sel-ui-border-style")?.value || "default",
         ui_font_family: document.getElementById("sel-font-family")?.value || "system",
         ui_bg_pattern: document.getElementById("sel-bg-pattern")?.value || "none",
         ui_custom_css: document.getElementById("txt-custom-css")?.value || "",
@@ -25304,7 +25304,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.0.4";
+      s.src = "/ai_assistant.js?v=13.0.5";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
