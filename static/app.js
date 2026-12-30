@@ -218,7 +218,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.1.2"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.1.3"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -506,11 +506,14 @@
     setTimeout(refreshServerAlerts, 2500);
   }
 
+  // POST calls that only test, preview or check something: nothing that syncs changed, so they must not start a push
+  // (each needless push is a new server revision every other device then has to download and merge).
+  const _AUTO_SYNC_SKIP = /^\/api\/(plaid\/test-connection|teller\/test-connection|notifications\/(test|check-now)|email\/test|disc-golf\/import-udisc-preview|storage\/truncate-log|vault\/export-encrypted)(\?|$)/;
   function scheduleAutoSyncIfEnabled(url, method) {
     const m = String(method || "GET").toUpperCase();
     if (!["POST", "PUT", "DELETE"].includes(m)) return;
     if (/^\/api\/(sync|system|updates|backups|dev)\//.test(url)) return;
-    if (url === "/api/notifications/test" || url === "/api/vault/export-encrypted") return;
+    if (_AUTO_SYNC_SKIP.test(String(url || ""))) return;
     const cfg = state.sync && state.sync.config;
     if (!cfg || !cfg.has_token) return;
     if (/^\/api\/(reminders|medications|subscriptions|assignments|work|routines|settings|spark)/.test(url)) {
@@ -23598,7 +23601,19 @@ Script.complete();`;
   // device deleted), so skip the blank/shrink guard and tell the server to accept it.
   // force: a true override (Advanced -> Force Push): ignores the guards and, if another device pushed meanwhile,
   // re-reads the latest revision and retries once instead of merging.
-  async function pushEncryptedSnapshot({ baseRevOverride = null, silent = false, allowBlankOverwrite = false, shrinkOk = false, force = false, _forceRetried = false } = {}) {
+  // Push and smart-sync run one at a time (two overlapping runs used the same base revision and fought over it). Steps
+  // that need the other one call the _…Impl function directly: they already hold the lock.
+  const _deskSyncLock = (window.LL_SYNCMERGE && window.LL_SYNCMERGE.createSerialLock) ? window.LL_SYNCMERGE.createSerialLock() : { run: (fn) => Promise.resolve().then(fn) };
+  function pushEncryptedSnapshot(opts = {}) {
+    // Plain background pushes queued behind a running one share a single run (it happens after, so it carries every edit).
+    const plain = Boolean(opts.silent) && !opts.force && !opts.allowBlankOverwrite && !opts.shrinkOk && (opts.baseRevOverride === null || opts.baseRevOverride === undefined);
+    return _deskSyncLock.run(() => _pushEncryptedSnapshotImpl(opts), plain ? "push" : undefined);
+  }
+  function runSmartSync(opts = {}) {
+    return _deskSyncLock.run(() => _runSmartSyncImpl(opts), opts.silent ? "smart" : undefined);
+  }
+
+  async function _pushEncryptedSnapshotImpl({ baseRevOverride = null, silent = false, allowBlankOverwrite = false, shrinkOk = false, force = false, _forceRetried = false } = {}) {
     if (!window.PulseSyncCrypto || !window.PulseSyncCrypto.isUnlocked()) {
       if (!silent) toast("Unlock your sync encryption key first.", true);
       return;
@@ -23687,7 +23702,7 @@ Script.complete();`;
           // The cloud copy was bigger only because it held sample data (older builds uploaded it) or records this
           // device deleted on purpose: safe to replace.
           if (!shrinkOk && await _remoteLossIsExplained(uid, snapshot)) {
-            return await pushEncryptedSnapshot({ baseRevOverride, silent, shrinkOk: true });
+            return await _pushEncryptedSnapshotImpl({ baseRevOverride, silent, shrinkOk: true });
           }
           const msg = res.data.error || "Server blocked a drastic shrink overwrite to protect your cloud data.";
           state.sync.lastError = msg;
@@ -23698,11 +23713,11 @@ Script.complete();`;
           // Another device pushed in between: a force push still wins. Re-read the latest revision and replace it.
           const lr = await syncRelay("GET", "/sync/v1/blobs/latest");
           if (lr.ok && lr.data && Number(lr.data.latest_rev || 0) > 0) {
-            return await pushEncryptedSnapshot({ baseRevOverride: Number(lr.data.latest_rev), silent, force: true, _forceRetried: true });
+            return await _pushEncryptedSnapshotImpl({ baseRevOverride: Number(lr.data.latest_rev), silent, force: true, _forceRetried: true });
           }
         }
         if (baseRevOverride === null) {
-          await runSmartSync({ silent });
+          await _runSmartSyncImpl({ silent });
           return;
         }
         if (!silent) openSyncConflictModal(Number((res.data && res.data.latest_rev) || 0));
@@ -23999,7 +24014,7 @@ Script.complete();`;
     } catch {}
   }
 
-  async function runSmartSync({ silent = false } = {}) {
+  async function _runSmartSyncImpl({ silent = false } = {}) {
     if (!state.sync.config || !state.sync.config.has_token) {
       if (silent) return;
       state.view = "settings";
@@ -24053,7 +24068,7 @@ Script.complete();`;
         pushDesktopSyncLog({ remoteRev, localRev, action: "auto_merged", backup_file: applied && applied.backup_file, summary: m.summary, overrides: m.importantOverrides });
         await loadMeta();
         if (m.addedFromLocal > 0 || m.localWon > 0 || m.deletedLocal > 0) {
-          await pushEncryptedSnapshot({ baseRevOverride: remoteRev, silent: true });
+          await _pushEncryptedSnapshotImpl({ baseRevOverride: remoteRev, silent: true });
         } else {
           await saveDeskSyncBase(m.merged, remoteRev);
           state.sync.config = await api("/api/sync/config", { method: "POST", body: JSON.stringify({ last_rev: remoteRev, last_sync_at: new Date().toISOString().slice(0, 19), last_sync_status: `Auto-merged rev ${remoteRev} (${m.summary})` }) });
@@ -24063,7 +24078,7 @@ Script.complete();`;
         await loadSyncState({ includeRemote: true, rerender: state.view === "settings" && state.settingsTab === "sync" });
         if (state.view !== "settings") renderCurrentView();
       } else {
-        await pushEncryptedSnapshot({ baseRevOverride: remoteRev, silent });
+        await _pushEncryptedSnapshotImpl({ baseRevOverride: remoteRev, silent });
       }
     } catch (err) {
       state.sync.lastError = err.message || String(err);
@@ -25410,7 +25425,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.1.2";
+      s.src = "/ai_assistant.js?v=13.1.3";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
