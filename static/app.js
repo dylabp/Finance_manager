@@ -197,8 +197,8 @@
     schedule: ["Home Upkeep", () => "Long-interval home jobs & renewals: filters, deep cleans, renewals"],
     calendar: ["Calendar", () => "Master schedule combining shifts, paydays, bills, school, hobbies & synced iCloud/Google/.ics calendars"],
     planner: ["Planner", () => "Day blocks, weekly board & agenda linked to your hub"],
-    reminders: ["Reminders", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds"],
-    routines: ["Routines", () => "Daily chores, workouts, morning/evening resets, study blocks & streaks"],
+    reminders: ["Reminders & Tasks", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds, plus your Routines in the tab next to it"],
+    routines: ["Reminders & Tasks", () => "Routines: daily chores, workouts, morning/evening resets, study blocks & streaks"],
     shopping: ["Shopping List", () => "Multi-store grocery & shopping lists with aisle grouping & trip estimates"],
     email: ["Mail", () => "Zero-storage live IMAP/SMTP inbox • 5 layouts & smart sorting"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
@@ -218,7 +218,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.0.2"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.0.3"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -2163,7 +2163,7 @@
 
   const DEFAULT_SB_ASSIGNMENTS = {
     complete_overview: "daily", my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily",
-    reminders: "daily", planner: "daily", notes: "daily", routines: "daily", shopping: "daily", wrapped: "daily",
+    reminders: "daily", planner: "daily", notes: "daily", shopping: "daily", wrapped: "daily",
     overview: "money", transactions: "money", accounts: "money", trends: "daily",
     goals: "money", credit: "money", investments: "money", metrics: "money",
     work: "work", paystubs: "work", work_schedule: "work", spark: "work", "tree:taxes": "work",
@@ -2177,7 +2177,7 @@
   const DEFAULT_SB_PARENTS = {};
   // Keys that older saved sidebar layouts used: map them onto the current node keys.
   // School + Homework are one app now (tree:school); Homework is a child of the tree, not a sidebar node.
-  const SB_KEY_ALIASES = { financial_plans: "", credit: "", spark: "work", paystubs: "work", work_schedule: "work", "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "", vehicles: "tree:vehicles" };
+  const SB_KEY_ALIASES = { financial_plans: "", credit: "", spark: "work", paystubs: "work", work_schedule: "work", "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "", vehicles: "tree:vehicles", routines: "" };
 
   function _getSidebarLayout(s) {
     let raw = {};
@@ -2198,8 +2198,9 @@
     // Same for Vehicles (it used to live in "School & Life"): keep it next to School.
     if (!hasVehicles) Object.keys(assignments).forEach((k) => { if (assignments[k] === "vehicles") assignments[k] = "school"; });
     const parents = (raw.parents && typeof raw.parents === "object") ? { ...raw.parents } : { ...DEFAULT_SB_PARENTS };
-    // Work & Gigs replaced three sidebar entries: fold saved nesting of the old keys onto the new `work` node.
-    const _wk = (k) => (k === "spark" || k === "paystubs" || k === "work_schedule" ? "work" : k);
+    // Work & Gigs replaced three sidebar entries, and Routines became a tab of Reminders & Tasks: fold saved nesting of
+    // the old keys onto the node that replaced them.
+    const _wk = (k) => (k === "spark" || k === "paystubs" || k === "work_schedule" ? "work" : (k === "routines" ? "reminders" : k));
     Object.keys(parents).forEach((child) => {
       const nc = _wk(child), np = _wk(parents[child]);
       if (nc !== child || np !== parents[child]) {
@@ -2540,9 +2541,18 @@
   /** Is this sidebar entry the page (and sub-tab) the user is on? Shared by the main loop and rebuilt pins. */
   function navItemIsActive(b) {
     const _tabOfView = { wellness: state.wellnessTab, running: state.runTab, disc_golf: state.dgTab, school: state.schoolTab || "overview", vehicles: state.vehicleTab || "garage", accounts: state.acctTab || "accounts" };
-    return b.dataset.subtab
-      ? (b.dataset.view === state.view && (b.dataset.subtab === _tabOfView[b.dataset.view] || Boolean(b.dataset.subtabAlso && b.dataset.subtabAlso === _tabOfView[b.dataset.view])))
-      : (b.dataset.view === state.view);
+    if (b.dataset.subtab) {
+      return b.dataset.view === state.view && (b.dataset.subtab === _tabOfView[b.dataset.view] || Boolean(b.dataset.subtabAlso && b.dataset.subtabAlso === _tabOfView[b.dataset.view]));
+    }
+    if (b.dataset.view === state.view) return true;
+    // An app with in-page tabs and no drawer (Reminders & Tasks, Accounts & Debts) stays highlighted while one of its
+    // tabs that has its own view is open (Routines), unless that tab is pinned as its own sidebar entry.
+    const M = window.LL_MODULES;
+    const owner = M && M.appOfView(state.view);
+    if (owner && !owner.treeKey && owner.desktop.view === b.dataset.view && !b.classList.contains("nav-pin") && !b.closest(".nav-tree-head")) {
+      return !document.querySelector(`#nav-list .nav-pin[data-view="${state.view}"]`);
+    }
+    return false;
   }
 
   async function persistSubtabCfg(cfg) {
@@ -2621,6 +2631,7 @@
       try {
         const hc = V.parseHomeCustom(state.meta.settings);
         hc.sub_shortcuts = pick("data-sc-home");
+        hc.routines_pin_done = true; // the user has now chosen their shortcuts: stop re-adding the old Routines tile
         await saveHomeCustom(hc);
         const cfg = M.readSubtabCfg(state.meta.settings);
         cfg.pins = pick("data-sc-side");
@@ -2906,6 +2917,8 @@
     if (state.view === "k401") { state.view = "investments"; state.invTab = "k401"; }
     // Credit is a tab of Accounts & Debts, not its own app (old links, search, Home tiles and saved layouts still say "credit").
     if (state.view === "credit") { state.view = "accounts"; state.acctTab = "credit"; }
+    // Reminders & Tasks is one app: with only Routines switched on, its sidebar entry and Home tile open Routines.
+    if (state.view === "reminders") { const d = getDisabledSections(); if (d.has("reminders") && !d.has("routines")) state.view = "routines"; }
     // Subscriptions & Bills and Smart Detectors are now tabs of Transactions & Bills.
     if (state.view === "subscriptions") { state.view = "transactions"; state.txTab = "bills"; }
     else if (state.view === "smart_detectors") { state.view = "transactions"; state.txTab = "detectors"; }
@@ -3497,7 +3510,7 @@
       } else if (state.view === "reminders") {
         const data = await api("/api/reminders");
         state.lastData.reminders = data;
-        content.innerHTML = V.renderModuleModeStrip("reminders", data, state) + V.renderReminders(data, state);
+        content.innerHTML = V.renderTasksHubHeader(state, "reminders") + V.renderModuleModeStrip("reminders", data, state) + V.renderReminders(data, state);
         bindRemindersEvents();
       } else if (state.view === "routines") {
         await loadAndRenderRoutines();
@@ -13110,7 +13123,7 @@
             file_cabinet: "system", passwords: "system", settings: "system",
           };
           next.parents = {
-            planner: "calendar", routines: "daily_checkin", shopping: "reminders",
+            planner: "calendar", shopping: "reminders",
             metrics: "overview", credit: "investments",
             "tree:taxes": "work",
             schedule: "tree:school",
@@ -13126,7 +13139,7 @@
             { id: "system", label: "System" },
           ];
           next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, my_day: "__none__", email: "__none__", daily_checkin: "__none__", "tree:school": "work", "tree:vehicles": "work", file_cabinet: "system", passwords: "system" };
-          next.parents = { routines: "daily_checkin", planner: "calendar", shopping: "reminders", credit: "investments", help: "settings", changelog: "settings" };
+          next.parents = { planner: "calendar", shopping: "reminders", credit: "investments", help: "settings", changelog: "settings" };
           next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "planner"];
         } else if (pid === "finance") {
           next.headers = [
@@ -13155,14 +13168,14 @@
             { id: "money", label: "Money & Bills" },
             { id: "system", label: "System" },
           ];
-          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, daily_checkin: "health", routines: "health", work: "money", paystubs: "money", work_schedule: "money", spark: "money", "tree:taxes": "money", "tree:school": "daily", "tree:vehicles": "daily", schedule: "daily", safe_vault: "system", passwords: "system" };
+          next.assignments = { ...DEFAULT_SB_ASSIGNMENTS, daily_checkin: "health", work: "money", paystubs: "money", work_schedule: "money", spark: "money", "tree:taxes": "money", "tree:school": "daily", "tree:vehicles": "daily", schedule: "daily", safe_vault: "system", passwords: "system" };
           next.parents = { help: "settings", changelog: "settings" };
         } else if (pid === "advanced_full") {
           // Advanced: every single feature visible & unnested under clean headers!
           next.headers = DEFAULT_SB_HEADERS.map((h) => ({ ...h }));
           next.assignments = { ...DEFAULT_SB_ASSIGNMENTS };
           next.parents = {};
-          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "planner", "notes", "routines", "shopping", "complete_overview"];
+          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "planner", "notes", "shopping", "complete_overview"];
         } else if (pid === "flat") {
           next.headers = [];
           const flatAssign = {};
@@ -18923,7 +18936,7 @@ Script.complete();`;
   /* ---------- Reminders & Stride Mileage Importer ---------- */
   function rerenderRemindersCached() {
     if (state.lastData.reminders) {
-      document.getElementById("content").innerHTML = V.renderReminders(state.lastData.reminders, state);
+      document.getElementById("content").innerHTML = V.renderTasksHubHeader(state, "reminders") + V.renderReminders(state.lastData.reminders, state);
       bindRemindersEvents();
       bindDirectContentButtons();
     } else {
@@ -25281,7 +25294,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.0.2";
+      s.src = "/ai_assistant.js?v=13.0.3";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -27193,7 +27206,7 @@ Script.complete();`;
     if (state.view !== "routines") return;
     const content = document.getElementById("content");
     if (!content || !state.lastData.routines) return;
-    content.innerHTML = V.renderModuleModeStrip("routines", state.lastData.routines, state) + V.renderRoutines(state.lastData.routines, state);
+    content.innerHTML = V.renderTasksHubHeader(state, "routines") + V.renderModuleModeStrip("routines", state.lastData.routines, state) + V.renderRoutines(state.lastData.routines, state);
     bindRoutinesEvents();
   }
 

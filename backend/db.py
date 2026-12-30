@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.0.2"
+APP_VERSION = "13.0.3"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -2383,7 +2383,6 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             "CREATE INDEX IF NOT EXISTS idx_dg_scores_round ON disc_golf_scores(round_id)",
             "CREATE INDEX IF NOT EXISTS idx_sub_charges_sub_date ON subscription_charges(subscription_id, date)",
             "CREATE INDEX IF NOT EXISTS idx_med_logs_med_date ON medication_logs(med_id, date)",
-            "CREATE INDEX IF NOT EXISTS idx_routine_logs_rt_date ON routine_logs(routine_id, date)",
             "CREATE INDEX IF NOT EXISTS idx_ai_messages_conv ON ai_messages(conversation_id)",
         ):
             try:

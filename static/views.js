@@ -2913,7 +2913,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.0.2")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.0.3")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6610,7 +6610,7 @@ window.PulseViews = (function () {
                   ["planner", "🗓 Planner", "Day time-block & weekly board linked to Calendar."],
                   ["calendar", "📅 Calendar", "Master calendar aggregating every date."],
                   ["reminders", "☑ Reminders", "Task lists with toggleable due feeds."],
-                  ["routines", "🔁 Routines", "Daily chores, checklists, timers & streaks."],
+                  ["routines", "🔁 Routines", "Daily chores, checklists, timers & streaks (a tab inside Reminders & Tasks)."],
                   ["shopping", "🛒 Shopping List", "Multi-store grocery lists with aisles & trip estimates."],
                   ["notes", "✎ Notes", "Folders, tags & linked personal notes."],
                 ],
@@ -8185,7 +8185,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.0.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.0.3")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8297,7 +8297,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.0.2")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.0.3")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8937,7 +8937,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.0.2",
+                  appVersion: diag.app_version || "11.0.3",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -12296,6 +12296,17 @@ window.PulseViews = (function () {
   /** The same bar as a card, for the Meds / Cycle / Diet pages so they read as tabs of Health. */
   function renderHealthHubHeader(state, activeKey) {
     return `<div class="card mb-16 health-hub-header"><div class="card-header" style="margin-bottom:0;flex-wrap:wrap">${renderHealthTabs(state, activeKey)}</div></div>`;
+  }
+  /** Reminders & Tasks tab bar (☑ Reminders · 🔁 Routines). Each tab keeps its own page; a tab shows only while its own
+   *  switch is on, and with just one tab on the bar is left out. Routines' own inner tabs are unchanged. */
+  function renderTasksHubHeader(state, activeKey) {
+    const M = window.LL_MODULES;
+    if (!M) return "";
+    const subs = M.subsOn("tasks", M.ctxFromSettings((state && state.meta && state.meta.settings) || {}));
+    if (subs.length < 2) return "";
+    return `<div class="card mb-16 tasks-hub-header"><div class="card-header" style="margin-bottom:0;flex-wrap:wrap"><div class="subtabs">${subs.map((sub) =>
+      `<button type="button" class="subtab-btn ${activeKey === sub.key ? "active" : ""}" data-nav="${esc(sub.desktop.view)}">${esc(sub.icon)} ${esc(sub.label)}</button>`
+    ).join("")}</div></div></div>`;
   }
   const _WELL_TAB_TO_SUB = { metrics: "overview", plans: "workouts" };
 
@@ -16114,8 +16125,8 @@ window.PulseViews = (function () {
     { view: "daily_checkin", label: "Check-In", icon: "✓", grad: "linear-gradient(135deg,#10b981,#047857)", sec: "daily_checkin" },
     { view: "calendar", label: "Calendar", icon: "📅", grad: "linear-gradient(135deg,#ff453a,#d70015)", sec: "calendar" },
     { view: "planner", label: "Planner", icon: "🗓", grad: "linear-gradient(135deg,#10b981,#0284c7)", sec: "planner" },
-    { view: "reminders", label: "Reminders", icon: "☑", grad: "linear-gradient(135deg,#0a84ff,#0051c7)", sec: "reminders" },
-    { view: "routines", label: "Routines", icon: "🔁", grad: "linear-gradient(135deg,#10b981,#0d9488)", sec: "routines" },
+    { view: "reminders", label: "Reminders & Tasks", icon: "☑", grad: "linear-gradient(135deg,#0a84ff,#0051c7)", secAny: ["reminders", "routines"] },
+    { view: "routines", label: "Routines", icon: "🔁", grad: "linear-gradient(135deg,#10b981,#0d9488)", sub: "tasks.routines", sec: "routines" },
     { view: "shopping", label: "Shopping List", icon: "🛒", grad: "linear-gradient(135deg,#00c805,#059669)", sec: "shopping" },
     { view: "email", label: "Mail", icon: "✉", grad: "linear-gradient(135deg,#0ea5e9,#2563eb)", sec: "email" },
     { view: "overview", label: "Money", icon: "◈", grad: "linear-gradient(135deg,#22c55e,#15803d)" },
@@ -16251,11 +16262,21 @@ window.PulseViews = (function () {
       icons: raw.icons && typeof raw.icons === "object" ? raw.icons : {},
       grads: raw.grads && typeof raw.grads === "object" ? raw.grads : {},
       // Never chosen yet: keep what the user explicitly placed on Home before sub-features became opt-in shortcuts.
-      sub_shortcuts: Array.isArray(raw.sub_shortcuts) ? raw.sub_shortcuts.map(String) : (() => {
-        const legacy = { medications: "health.meds", cycle_tracker: "health.cycle", diet_tracker: "health.diet", assignments: "school.assignments" };
-        const placed = [].concat(raw.home_keys || [], raw.other_keys || [], ...(Array.isArray(raw.groups) ? raw.groups.map((g) => (g && g.keys) || []) : []));
-        return placed.map((k) => legacy[String(k)]).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i);
+      sub_shortcuts: (() => {
+        const placed = [].concat(raw.home_keys || [], raw.other_keys || [], ...(Array.isArray(raw.groups) ? raw.groups.map((g) => (g && g.keys) || []) : [])).map(String);
+        let subs;
+        if (Array.isArray(raw.sub_shortcuts)) subs = raw.sub_shortcuts.map(String);
+        else {
+          // Never chosen yet: keep what the user explicitly placed on Home before sub-features became opt-in shortcuts.
+          const legacy = { medications: "health.meds", cycle_tracker: "health.cycle", diet_tracker: "health.diet", assignments: "school.assignments" };
+          subs = placed.map((k) => legacy[k]).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i);
+        }
+        // Routines became a tab of Reminders & Tasks: whoever had it on Home keeps that tile until they change the
+        // shortcuts themselves (saving the picker sets routines_pin_done, so an unpin sticks).
+        if (raw.routines_pin_done !== true && placed.indexOf("routines") >= 0 && subs.indexOf("tasks.routines") < 0) subs.push("tasks.routines");
+        return subs;
       })(),
+      routines_pin_done: raw.routines_pin_done === true,
       home_keys: Array.isArray(raw.home_keys) ? raw.home_keys.map(String) : [],
       other_keys: Array.isArray(raw.other_keys) ? raw.other_keys.map(String) : [],
       groups: Array.isArray(raw.groups)
@@ -16893,8 +16914,7 @@ window.PulseViews = (function () {
     { key: "daily_checkin", icon: "✓", defaultLabel: "Daily Check-In", group: "Hub" },
     { key: "planner", icon: "🗓", defaultLabel: "Planner", group: "Hub" },
     { key: "calendar", icon: "📅", defaultLabel: "Calendar", group: "Hub" },
-    { key: "reminders", icon: "☑", defaultLabel: "Reminders", group: "Hub" },
-    { key: "routines", icon: "🔁", defaultLabel: "Routines", group: "Hub" },
+    { key: "reminders", icon: "☑", defaultLabel: "Reminders & Tasks", group: "Hub" },
     { key: "shopping", icon: "🛒", defaultLabel: "Shopping List", group: "Hub" },
     { key: "email", icon: "✉", defaultLabel: "Mail", group: "Hub" },
     { key: "overview", icon: "◈", defaultLabel: "Finance Dashboard", group: "Hub" },
@@ -17429,7 +17449,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.0.2";
+    const appVer = meta.app_version || "11.0.3";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -19874,6 +19894,7 @@ window.PulseViews = (function () {
     simpleAppsFor,
     renderHealthTabs,
     renderHealthHubHeader,
+    renderTasksHubHeader,
     simpleAppKey,
     parseHomeCustom,
     partitionHomeApps,

@@ -89,6 +89,36 @@ class ModuleCatalogTests(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn('data-view="credit"', html)  # no standalone Credit sidebar app any more
 
+    def test_routines_is_a_tab_of_reminders_and_tasks_and_follows_its_own_switch(self):
+        r = run({"cases": [
+            {"app": "tasks", "settings": {"disabled_sections": ""}},
+            {"app": "tasks", "settings": {"disabled_sections": "routines"}},
+            {"app": "tasks", "settings": {"disabled_sections": "reminders"}},
+        ]})["subsOn"]
+        self.assertEqual(r[0], ["reminders", "routines"])
+        self.assertEqual(r[1], ["reminders"])  # switch off hides the tab; routines/routine_logs data is never touched
+        self.assertEqual(r[2], ["routines"])  # Routines alone survives Reminders being off
+        self.assertEqual(run({"ids": ["tasks.routines", "tasks.reminders"]})["findSub"], ["tasks:routines", "tasks:reminders"])
+        self.assertEqual(run({"views": ["routines", "reminders"]})["appOfView"], ["tasks", "tasks"])
+        mods = {m["key"]: m for m in run({})["modules"]}
+        self.assertIsNone(mods["tasks"]["treeKey"])  # no sidebar drawer: one plain entry
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn('data-view="routines"', html)  # no standalone Routines sidebar app any more
+        self.assertIn('data-view="reminders" data-section-keys="reminders,routines"', html)  # shows while either part is on
+
+    def test_routines_keeps_its_data_and_deep_links(self):
+        """The merge is navigation only: every route, table and deep link Routines had must still exist."""
+        server = (ROOT / "backend" / "server.py").read_text(encoding="utf-8")
+        for route in ('"/api/routines"', "/api/routines/(\\d+)/toggle-step", "/api/routines/(\\d+)/complete", "/api/routines/templates"):
+            self.assertIn(route, server)
+        db = (ROOT / "backend" / "db.py").read_text(encoding="utf-8")
+        for table in ("routines", "routine_steps", "routine_logs"):
+            self.assertIn(f"CREATE TABLE IF NOT EXISTS {table} (", db)
+        # the view itself still exists, so data-nav="routines" links (My Day, Check-In, Life Hub, search) keep working
+        app_js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('state.view === "routines"', app_js)
+        self.assertNotIn("routine_logs(routine_id, date)", db)  # the old index named a column that does not exist
+
     def test_optional_subs_default_off(self):
         r = run({"cases": [{"app": "health", "settings": {}}, {"app": "health", "settings": {
             "wellness_supplements_enabled": "true", "feature_cycle_tracker_enabled": "true", "feature_diet_tracker_enabled": "true"}}]})["subsOn"]

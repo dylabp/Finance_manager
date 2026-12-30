@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "13.0.3",
+        "date": "2026-12-29",
+        "channel": "release",
+        "title": "Release v13.0.3 — Routines is now a tab of Reminders & Tasks",
+        "highlights": [
+            "Routines moved into Reminders & Tasks: one sidebar entry with a Reminders / Routines tab bar on desktop and mobile. Nothing was removed: routines, steps, logs and streaks are untouched",
+            "Routines keeps all its tabs (Today, All, History & Trends, Home upkeep); its Home tile is now an optional shortcut, kept for anyone who already had it on Home",
+            "Turning Routines or Reminders off hides only that tab and never deletes data",
+            "Fixed a startup index on routine logs that named a column that does not exist",
+        ],
+    },
+    {
         "version": "13.0.2",
         "date": "2026-12-29",
         "channel": "release",
