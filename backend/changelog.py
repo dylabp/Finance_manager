@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "12.23.1",
+        "date": "2026-12-29",
+        "channel": "release",
+        "title": "Release v12.23.1 — Credit moves into Accounts & Debts",
+        "highlights": [
+            "Credit is now a tab of Accounts & Debts instead of its own sidebar app; old Credit links, search and saved layouts open it there",
+            "Mobile: new Credit segment in Money with per-bureau scores, trend, live card utilization and a Log Score form that syncs with desktop",
+            "Credit Home tile and sidebar entry are opt-in shortcuts (Settings > Sidebar Colors & Names, or the Home + Shortcut button)",
+            "Credit still follows its own on/off switch and only shows scores you log: no estimates, since credit bureaus have no personal API",
+        ],
+    },
+    {
         "version": "12.23.0",
         "date": "2026-12-29",
         "channel": "release",

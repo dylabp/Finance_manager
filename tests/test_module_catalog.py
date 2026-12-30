@@ -49,13 +49,13 @@ class ModuleCatalogTests(unittest.TestCase):
     def test_catalog_shape(self):
         mods = run({})["modules"]
         self.assertTrue(mods)
-        tree_keys = [m["treeKey"] for m in mods]
+        tree_keys = [m["treeKey"] for m in mods if m["treeKey"]]  # treeKey null = no sidebar drawer (Accounts & Debts)
         self.assertEqual(len(tree_keys), len(set(tree_keys)), "treeKey must be unique")
         for m in mods:
             self.assertTrue(m["subs"], m["key"])
             keys = [s["key"] for s in m["subs"]]
             self.assertEqual(len(keys), len(set(keys)), f"duplicate sub key in {m['key']}")
-            self.assertTrue(m["sbKey"].startswith("tree:"))
+            self.assertTrue(m["sbKey"].startswith("tree:") if m["treeKey"] else m["sbKey"])
             for s in m["subs"]:
                 self.assertTrue(s["desktop"].get("view"), f"{m['key']}.{s['key']} needs a desktop view")
                 for g in s["gate"]:
@@ -64,7 +64,7 @@ class ModuleCatalogTests(unittest.TestCase):
     def test_every_tree_in_index_html_is_in_the_catalog(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         mods = run({})["modules"]
-        for m in mods:
+        for m in [m for m in mods if m["treeKey"]]:
             self.assertIn(f'data-tree-children="{m["treeKey"]}"', html, f"index.html has no drawer for {m['key']}")
 
     def test_meds_lives_inside_health_and_follows_its_own_switch(self):
@@ -77,6 +77,17 @@ class ModuleCatalogTests(unittest.TestCase):
         self.assertNotIn("meds", r[1])  # switch off hides it...
         self.assertEqual(r[2], ["meds"])  # ...and meds alone survives Health being off (data never deleted)
         self.assertEqual(run({"ids": ["health.meds", "school.assignments", "nope.x"]})["findSub"], ["health:meds", "school:assignments", None])
+
+    def test_credit_is_a_tab_of_accounts_and_follows_its_own_switch(self):
+        r = run({"cases": [
+            {"app": "accounts", "settings": {"disabled_sections": ""}},
+            {"app": "accounts", "settings": {"disabled_sections": "credit"}},
+        ]})["subsOn"]
+        self.assertEqual(r[0], ["accounts", "credit"])
+        self.assertEqual(r[1], ["accounts"])  # switch off hides the tab; its credit_scores data is never touched
+        self.assertEqual(run({"ids": ["accounts.credit"]})["findSub"], ["accounts:credit"])
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn('data-view="credit"', html)  # no standalone Credit sidebar app any more
 
     def test_optional_subs_default_off(self):
         r = run({"cases": [{"app": "health", "settings": {}}, {"app": "health", "settings": {
@@ -104,8 +115,8 @@ class ModuleCatalogTests(unittest.TestCase):
         self.assertEqual(mode("health", {"sidebar_subtabs_json": "not json"}), "off")
 
     def test_view_to_app(self):
-        r = run({"views": ["wellness", "medications", "cycle_tracker", "diet_tracker", "school", "tax_center", "taxes", "overview"]})["appOfView"]
-        self.assertEqual(r, ["health", "health", "health", "health", "school", "taxes", "taxes", None])
+        r = run({"views": ["wellness", "medications", "cycle_tracker", "diet_tracker", "school", "tax_center", "taxes", "overview", "accounts"]})["appOfView"]
+        self.assertEqual(r, ["health", "health", "health", "health", "school", "taxes", "taxes", None, "accounts"])
 
 
 if __name__ == "__main__":

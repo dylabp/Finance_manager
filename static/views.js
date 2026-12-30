@@ -403,6 +403,14 @@ window.PulseViews = (function () {
     return `<div class="card mb-16" id="dash-hub-header"><div class="subtabs">${tb("dashboard", "◈ Dashboard")}${tb("plans", "🗺️ Financial Plans")}</div></div>`;
   }
 
+  // Accounts & Debts tabs: Accounts · Credit (Credit follows its own toggle; one tab = no bar)
+  function renderAcctHubHeader(state, avail) {
+    if (!avail || !avail.credit) return "";
+    const tab = (state && state.acctTab) === "credit" ? "credit" : "accounts";
+    const tb = (key, label) => `<button type="button" class="subtab-btn ${tab === key ? "active" : ""}" data-acct-tab="${key}">${label}</button>`;
+    return `<div class="card mb-16" id="acct-hub-header"><div class="subtabs">${tb("accounts", "▤ Accounts &amp; Debts")}${tb("credit", "★ Credit")}</div></div>`;
+  }
+
   function renderTxHubHeader(tx, subs, state, avail) {
     const m = (state && state.mode) || "basic";
     const isAdv = m === "advanced" || m === "analyst";
@@ -2517,7 +2525,7 @@ window.PulseViews = (function () {
     ["email", "Mail (Zero-Storage)", "Hub", "Live multi-account IMAP/SMTP client — zero emails saved on disk, encrypted passwords only"],
     ["metrics", "Metrics & Trends", "Finance", "Multi-chart analytics, savings rate & spending breakdowns"],
     ["subscriptions", "Subscriptions & Bills", "Finance", "Auto-renewals, recurring bills & automatic account pulls"],
-    ["credit", "Credit Monitoring", "Finance", "Manual Equifax / Experian / TransUnion tracking & utilization targets"],
+    ["credit", "Credit (tab of Accounts & Debts)", "Finance", "Log Equifax / Experian / TransUnion scores yourself + live card utilization & paydown targets"],
     ["investments", "IRAs & Stocks", "Finance", "Holdings, daily price history, 1D gains/losses & IRA limits"],
     ["goals", "Goals", "Finance", "Custom savings goals, fun items & target pace calculator"],
     ["financial_plans", "Finance Dashboard: Financial Plans", "Finance", "Debt payoff, school, car, savings, home & retirement plans (a tab of the Finance Dashboard)"],
@@ -2905,7 +2913,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.23.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.23.1")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -3551,7 +3559,7 @@ window.PulseViews = (function () {
           <details>
             <summary class="muted" style="cursor:pointer;font-size:12px">Per-app overrides</summary>
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:8px">
-              ${M.MODULES.map((app) => `
+              ${M.MODULES.filter((app) => app.treeKey).map((app) => `
                 <label style="display:flex;align-items:center;gap:8px;font-size:12.5px">
                   <span style="flex:1">${esc(app.icon)} ${esc(app.label)} <span class="muted">(${app.subs.length})</span></span>
                   <select data-sb-sub-app="${esc(app.key)}" style="padding:3px 6px;font-size:12px">
@@ -7044,7 +7052,7 @@ window.PulseViews = (function () {
           <div class="card">
             <div class="card-header"><div class="card-title">Quick Navigation</div></div>
             <div class="list-row"><div><div class="list-title">Subscriptions &amp; Bills</div><div class="list-sub">Manage auto-pay items, splits &amp; charge history</div></div><button class="btn btn-ghost btn-sm" data-nav="subscriptions">Open →</button></div>
-            <div class="list-row"><div><div class="list-title">Credit Monitoring</div><div class="list-sub">Log Equifax / Experian / TransUnion scores &amp; paydown targets</div></div><button class="btn btn-ghost btn-sm" data-nav="credit">Open →</button></div>
+            <div class="list-row"><div><div class="list-title">Credit</div><div class="list-sub">Log Equifax / Experian / TransUnion scores &amp; paydown targets (a tab of Accounts &amp; Debts)</div></div><button class="btn btn-ghost btn-sm" data-nav="credit">Open →</button></div>
             <div class="list-row"><div><div class="list-title">Accounts &amp; Debts</div><div class="list-sub">Credit limits, APRs, due days &amp; loan balances</div></div><button class="btn btn-ghost btn-sm" data-nav="accounts">Open →</button></div>
           </div>
         </div>
@@ -8177,7 +8185,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.23.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.23.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8289,7 +8297,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.23.0")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.23.1")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8929,7 +8937,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.23.0",
+                  appVersion: diag.app_version || "10.23.1",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -16114,7 +16122,7 @@ window.PulseViews = (function () {
     { view: "transactions", label: "Transactions & Bills", icon: "⇄", grad: "linear-gradient(135deg,#3b82f6,#1d4ed8)" },
     { view: "accounts", label: "Accounts", icon: "▤", grad: "linear-gradient(135deg,#06b6d4,#0e7490)" },
     { view: "goals", label: "Goals", icon: "◎", grad: "linear-gradient(135deg,#ec4899,#be185d)", sec: "goals" },
-    { view: "credit", label: "Credit", icon: "★", grad: "linear-gradient(135deg,#38bdf8,#0369a1)", sec: "credit" },
+    { view: "credit", label: "Credit", icon: "★", grad: "linear-gradient(135deg,#38bdf8,#0369a1)", sub: "accounts.credit", sec: "credit" },
     { view: "investments", label: "Investments & Retirement", icon: "↗", grad: "linear-gradient(135deg,#10b981,#047857)", sec: "investments" },
     { view: "wrapped", label: "Year Wrapped", icon: "✨", grad: "linear-gradient(135deg,#ec4899,#8b5cf6)" },
     { view: "work", label: "Work & Gigs", icon: "◴", grad: "linear-gradient(135deg,#14b8a6,#0f766e)", secAny: ["spark", "paystubs", "work_schedule"] },
@@ -16893,7 +16901,6 @@ window.PulseViews = (function () {
     { key: "metrics", icon: "∿", defaultLabel: "Metrics & Trends", group: "Finance" },
     { key: "transactions", icon: "⇄", defaultLabel: "Transactions & Bills", group: "Finance" },
     { key: "accounts", icon: "▤", defaultLabel: "Accounts & Debts", group: "Finance" },
-    { key: "credit", icon: "★", defaultLabel: "Credit Monitoring", group: "Finance" },
     { key: "investments", icon: "↗", defaultLabel: "Investments & Retirement", group: "Finance" },
     { key: "goals", icon: "◎", defaultLabel: "Goals", group: "Finance" },
     { key: "work", icon: "◴", defaultLabel: "Work & Gigs", group: "Income" },
@@ -17422,7 +17429,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.23.0";
+    const appVer = meta.app_version || "10.23.1";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -19870,6 +19877,7 @@ window.PulseViews = (function () {
     renderSubscriptions,
     renderTxHubHeader,
     renderDashHubHeader,
+    renderAcctHubHeader,
     renderCredit,
     renderMyDay,
     renderCheckinSectionToggles,

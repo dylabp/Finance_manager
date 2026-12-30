@@ -11,6 +11,7 @@
     invTab: (() => { try { return localStorage.getItem("ll_inv_tab") || "overview"; } catch { return "overview"; } })(),
     workTab: (() => { try { return localStorage.getItem("ll_work_tab") || "overview"; } catch { return "overview"; } })(),
     gigPlat: "all",
+    acctTab: "accounts", // Accounts & Debts tabs: accounts | credit (in-memory; sidebar click resets to accounts)
     dashTab: "dashboard", // Finance Dashboard tabs: dashboard | plans (in-memory; sidebar click resets to dashboard)
     mode: "basic",
     range: "3M",
@@ -217,7 +218,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.23.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.23.1"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -990,7 +991,7 @@
     if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
     if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
     drawTxHubCharts();
-    if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
+    if (state.view === "accounts" && state.acctTab === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
   }
 
   const CUSTOM_VAR_KEYS = [
@@ -2176,7 +2177,7 @@
   const DEFAULT_SB_PARENTS = {};
   // Keys that older saved sidebar layouts used: map them onto the current node keys.
   // School + Homework are one app now (tree:school); Homework is a child of the tree, not a sidebar node.
-  const SB_KEY_ALIASES = { financial_plans: "", spark: "work", paystubs: "work", work_schedule: "work", "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "", vehicles: "tree:vehicles" };
+  const SB_KEY_ALIASES = { financial_plans: "", credit: "", spark: "work", paystubs: "work", work_schedule: "work", "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "", vehicles: "tree:vehicles" };
 
   function _getSidebarLayout(s) {
     let raw = {};
@@ -2538,7 +2539,7 @@
 
   /** Is this sidebar entry the page (and sub-tab) the user is on? Shared by the main loop and rebuilt pins. */
   function navItemIsActive(b) {
-    const _tabOfView = { wellness: state.wellnessTab, running: state.runTab, disc_golf: state.dgTab, school: state.schoolTab || "overview", vehicles: state.vehicleTab || "garage" };
+    const _tabOfView = { wellness: state.wellnessTab, running: state.runTab, disc_golf: state.dgTab, school: state.schoolTab || "overview", vehicles: state.vehicleTab || "garage", accounts: state.acctTab || "accounts" };
     return b.dataset.subtab
       ? (b.dataset.view === state.view && (b.dataset.subtab === _tabOfView[b.dataset.view] || Boolean(b.dataset.subtabAlso && b.dataset.subtabAlso === _tabOfView[b.dataset.view])))
       : (b.dataset.view === state.view);
@@ -2563,7 +2564,10 @@
     M.readSubtabCfg(st).pins.forEach((id) => {
       const f = M.findSub(id);
       if (!f || !M.gateOn(f.sub.gate, ctx)) return;
-      const anchor = document.querySelector(`[data-tree-children="${f.app.treeKey}"]`)?.parentElement;
+      // Apps with a drawer anchor on its wrapper; apps without one (Accounts & Debts) anchor on their plain sidebar entry.
+      const anchor = f.app.treeKey
+        ? document.querySelector(`[data-tree-children="${f.app.treeKey}"]`)?.parentElement
+        : nav.querySelector(`.nav-item[data-view="${f.app.desktop.view}"]:not(.nav-pin)`);
       if (!anchor || !anchor.parentElement) return;
       const btn = document.createElement("button");
       btn.type = "button";
@@ -2637,6 +2641,7 @@
     else if (view === "school") state.schoolTab = tab;
     else if (view === "vehicles") state.vehicleTab = tab;
     else if (view === "running") state.runTab = tab;
+    else if (view === "accounts") state.acctTab = tab === "credit" ? "credit" : "accounts";
   }
 
   /** Build the sidebar drawers from the module catalog (static/module_catalog.js). Rebuilds a drawer's buttons only when its sub-tab set changes. */
@@ -2647,6 +2652,7 @@
     const cfg = M.readSubtabCfg(st);
     const esc2 = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
     M.MODULES.forEach((app) => {
+      if (!app.treeKey) return; // no sidebar drawer (Accounts & Debts): its sub-tabs are in-page tabs only
       const kidsEl = document.querySelector(`[data-tree-children="${app.treeKey}"]`);
       if (!kidsEl) return;
       const wrap = kidsEl.parentElement;
@@ -2898,6 +2904,8 @@
     // Financial Plans is a tab of the Finance Dashboard, not its own app.
     if (state.view === "financial_plans") { state.view = "overview"; state.dashTab = "plans"; }
     if (state.view === "k401") { state.view = "investments"; state.invTab = "k401"; }
+    // Credit is a tab of Accounts & Debts, not its own app (old links, search, Home tiles and saved layouts still say "credit").
+    if (state.view === "credit") { state.view = "accounts"; state.acctTab = "credit"; }
     // Subscriptions & Bills and Smart Detectors are now tabs of Transactions & Bills.
     if (state.view === "subscriptions") { state.view = "transactions"; state.txTab = "bills"; }
     else if (state.view === "smart_detectors") { state.view = "transactions"; state.txTab = "detectors"; }
@@ -3022,7 +3030,7 @@
     // Sidebar trees: the parent row opens its app, the chevron alone shows or hides its sub-tabs.
     // Entering an app NEVER opens or closes a drawer (state.openTrees only changes on an arrow click).
     const _ownerApp = window.LL_MODULES && window.LL_MODULES.appOfView(state.view === "assignments" ? "school" : state.view);
-    const activeTree = _ownerApp ? _ownerApp.treeKey : (state.view === "assignments" ? "school" : "");
+    const activeTree = _ownerApp ? (_ownerApp.treeKey || "") : (state.view === "assignments" ? "school" : "");
     state._treeApp = activeTree;
     Object.keys(state.openTrees || {}).forEach((k) => {
       const isOpen = !!state.openTrees[k];
@@ -3233,10 +3241,20 @@
           bindTransactionViewEvents();
         }
       } else if (state.view === "accounts") {
-        const data = await api("/api/accounts");
-        state.accounts = data.accounts;
-        state.lastData.accounts = data;
-        content.innerHTML = V.renderAccounts(data, state);
+        // Accounts & Debts = tabs Accounts · Credit (Credit follows its own on/off switch; its data is never touched)
+        const hasCredit = !getDisabledSections().has("credit");
+        if (state.acctTab === "credit" && !hasCredit) state.acctTab = "accounts";
+        if (state.acctTab === "credit") {
+          const cdata = await api("/api/credit");
+          state.lastData.credit = cdata;
+          content.innerHTML = V.renderAcctHubHeader(state, { credit: true }) + V.renderModuleModeStrip("credit", cdata, state) + V.renderCredit(cdata, state);
+          requestAnimationFrame(() => drawCreditCharts(cdata));
+        } else {
+          const data = await api("/api/accounts");
+          state.accounts = data.accounts;
+          state.lastData.accounts = data;
+          content.innerHTML = V.renderAcctHubHeader(state, { credit: hasCredit }) + V.renderAccounts(data, state);
+        }
       } else if (state.view === "goals") {
         const [data, accRes] = await Promise.all([api("/api/goals"), api("/api/accounts")]);
         state.accounts = accRes.accounts;
@@ -3747,11 +3765,6 @@
           drawRunningCharts(data);
           wireGpsImportUI();
         });
-      } else if (state.view === "credit") {
-        const data = await api("/api/credit");
-        state.lastData.credit = data;
-        content.innerHTML = V.renderModuleModeStrip("credit", data, state) + V.renderCredit(data, state);
-        requestAnimationFrame(() => drawCreditCharts(data));
       } else if (state.view === "my_day") {
         const data = await api("/api/my-day");
         state.lastData.my_day = data;
@@ -11513,6 +11526,7 @@
   function getActiveDesktopWizardId() {
     if (state.view === "settings") return DESKTOP_SETTINGS_TO_WIZARD[state.settingsTab] || null;
     if (state.view === "transactions" && state.txTab === "bills") return DESKTOP_VIEW_TO_WIZARD.subscriptions || null;
+    if (state.view === "accounts" && state.acctTab === "credit") return DESKTOP_VIEW_TO_WIZARD.credit || null;
     return DESKTOP_VIEW_TO_WIZARD[state.view] || null;
   }
 
@@ -19719,7 +19733,11 @@ Script.complete();`;
           state.vehicleTab = navBtn.dataset.subtab;
         } else if (state.view === "running") {
           state.runTab = navBtn.dataset.subtab;
+        } else if (state.view === "accounts") {
+          state.acctTab = navBtn.dataset.subtab === "credit" ? "credit" : "accounts";
         }
+      } else if (state.view === "accounts") {
+        state.acctTab = "accounts"; // the plain sidebar / Home entry opens the Accounts tab
       }
       // Which tree is open follows the active app (accordion in updateChrome), so nothing to open here.
       document.getElementById("sidebar").classList.remove("open");
@@ -19766,7 +19784,7 @@ Script.complete();`;
         else if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
         else if (state.view === "transactions" && state.txTab === "bills" && state.lastData.subscriptions) drawSubscriptionCharts(state.lastData.subscriptions);
         else if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
-        else if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
+        else if (state.view === "accounts" && state.acctTab === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
       }
       return;
     }
@@ -20664,6 +20682,8 @@ Script.complete();`;
       if (rd) openDiscRoundModal(rd);
       return;
     }
+    const acctTabBtn = e.target.closest("[data-acct-tab]");
+    if (acctTabBtn) { state.acctTab = acctTabBtn.dataset.acctTab === "credit" ? "credit" : "accounts"; renderCurrentView(); return; }
     const dashTabBtn = e.target.closest("[data-dash-tab]");
     if (dashTabBtn) { state.dashTab = dashTabBtn.dataset.dashTab === "plans" ? "plans" : "dashboard"; renderCurrentView(); return; }
     const workTabBtn = e.target.closest("[data-work-tab]");
@@ -21938,7 +21958,7 @@ Script.complete();`;
       work: ({ gigs: "spark", pay: "paystub", shifts: "shift", time_off: "shift", overview: "shift" })[state.workTab] || "shift",
       spark: "spark",
       paystubs: "paystub",
-      accounts: "account",
+      accounts: state.acctTab === "credit" ? "credit" : "account",
       goals: "goal",
       school: "semester",
       vehicles: "vehicle",
@@ -22124,7 +22144,7 @@ Script.complete();`;
       if (state.view === "wellness" && state.lastData.wellness) drawWellnessCharts(state.lastData.wellness);
       if (state.view === "disc_golf" && state.lastData.disc_golf) drawDiscGolfCharts(state.lastData.disc_golf);
       drawTxHubCharts();
-      if (state.view === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
+      if (state.view === "accounts" && state.acctTab === "credit" && state.lastData.credit) drawCreditCharts(state.lastData.credit);
     }, 120);
   });
 
@@ -25261,7 +25281,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.23.0";
+      s.src = "/ai_assistant.js?v=12.23.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
