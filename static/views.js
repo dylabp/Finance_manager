@@ -2913,7 +2913,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.0.1")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.0.2")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8185,7 +8185,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.0.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.0.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8297,7 +8297,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.0.1")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.0.2")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8937,7 +8937,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.0.1",
+                  appVersion: diag.app_version || "11.0.2",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17429,7 +17429,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.0.1";
+    const appVer = meta.app_version || "11.0.2";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -18545,7 +18545,7 @@ window.PulseViews = (function () {
             <div style="font-weight:600;font-size:${isSimple ? "15.5px" : "13.5px"}">${esc(it.name)} ${it.priority === "high" ? `<span class="badge badge-red">High</span>` : ""}${smart && it.price_source === "history" && estVal > 0 ? ` <span class="badge badge-neutral" title="Filled in from a price you paid before">↺ last paid</span>` : ""}${smart && it.product_url ? ` <a href="${esc(it.product_url)}" target="_blank" rel="noopener noreferrer" title="Open product page" style="text-decoration:none">🔗</a>` : ""}${smart && Number(it.taxable) === 0 ? ` <span class="badge badge-neutral" title="Not taxed in the estimate">no tax</span>` : ""}</div>
             ${!isSimple ? `<div class="muted" style="font-size:11.5px">${subBits}</div>` : ""}
           </div>
-          ${sg ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px" data-shop-sugg="${it.id}" data-shop-sugg-price="${sg.price}" title="${esc(sgTitle)}">💡 ${money(sg.price)}</button>` : ""}
+          ${sg ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:3px 7px;font-size:11px" data-shop-sugg="${it.id}" data-shop-sugg-price="${esc(String(Number(sg.price) || 0))}" title="${esc(sgTitle)}">💡 ${money(sg.price)}</button>` : ""}
           ${estVal > 0 ? `<strong class="num" style="font-size:12.5px">${money(estVal)}</strong>` : ""}
           ${isAdv ? `
             <div style="display:flex;gap:4px">
@@ -18606,7 +18606,7 @@ window.PulseViews = (function () {
     const tripLogHtml = smart && isAdv && tripsLog.length ? `
       <div class="card mb-16">
         <div class="card-title">Past trips ${tstat.avg_error_pct != null ? `<span class="badge badge-neutral">estimates off by ${tstat.avg_error_pct}% on average</span>` : ""}</div>
-        ${tripsLog.map((t) => `<div class="list-row"><span>${esc(t.date)} · ${esc(t.store || t.list_name || "Trip")} <span class="muted">(${t.item_count} items)</span></span><span class="num">est ${money(t.est_total || 0)}${t.actual_total != null ? ` · paid <strong>${money(t.actual_total)}</strong>` : ""} <button type="button" class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:11px;color:#f87171" data-shop-trip-del="${t.id}" title="Delete this trip record">✕</button></span></div>`).join("")}
+        ${tripsLog.map((t) => `<div class="list-row"><span>${esc(t.date)} · ${esc(t.store || t.list_name || "Trip")} <span class="muted">(${esc(String(Number(t.item_count) || 0))} items)</span></span><span class="num">est ${money(t.est_total || 0)}${t.actual_total != null ? ` · paid <strong>${money(t.actual_total)}</strong>` : ""} <button type="button" class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:11px;color:#f87171" data-shop-trip-del="${esc(String(Number(t.id) || 0))}" title="Delete this trip record">✕</button></span></div>`).join("")}
       </div>` : "";
 
     return `

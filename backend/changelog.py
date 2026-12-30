@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "13.0.2",
+        "date": "2026-12-29",
+        "channel": "release",
+        "title": "Release v13.0.2 — Shopping List: harden trip-log rendering",
+        "highlights": [
+            "Trip log and price chips now escape every value they show, including data restored from a backup or synced from another device",
+        ],
+    },
+    {
         "version": "13.0.1",
         "date": "2026-12-29",
         "channel": "release",

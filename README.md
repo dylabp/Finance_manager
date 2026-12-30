@@ -1,9 +1,9 @@
-# LifeLedger (`v13.0.1`)
+# LifeLedger (`v13.0.2`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v13.0.1` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v11.0.1`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v13.0.2` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v11.0.2`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -198,7 +198,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v13.0.1` (Current)** — Optional live store prices: look up an item at your Kroger-family store (Kroger, Ralphs, Fred Meyer, King Soopers, Smith's, Fry's, Harris Teeter) while adding it, or refresh saved barcodes. Off by default; Open Prices (free community prices by barcode) can be shown as hints. Looked-up prices are remembered in price history; Lookups go through your sync server, which stores nothing; the server admin adds a free Kroger developer key in the Admin Console. Walmart is not supported (no API for individuals) (`Life_Ledger_Server v11.0.1`).
+- **`v13.0.2` (Current)** — Trip log and price chips now escape every value they show, including data restored from a backup or synced from another device (`Life_Ledger_Server v11.0.2`).
+- **`v13.0.1`** — Optional live store prices: look up an item at your Kroger-family store (Kroger, Ralphs, Fred Meyer, King Soopers, Smith's, Fry's, Harris Teeter) while adding it, or refresh saved barcodes. Off by default; Open Prices (free community prices by barcode) can be shown as hints. Looked-up prices are remembered in price history; Lookups go through your sync server, which stores nothing; the server admin adds a free Kroger developer key in the Admin Console. Walmart is not supported (no API for individuals) (`Life_Ledger_Server v11.0.1`).
 - **`v13.0.0`** — New optional Smart pricing for the Shopping List (off by default, so the list stays a plain checklist until you turn it on): remembers what you pay per item and store, pre-fills prices next time, and shows a trip estimate with sales tax before you shop; Finish trip replaces the old expense checkout: it saves the trip, your receipt total and the prices you paid. It never creates a transaction or changes an account balance; Store comparison, price history and estimate-vs-receipt accuracy for Advanced and Analyst modes; per-item tax, barcode and product link; Fixed totals rounding quantities below 1 up to 1 (half a pound now costs half the price); Schema 37 (additive): shopping_prices and shopping_trips tables plus new shopping item columns, included in backups, sync and Lockdown; older apps ignore them (`Life_Ledger_Server v11.0.0`).
 - **`v12.23.2`** — Removed the 'Log Checked → Expense' checkout on desktop and mobile: checking off, editing or clearing shopping items can no longer create a transaction or change an account balance; The Shopping List page no longer loads your account names or balances; Removed the checkout toggle and 'Budget Hook' step from the Shopping setup wizard; wording now says trip estimate; Past transactions created by the old checkout are ordinary transactions and are left untouched (`Life_Ledger_Server v10.23.2`).
 - **`v12.23.1`** — Credit is now a tab of Accounts & Debts instead of its own sidebar app; old Credit links, search and saved layouts open it there; Mobile: new Credit segment in Money with per-bureau scores, trend, live card utilization and a Log Score form that syncs with desktop; Credit Home tile and sidebar entry are opt-in shortcuts (Settings > Sidebar Colors & Names, or the Home + Shortcut button); Credit still follows its own on/off switch and only shows scores you log: no estimates, since credit bureaus have no personal API (`Life_Ledger_Server v10.23.1`).
