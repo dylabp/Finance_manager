@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.2.7"
+APP_VERSION = "13.3.0"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -402,6 +402,8 @@ DEFAULT_SETTINGS = {
     "feature_hub_viewer_enabled": "false",
     "feature_lockdown_enabled": "false",
     "feature_notifications_enabled": "true",
+    "feature_auto_repair_enabled": "true",   # small, safe problems fix themselves (backup first, logged in Settings > Repair)
+    "auto_repair_log": "[]",
     "feature_dev_mode_enabled": "false",
     "dev_show_all_form_fields": "false",
     "dev_sync_allow_overwrite_manual": "false",

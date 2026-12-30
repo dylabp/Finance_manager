@@ -1238,7 +1238,6 @@ window.PulseViews = (function () {
               ${((data.deposit_auto && data.deposit_auto.accounts) || []).map((a) => `<option value="${a.id}" ${String(data.deposit_auto.account_id || "") === String(a.id) ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
             </select>
             <button type="button" class="btn btn-primary btn-sm" id="btn-spark-scan-deps">↻ Scan Deposits Now</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-spark-dedupe" title="Finds deposits that were counted as pay but are not: your own transfers (like a OnePay withdrawal) or weeks you also entered by hand">🧹 Fix double-counted earnings</button>
           </div>
         </div>
       </div>
@@ -2808,6 +2807,7 @@ window.PulseViews = (function () {
         items: [
           ["updates", "🔄", "Updates"],
           ["advanced", "🛠", "Advanced & Server"],
+          ["repair", "🩺", "Repair"],
           ["developer", "🧪", "Developer Mode"],
           ["bug_reporter", "🐛", "Bug Reporter"],
           ["about", "ℹ", "About & Features"],
@@ -2882,6 +2882,7 @@ window.PulseViews = (function () {
       rules: ["rules & data", "auto-categorize rules", "auto-categorize", "auto categorize", "rules engine", "merchant match", "regex", "keyword", "contains", "assign category", "split", "recurring rule", "recurring detector", "smart detector", "duplicate", "priority", "rule pack"],
       updates: ["version", "changelog", "release notes", "branch", "main", "beta", "alpha", "git update", "cloud update", "zip package", "check on startup", "update popup", "auto restart", "wait", "don't show again", "don't ask again", "installer", "appimage", "exe"],
       advanced: ["server port", "host", "data directory", "paths", "shutdown", "stop server", "quit backend", "reset settings", "wipe local", "cache", "service worker", "cors", "logs", "diagnostics"],
+      repair: ["repair", "fix", "heal", "duplicates", "duplicate accounts", "unlinked", "cleanup", "clean up", "merchant names", "vacuum", "compact", "self-check", "diagnostics", "rebuild", "plaid repair", "automatic fixes", "double counted", "rounds repair", "devices"],
       developer: ["sql", "sqlite", "database inspector", "query runner", "sample data", "sample packs", "github packs", "test notification", "anger management", "hunter", "hunter tracker", "crash out", "crash out sync", "easter egg", "whitelist", "whitelists", "ai assistant", "ollama", "debug", "experimental", "raw tables", "complete shutdown", "classic power-user settings", "classic settings", "simple settings", "developer settings layout"],
       bug_reporter: ["bug", "bugs", "bug report", "bug reporter", "issue", "telemetry", "crash", "error log", "corner button", "floating button", "fab", "always on button", "disabled by default", "personal log"],
       about: ["about", "features", "feature list", "version", "architecture", "security", "disclaimers", "zero knowledge", "e2ee", "setup wizard", "guided setup", "help", "everything", "documentation", "readme"],
@@ -3009,7 +3010,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.2.7")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.3.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -4050,7 +4051,6 @@ window.PulseViews = (function () {
             const pc = (state && state.lastData && state.lastData.plaidConfig) || {};
             const pEnrs = (state && state.lastData && Array.isArray(state.lastData.plaidEnrollments)) ? state.lastData.plaidEnrollments : [];
             // Something the Repair tool could fix: a replaced connection, or an account that synced before but lost its link.
-            const plaidNeedsRepair = pEnrs.some((e) => e.status === "replaced" || (e.accounts || []).some((a) => !a.local_account_id && a.last_synced_at));
             const plaidStatusLabel = (e) => e.status === "replaced" ? "Replaced" : e.status === "active" ? (e.holdings_only ? "Holdings only ✓" : "Connected ✓") : e.status === "needs_relink" ? "Needs Reconnect" : e.status === "error" ? "Error" : e.status;
             const tc = (state && state.lastData && state.lastData.tellerConfig) || {};
             const enrs = (state && state.lastData && Array.isArray(state.lastData.tellerEnrollments)) ? state.lastData.tellerEnrollments : [];
@@ -4184,7 +4184,6 @@ window.PulseViews = (function () {
                     `}
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-manual-token">Paste Access Token</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-match-transfers">⇄ Match Transfers</button>
-                    <button type="button" class="btn btn-ghost btn-sm" id="btn-plaid-clean-existing">✨ Clean Existing</button>
                   </div>
                 </form>
               </div>
@@ -4285,9 +4284,7 @@ window.PulseViews = (function () {
                     <div class="card-title">Connected Plaid Banks (${pEnrs.length})</div>
                     <div class="card-subtitle">Incremental cursor-based sync (<code>/transactions/sync</code>) • pending → posted • removed transactions handled automatically</div>
                   </div>
-                  ${pEnrs.length ? `<button type="button" class="btn btn-ghost btn-sm" data-plaid-repair="1" title="Find duplicate or unlinked bank accounts and fix them without losing any history. You see a preview first.">🧹 Repair duplicates &amp; unlinked</button>` : ""}
                 </div>
-                ${plaidNeedsRepair ? `<div style="padding:10px 12px;border:1px solid rgba(245,158,11,0.55);border-radius:8px;margin-bottom:10px;font-size:12.5px">Some bank accounts look duplicated or lost their link. <button type="button" class="btn btn-ghost btn-sm" data-plaid-repair="1">Preview the fix</button> <span class="muted">Nothing changes until you press Apply, and a backup is made first.</span></div>` : ""}
                 ${pEnrs.length ? pEnrs.map((e) => {
                   const accs = e.accounts || [];
                   const unmap = accs.filter((a) => !a.local_account_id).length;
@@ -5310,7 +5307,6 @@ window.PulseViews = (function () {
               <div class="card-title">Signed-In Devices &amp; Sessions (${actDevCnt} active${devDupCnt > 0 ? ` • ${devDupCnt} dup` : ""})</div>
               <div class="card-subtitle">Revoke any lost laptop or phone instantly. Repeated browser logins are grouped automatically.</div>
             </div>
-            ${devDupCnt > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-sync-clean-devices">🧹 Clean Up Duplicates</button>` : ""}
           </div>
           ${devices.length ? `<div class="table-wrap" style="max-height:220px;overflow:auto"><table>
             <thead><tr><th>Device</th><th>Last Seen</th><th>Status</th><th class="right">Action</th></tr></thead>
@@ -6471,7 +6467,6 @@ window.PulseViews = (function () {
               <div class="card-title">Recent Statement Import Logs</div>
               <div class="muted" style="font-size:11.5px">Delete all transactions from any past import batch, or strip raw OFX/bank timestamp prefixes from existing names.</div>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" data-clean-merchants="1">🧹 Clean Merchant Names</button>
           </div>
           ${
             importLogs && importLogs.length
@@ -7799,7 +7794,6 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" class="btn btn-primary btn-sm" id="btn-stor-refresh">↻ Refresh All</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-stor-vacuum">🗜 Compact DB (VACUUM)</button>
             </div>
           </div>
           ${!ov
@@ -7871,7 +7865,6 @@ window.PulseViews = (function () {
               <div><div class="list-title">SQLite Database (<code>pulse_finance.db</code>)</div><div class="list-sub">WAL: ${fmtB(sq.wal_bytes)} • SHM: ${fmtB(sq.shm_bytes)} • Reclaimable: ${fmtB(sq.reclaimable_bytes)}</div></div>
               <div style="display:flex;gap:6px;align-items:center">
                 <strong class="num">${fmtB(sq.db_bytes)}</strong>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-stor-vacuum-2">Compact</button>
               </div>
             </div>
             <div class="list-row">
@@ -8247,7 +8240,6 @@ window.PulseViews = (function () {
               <div class="card-title">Recent File Import Logs</div>
               <div class="muted" style="font-size:11.5px">Delete all transactions from any past import batch, or clean raw OFX/bank prefixes from existing names.</div>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" data-clean-merchants="1">🧹 Clean Merchant Names</button>
           </div>
           ${
             importLogs && importLogs.length
@@ -8296,7 +8288,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.2.7")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.3.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8390,6 +8382,8 @@ window.PulseViews = (function () {
           <pre style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;font-family:var(--mono);font-size:11.5px;max-height:220px;overflow:auto;white-space:pre-wrap;color:var(--text-secondary)">${esc(diag.log_tail || "No log output yet.")}</pre>
         </div>
         `
+          : tab === "repair"
+          ? (window.LL_REPAIR ? window.LL_REPAIR.render(settings, state) : `<div class="muted">Repair tools are loading…</div>`)
           : tab === "developer"
           ? (() => {
             const ns = (state && state.lastData && state.lastData.notifStatus) || {};
@@ -8408,7 +8402,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.2.7")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.3.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9068,7 +9062,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.2.7",
+                  appVersion: diag.app_version || "11.3.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -9436,7 +9430,6 @@ window.PulseViews = (function () {
 ` : "";
 
     const garageTab = `
-      ${data.moved_upkeep_count ? `<div class="ci-planline"><span>🔧 ${data.moved_upkeep_count} car item${data.moved_upkeep_count === 1 ? "" : "s"} moved here from Home Upkeep (car wash, tires, etc.). Your originals are backed up.</span><button type="button" class="btn btn-ghost btn-sm" id="btn-restore-moved-upkeep">↺ Put them back</button></div>` : ""}
       <!-- Vehicle Selector Cards -->
       <div class="card mb-16">
         <div class="card-header">
@@ -9491,7 +9484,6 @@ window.PulseViews = (function () {
         ${odoHistory}
       </div>` : ""}`;
     const maintenanceTab = activeV ? `
-      ${data.seed_fix_count ? `<div class="ci-planline"><span>🔧 ${data.seed_fix_count} maintenance item${data.seed_fix_count === 1 ? " was" : "s were"} marked "done" on the day the car was added. That wasn't a real service, so ${data.seed_fix_count === 1 ? "it now says" : "they now say"} <strong>Not logged yet</strong> (or use your newest real service). Your originals are backed up.</span><button type="button" class="btn btn-ghost btn-sm" id="btn-restore-seed-fix">↺ Put them back</button></div>` : ""}
       <div class="card mb-16">
         <div class="card-header" style="flex-wrap:wrap">
           <div><div class="card-title">${esc(activeV.name)} · maintenance</div><div class="card-subtitle">Repeating schedule: check items off as you do them</div></div>
@@ -11499,7 +11491,6 @@ window.PulseViews = (function () {
           ${non18Cnt > 0 ? `<button type="button" class="btn ${hf === "all" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="all">All Lengths</button>
           <button type="button" class="btn ${hf === "18" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="18">18H (${h18Cnt})</button>
           <button type="button" class="btn ${hf === "non18" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="non18">9H / Other (${non18Cnt})</button>` : ""}
-          <button type="button" class="btn btn-ghost btn-sm" data-dg-cleanup-modal="1" style="margin-left:auto">🧹 Cleanup &amp; Dupes</button>
         </div>
         <div class="grid g-2">
           ${
@@ -12254,8 +12245,6 @@ window.PulseViews = (function () {
               <div class="card">
                 <div class="card-header"><div class="card-title">Quick Tools</div></div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <button type="button" class="btn btn-primary btn-sm" id="btn-dg-repair-rounds">🔧 Repair Imported / Partial Rounds</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-dg-cleanup-modal="1">🧹 Find Duplicate Rounds &amp; Cleanup</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import UDisc CSV</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-dg-course-shared-pull="1">☁ Shared Server Courses</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-open-community="privacy">🔒 My Social Privacy</button>
@@ -17588,7 +17577,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.2.7";
+    const appVer = meta.app_version || "11.3.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

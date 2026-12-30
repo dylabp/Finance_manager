@@ -59,7 +59,7 @@ PLAID_HOSTS: dict[str, str] = {
 }
 VALID_REFRESH_HOURS = (0, 1, 4, 6, 12, 24)
 _CFG_LOCK = threading.Lock()
-_UA = "LifeLedger-Desktop/11.2.7"
+_UA = "LifeLedger-Desktop/11.3.0"
 
 
 class PlaidError(RuntimeError):
@@ -1187,6 +1187,15 @@ def _apply_delta(conn: sqlite3.Connection, local_id: int, tx_type: str, amount: 
     return True
 
 
+def _auto_safe_repairs(conn: sqlite3.Connection, source: str) -> None:
+    """Let small problems fix themselves after a sync (backup first, logged). Never raises."""
+    try:
+        from .auto_repair import run_safe_repairs
+        run_safe_repairs(conn, source=source)
+    except Exception:
+        pass
+
+
 def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int | None = None) -> dict[str, Any]:
     own = conn is None
     c = get_conn().__enter__() if own else conn
@@ -1417,6 +1426,7 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
         summary["early_payments_matched"] = early_matched
         summary["gig_deposits_logged"] = gig_logged
         _record_sync_meta("error" if errors and not changed else "ok", errors[0]["error"] if errors else "", summary, dirty_push=changed)
+        _auto_safe_repairs(c, "sync")
         return {"ok": True, **summary, "sync_needed": changed, "errors": errors}
     finally:
         if own:
@@ -1696,6 +1706,7 @@ def sync_plaid_investments(
             c.execute("UPDATE plaid_accounts SET last_synced_at = datetime('now') WHERE enrollment_id = ? AND sync_enabled = 1", (eid,))
             c.commit()
 
+        _auto_safe_repairs(c, "investments")
         return {
             "ok": True,
             "holdings_synced": holdings_synced,

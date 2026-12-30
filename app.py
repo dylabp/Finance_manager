@@ -245,6 +245,17 @@ def main() -> None:
 
     threading.Thread(target=_startup_auto_backup, daemon=True).start()
 
+    def _startup_safe_repairs() -> None:
+        try:
+            from backend.auto_repair import run_safe_repairs
+            from backend.db import get_conn
+            with get_conn() as _c:
+                run_safe_repairs(_c, source="startup")
+        except Exception as exc:
+            _log(f"Auto-repair skipped: {exc}")
+
+    threading.Thread(target=_startup_safe_repairs, daemon=True).start()
+
     def _background_notifier_loop() -> None:
         import time
         from backend.db import get_settings

@@ -218,7 +218,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.2.7"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.3.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -3544,6 +3544,7 @@
         if (widgetsRes) state.lastData.widgetsInfo = widgetsRes;
         if (syncCfgRes) {
           state.sync.config = syncCfgRes;
+          if (state.settingsTab === "repair") loadRepairState().catch(() => {});
           updateSidebarSyncBtn();
           if ((state.settingsTab === "sync" || state.settingsTab === "online_account" || state.settingsTab === "lockdown") && syncCfgRes.has_token) {
             loadSyncState({ includeRemote: true, rerender: true }).catch(() => {});
@@ -12242,6 +12243,17 @@
   }
 
   function bindSettingsEvents() {
+    const autoRepairChk = document.getElementById("chk-auto-repair");
+    if (autoRepairChk) {
+      autoRepairChk.onchange = async () => {
+        try {
+          const v = autoRepairChk.checked ? "true" : "false";
+          await api("/api/settings", { method: "PUT", body: JSON.stringify({ feature_auto_repair_enabled: v }) });
+          state.meta.settings = { ...(state.meta.settings || {}), feature_auto_repair_enabled: v };
+          toast(autoRepairChk.checked ? "Small problems will fix themselves." : "Automatic fixes turned off. Repairs only run when you press them.");
+        } catch (err) { autoRepairChk.checked = !autoRepairChk.checked; toast(err.message, true); }
+      };
+    }
     bindCiFieldToggles(document);
     initSetupHubPage();
     const toggleAdvBtn = document.getElementById("btn-toggle-adv-settings");
@@ -14036,19 +14048,6 @@
         } catch (err) { toast(err.message, true); }
       };
     }
-    const doVacuum = async (btn) => {
-      if (btn) btn.disabled = true;
-      try {
-        const res = await api("/api/storage/vacuum", { method: "POST", body: "{}" });
-        toast(res.message || "Database compacted!");
-        await loadStorageState({ includeSync: false, rerender: true });
-      } catch (err) { toast(err.message, true); }
-      finally { if (btn) btn.disabled = false; }
-    };
-    const storVac1 = document.getElementById("btn-stor-vacuum");
-    if (storVac1) storVac1.onclick = () => doVacuum(storVac1);
-    const storVac2 = document.getElementById("btn-stor-vacuum-2");
-    if (storVac2) storVac2.onclick = () => doVacuum(storVac2);
 
     const storClearLog = document.getElementById("btn-stor-clear-log");
     if (storClearLog) storClearLog.onclick = async () => {
@@ -19956,8 +19955,6 @@ Script.complete();`;
     "[data-add-maint]",
     "[data-add-vrec]",
     "[data-past-service]",
-    "#btn-restore-moved-upkeep",
-    "#btn-restore-seed-fix",
     "[data-set-last-done]",
     "[data-update-odo]",
     "[data-make-payment]",
@@ -20715,8 +20712,6 @@ Script.complete();`;
         .catch((err) => toast(err.message, true));
       return;
     }
-    const dgCleanupBtn = e.target.closest("[data-dg-cleanup-modal]");
-    if (dgCleanupBtn) { openDgCleanupModal(); return; }
     const dgApproveAll = e.target.closest("[data-dg-approve-all-tags]");
     if (dgApproveAll) {
       dgApproveAll.disabled = true;
@@ -20946,36 +20941,6 @@ Script.complete();`;
       }
       return;
     }
-    const dgRepairBtn = e.target.closest("#btn-dg-repair-rounds");
-    if (dgRepairBtn) {
-      api("/api/disc-golf/rounds/repair", { method: "POST", body: JSON.stringify({ dry_run: true }) }).then((prev) => {
-        if (!prev || (!prev.fixed_rounds && !prev.fixed_scores && !prev.scramble_rounds_tagged && !prev.scramble_scores_tagged)) {
-          toast(`All ${prev ? prev.scanned_rounds : 0} round(s) look accurate — nothing to repair!`);
-          return;
-        }
-        const totalToFix = Math.max(prev.fixed_rounds || 0, prev.scramble_rounds_tagged || 0);
-        const rowsHtml = (prev.previews || []).map((p) => `<div style="padding:7px 9px;border-radius:8px;background:var(--surface-2);font-size:12px">
-          <strong>${V.esc(p.course_name)}</strong> <span class="muted">(${V.esc(p.date)}) • Score ${p.score}</span>
-          <div class="muted" style="font-size:11px;margin-top:2px">${V.esc(p.reason)}</div>
-        </div>`).join("") + (prev.scramble_rounds_tagged ? `<div style="padding:7px 9px;border-radius:8px;background:rgba(59,130,246,0.12);font-size:12px"><strong>🤝 ${prev.scramble_rounds_tagged} scramble/doubles round(s)</strong> (${prev.scramble_scores_tagged || 0} team score row(s)) detected from <code>Player + Player</code> names and ready to tag!</div>` : "");
-        openModal(`🔧 Repair ${totalToFix} Disc Golf Round(s)`, `
-          <div class="muted mb-12" style="font-size:12px">Recalculates exact <strong>played par</strong>, <strong>holes count</strong>, and <strong>birdies/pars/bogeys/aces</strong> from aligned hole scores AND detects/tags legacy <strong>"Player + Player" scramble/doubles</strong> rounds so they don't skew solo PBs.</div>
-          <div style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto">${rowsHtml}</div>
-          <div class="modal-actions mt-12">
-            <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
-            <button type="button" class="btn btn-primary" id="btn-dg-repair-apply">✓ Apply Repair to ${totalToFix} Round(s)</button>
-          </div>
-        `, true, { skipAutoMode: true });
-        const appBtn = document.getElementById("btn-dg-repair-apply");
-        if (appBtn) appBtn.onclick = async () => {
-          const done = await api("/api/disc-golf/rounds/repair", { method: "POST", body: JSON.stringify({ dry_run: false }) });
-          document.getElementById("modal-backdrop").classList.add('hidden');
-          toast(`🔧 Repaired ${done.fixed_rounds} round(s), ${done.fixed_scores} score line(s), and tagged ${done.scramble_rounds_tagged || 0} scramble round(s)!`);
-          renderCurrentView();
-        };
-      }).catch((err) => toast(err.message, true));
-      return;
-    }
     const dgSetChk = e.target.closest("[data-dg-set-key]");
     if (dgSetChk) {
       const k = dgSetChk.dataset.dgSetKey;
@@ -21141,22 +21106,8 @@ Script.complete();`;
     if (subTabBtn) { state.subTab = subTabBtn.dataset.subTab; renderCurrentView(); return; }
     const subFiltBtn = e.target.closest("[data-sub-filter]");
     if (subFiltBtn) { state.subFilter = subFiltBtn.dataset.subFilter; renderCurrentView(); return; }
-    const dedupeSparkBtn = e.target.closest("#btn-spark-dedupe");
-    if (dedupeSparkBtn) {
-      dedupeSparkBtn.disabled = true;
-      try {
-        const pre = await api("/api/spark/dedupe", { method: "POST", body: JSON.stringify({}) });
-        if (!pre || !pre.count) toast("No double-counted earnings found.");
-        else if (confirm(`Found ${pre.count} auto-logged deposit row(s) totalling ${V.money(pre.total_amount)} that are not new pay:\n${pre.transfer_count ? `\n• ${pre.transfer_count} (${V.money(pre.transfer_amount)}) are money you moved between your own accounts (e.g. a OnePay withdrawal into your bank), not earnings.` : ""}${pre.overlap_count ? `\n• ${pre.overlap_count} repeat weeks you entered by hand.` : ""}\n\nRemove these rows from your Spark earnings? Your bank transactions and your manual entries are not touched.`)) {
-          await api("/api/spark/dedupe", { method: "POST", body: JSON.stringify({ confirm: true }) });
-          toast(`✓ Removed ${pre.count} duplicate row(s) — ${V.money(pre.total_amount)} no longer double-counted.`);
-        }
-        state.lastData.spark = null;
-        renderCurrentView();
-      } catch (err) { toast(err.message || "Could not check for duplicates", true); }
-      dedupeSparkBtn.disabled = false;
-      return;
-    }
+    const repairRunBtn = e.target.closest("[data-repair-run]");
+    if (repairRunBtn) { await runRepairAction(repairRunBtn.dataset.repairRun, repairRunBtn); return; }
     const scanSparkBtn = e.target.closest("#btn-spark-scan-deps");
     if (scanSparkBtn) {
       scanSparkBtn.disabled = true;
@@ -21782,14 +21733,6 @@ Script.complete();`;
       if (v) openPastServiceModal(v, pastSvc.dataset.pastItem);
       return;
     }
-    if (e.target.closest("#btn-restore-seed-fix")) {
-      try {
-        const r = await api("/api/vehicles/restore-seed-fix", { method: "POST", body: "{}" });
-        toast(`Put back ${r.restored} item${r.restored === 1 ? "" : "s"} as they were`);
-        await renderCurrentView();
-      } catch (err) { toast(err.message, true); }
-      return;
-    }
     const setLast = e.target.closest("[data-set-last-done]");
     if (setLast) {
       const f = findVehicleRow("item", setLast.dataset.setLastDone);
@@ -21840,14 +21783,6 @@ Script.complete();`;
     if (maintDetail && !e.target.closest("button, a, input, select")) {
       const f = findVehicleRow("item", maintDetail.dataset.maintDetail);
       if (f) openMaintDetailModal(f.row, f.v);
-      return;
-    }
-    if (e.target.closest("#btn-restore-moved-upkeep")) {
-      try {
-        const r = await api("/api/vehicles/restore-moved-upkeep", { method: "POST", body: "{}" });
-        toast(`Put back ${r.restored} item${r.restored === 1 ? "" : "s"} in Home Upkeep`);
-        await renderCurrentView();
-      } catch (err) { toast(err.message, true); }
       return;
     }
     const addVRec = e.target.closest("[data-add-vrec]");
@@ -22135,22 +22070,6 @@ Script.complete();`;
       ["data-del-rule", "delRule", "/api/rules/", "Rule"],
       ["data-del-budget", "delBudget", "/api/budgets/", "Budget"],
     ];
-    const cleanMerchBtn = e.target.closest("[data-clean-merchants]");
-    if (cleanMerchBtn) {
-      if (!confirm("Clean raw OFX/bank timestamp prefixes and action noise (e.g. '20261130000000[-7:MST]*-16.98*15**Withdrawal PAYPAL' → 'PayPal') from existing transactions?\n\nManually edited rows are skipped and raw descriptions stay intact.")) return;
-      cleanMerchBtn.disabled = true;
-      try {
-        const res = await api("/api/transactions/clean-merchants", { method: "POST", body: JSON.stringify({ clean_categories: true }) });
-        const msg = `Cleaned ${res.updated_merchants || 0} merchant name(s)${res.updated_categories ? ` and ${res.updated_categories} noisy category label(s)` : ""}${res.skipped_manual ? ` (${res.skipped_manual} manual edit(s) protected)` : ""}.`;
-        toast(msg);
-        await renderCurrentView();
-      } catch (err) {
-        toast(err.message || "Could not clean merchant names.", true);
-      } finally {
-        cleanMerchBtn.disabled = false;
-      }
-      return;
-    }
     const delImpBtn = e.target.closest("[data-del-import]");
     if (delImpBtn) {
       const lid = delImpBtn.dataset.delImport;
@@ -25485,19 +25404,6 @@ Script.complete();`;
       };
     }
 
-    const cleanDevBtn = document.getElementById("btn-sync-clean-devices");
-    if (cleanDevBtn) {
-      cleanDevBtn.onclick = async () => {
-        try {
-          const res = await syncRelay("POST", "/sync/v1/devices/cleanup", {});
-          if (!res.ok) throw new Error((res.data && res.data.error) || "Cleanup failed.");
-          toast(`Cleaned up ${(res.data && res.data.revoked_duplicates) || 0} duplicate session(s)!`);
-          await loadSyncState({ includeRemote: true, rerender: true });
-        } catch (err) {
-          toast(err.message, true);
-        }
-      };
-    }
 
     const setSocSyncBtn = document.getElementById("btn-set-social-sync");
     if (setSocSyncBtn) {
@@ -25679,7 +25585,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.2.7";
+      s.src = "/ai_assistant.js?v=13.3.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -31771,6 +31677,136 @@ Script.complete();`;
     renderModal();
   }
 
+  // ---- Settings > Repair: every manual repair / cleanup action lives here (the old per-module buttons are gone) ----
+  async function runRepairAction(id, btn) {
+    const done = () => { if (btn) btn.disabled = false; };
+    if (btn) btn.disabled = true;
+    try {
+      switch (id) {
+        case "plaid_repair": await openPlaidRepairModal(); break;
+        case "plaid_clean": await repairPlaidCleanExisting(); break;
+        case "clean_merchants": await repairCleanMerchants(); break;
+        case "spark_dedupe": await repairSparkDedupe(); break;
+        case "dg_repair": await repairDgRounds(); break;
+        case "dg_cleanup": await openDgCleanupModal(); break;
+        case "veh_restore_seed": {
+          const r = await api("/api/vehicles/restore-seed-fix", { method: "POST", body: "{}" });
+          toast(`Put back ${r.restored} item${r.restored === 1 ? "" : "s"} as they were`);
+          await loadRepairState();
+          break;
+        }
+        case "veh_restore_moved": {
+          const r = await api("/api/vehicles/restore-moved-upkeep", { method: "POST", body: "{}" });
+          toast(`Put back ${r.restored} item${r.restored === 1 ? "" : "s"} in Home Upkeep`);
+          await loadRepairState();
+          break;
+        }
+        case "devices_cleanup": {
+          const res = await syncRelay("POST", "/sync/v1/devices/cleanup", {});
+          if (!res.ok) throw new Error((res.data && res.data.error) || "Cleanup failed.");
+          toast(`Cleaned up ${(res.data && res.data.revoked_duplicates) || 0} duplicate session(s)!`);
+          break;
+        }
+        case "vacuum": {
+          const res = await api("/api/storage/vacuum", { method: "POST", body: "{}" });
+          toast(res.message || "Database compacted!");
+          break;
+        }
+        case "self_check": {
+          const res = await api("/api/system/self-check");
+          state.lastData.selfCheck = res;
+          rerenderSettingsCached();
+          toast(`Self-check: ${res.passed}/${res.total} passed`, !res.ok);
+          break;
+        }
+        default: break;
+      }
+    } catch (err) {
+      toast((err && err.message) || "That repair did not finish.", true);
+    } finally { done(); }
+  }
+
+  async function loadRepairState() {
+    try {
+      const [pEnr, veh] = await Promise.all([
+        api("/api/plaid/enrollments").catch(() => null),
+        api("/api/vehicles").catch(() => null),
+      ]);
+      if (pEnr) state.lastData.plaidEnrollments = pEnr.enrollments || [];
+      if (veh) state.lastData.vehicles = veh;
+    } catch { /* the page still renders without the badges */ }
+    if (state.view === "settings" && state.settingsTab === "repair") rerenderSettingsCached();
+  }
+
+  async function repairPlaidCleanExisting() {
+    const prev = await api("/api/plaid/clean-descriptions", { method: "POST", body: JSON.stringify({ dry_run: true }) });
+    if (!prev || !prev.updated) {
+      toast(`All ${prev ? prev.scanned : 0} Plaid transaction(s) already look clean!`);
+      return;
+    }
+    const rowsHtml = (prev.previews || []).map((p) => `<div style="padding:7px 9px;border-radius:8px;background:var(--surface-2);font-size:12px">
+      <div class="muted" style="font-size:11px;text-decoration:line-through">${V.esc(p.before)}</div>
+      <div style="margin-top:2px"><strong>${V.esc(p.after_desc)}</strong> <span class="badge badge-green" style="font-size:9.5px">${V.esc(p.after_merchant)}</span></div>
+    </div>`).join("");
+    openModal(`✨ Preview Plaid Cleanup (${prev.updated} tx)`, `
+      <div class="muted mb-12" style="font-size:12px">Found <strong>${prev.updated}</strong> of ${prev.scanned} Plaid transactions to clean. Original bank strings are preserved inside <strong>Notes</strong> as <code>Raw: ...</code>. Manual edits are untouched.</div>
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto">${rowsHtml}</div>
+      <div class="modal-actions mt-12">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-plaid-clean-apply">✓ Apply to ${prev.updated} Transaction(s)</button>
+      </div>
+    `, true, { skipAutoMode: true });
+    const applyBtn = document.getElementById("btn-plaid-clean-apply");
+    if (applyBtn) applyBtn.onclick = async () => {
+      const done = await api("/api/plaid/clean-descriptions", { method: "POST", body: JSON.stringify({ dry_run: false }) });
+      document.getElementById("modal-backdrop").classList.add("hidden");
+      toast(`✨ Cleaned ${done.updated} Plaid transaction(s)! Raw text preserved in Notes.`);
+    };
+  }
+
+  async function repairCleanMerchants() {
+    if (!confirm("Clean raw OFX/bank timestamp prefixes and action noise (e.g. '20261130000000[-7:MST]*-16.98*15**Withdrawal PAYPAL' → 'PayPal') from existing transactions?\n\nManually edited rows are skipped and raw descriptions stay intact.")) return;
+    const res = await api("/api/transactions/clean-merchants", { method: "POST", body: JSON.stringify({ clean_categories: true }) });
+    toast(`Cleaned ${res.updated_merchants || 0} merchant name(s)${res.updated_categories ? ` and ${res.updated_categories} noisy category label(s)` : ""}${res.skipped_manual ? ` (${res.skipped_manual} manual edit(s) left alone)` : ""}!`);
+  }
+
+  async function repairSparkDedupe() {
+    const pre = await api("/api/spark/dedupe", { method: "POST", body: JSON.stringify({}) });
+    if (!pre || !pre.count) { toast("No double-counted earnings found."); return; }
+    if (confirm(`Found ${pre.count} auto-logged deposit row(s) totalling ${V.money(pre.total_amount)} that are not new pay:\n${pre.transfer_count ? `\n• ${pre.transfer_count} (${V.money(pre.transfer_amount)}) are money you moved between your own accounts (e.g. a OnePay withdrawal into your bank), not earnings.` : ""}${pre.overlap_count ? `\n• ${pre.overlap_count} repeat weeks you entered by hand.` : ""}\n\nRemove these rows from your Spark earnings? Your bank transactions and your manual entries are not touched.`)) {
+      await api("/api/spark/dedupe", { method: "POST", body: JSON.stringify({ confirm: true }) });
+      toast(`✓ Removed ${pre.count} duplicate row(s) — ${V.money(pre.total_amount)} no longer double-counted.`);
+      state.lastData.spark = null;
+    }
+  }
+
+  async function repairDgRounds() {
+    const prev = await api("/api/disc-golf/rounds/repair", { method: "POST", body: JSON.stringify({ dry_run: true }) });
+    if (!prev || (!prev.fixed_rounds && !prev.fixed_scores && !prev.scramble_rounds_tagged && !prev.scramble_scores_tagged)) {
+      toast(`All ${prev ? prev.scanned_rounds : 0} round(s) look accurate — nothing to repair!`);
+      return;
+    }
+    const totalToFix = Math.max(prev.fixed_rounds || 0, prev.scramble_rounds_tagged || 0);
+    const rowsHtml = (prev.previews || []).map((p) => `<div style="padding:7px 9px;border-radius:8px;background:var(--surface-2);font-size:12px">
+      <strong>${V.esc(p.course_name)}</strong> <span class="muted">(${V.esc(p.date)}) • Score ${p.score}</span>
+      <div class="muted" style="font-size:11px;margin-top:2px">${V.esc(p.reason)}</div>
+    </div>`).join("") + (prev.scramble_rounds_tagged ? `<div style="padding:7px 9px;border-radius:8px;background:rgba(59,130,246,0.12);font-size:12px"><strong>🤝 ${prev.scramble_rounds_tagged} scramble/doubles round(s)</strong> (${prev.scramble_scores_tagged || 0} team score row(s)) detected from <code>Player + Player</code> names and ready to tag!</div>` : "");
+    openModal(`🔧 Repair ${totalToFix} Disc Golf Round(s)`, `
+      <div class="muted mb-12" style="font-size:12px">Recalculates exact <strong>played par</strong>, <strong>holes count</strong>, and <strong>birdies/pars/bogeys/aces</strong> from aligned hole scores AND detects/tags legacy <strong>"Player + Player" scramble/doubles</strong> rounds so they don't skew solo PBs.</div>
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto">${rowsHtml}</div>
+      <div class="modal-actions mt-12">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-dg-repair-apply">✓ Apply Repair to ${totalToFix} Round(s)</button>
+      </div>
+    `, true, { skipAutoMode: true });
+    const appBtn = document.getElementById("btn-dg-repair-apply");
+    if (appBtn) appBtn.onclick = async () => {
+      const done = await api("/api/disc-golf/rounds/repair", { method: "POST", body: JSON.stringify({ dry_run: false }) });
+      document.getElementById("modal-backdrop").classList.add("hidden");
+      toast(`🔧 Repaired ${done.fixed_rounds} round(s), ${done.fixed_scores} score line(s), and tagged ${done.scramble_rounds_tagged || 0} scramble round(s)!`);
+    };
+  }
+
   function rerenderSettingsCached() {
     if (state.view !== "settings") return;
     const cached = state.lastData.settingsBundle;
@@ -32151,37 +32187,6 @@ Script.complete();`;
         } catch (err) { toast(err.message, true); }
       };
     }
-    const pCleanEx = document.getElementById("btn-plaid-clean-existing");
-    if (pCleanEx) {
-      pCleanEx.onclick = async () => {
-        try {
-          const prev = await api("/api/plaid/clean-descriptions", { method: "POST", body: JSON.stringify({ dry_run: true }) });
-          if (!prev || !prev.updated) {
-            toast(`All ${prev ? prev.scanned : 0} Plaid transaction(s) already look clean!`);
-            return;
-          }
-          const rowsHtml = (prev.previews || []).map((p) => `<div style="padding:7px 9px;border-radius:8px;background:var(--surface-2);font-size:12px">
-            <div class="muted" style="font-size:11px;text-decoration:line-through">${V.esc(p.before)}</div>
-            <div style="margin-top:2px"><strong>${V.esc(p.after_desc)}</strong> <span class="badge badge-green" style="font-size:9.5px">${V.esc(p.after_merchant)}</span></div>
-          </div>`).join("");
-          openModal(`✨ Preview Plaid Cleanup (${prev.updated} tx)`, `
-            <div class="muted mb-12" style="font-size:12px">Found <strong>${prev.updated}</strong> of ${prev.scanned} Plaid transactions to clean. Original bank strings are preserved inside <strong>Notes</strong> as <code>Raw: ...</code>. Manual edits are untouched.</div>
-            <div style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto">${rowsHtml}</div>
-            <div class="modal-actions mt-12">
-              <button type="button" class="btn btn-ghost" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
-              <button type="button" class="btn btn-primary" id="btn-plaid-clean-apply">✓ Apply to ${prev.updated} Transaction(s)</button>
-            </div>
-          `, true, { skipAutoMode: true });
-          const applyBtn = document.getElementById("btn-plaid-clean-apply");
-          if (applyBtn) applyBtn.onclick = async () => {
-            const done = await api("/api/plaid/clean-descriptions", { method: "POST", body: JSON.stringify({ dry_run: false }) });
-            document.getElementById("modal-backdrop").classList.add("hidden");
-            toast(`✨ Cleaned ${done.updated} Plaid transaction(s)! Raw text preserved in Notes.`);
-            renderCurrentView();
-          };
-        } catch (err) { toast(err.message, true); }
-      };
-    }
     if (pForm) {
       pForm.querySelectorAll('input[name="plaid_mode"]').forEach((r) => {
         r.onchange = () => {
@@ -32386,7 +32391,6 @@ Script.complete();`;
     if (pSyncNow) pSyncNow.onclick = () => doPlaidSync(pSyncNow, {});
     document.querySelectorAll("[data-plaid-sync-enr]").forEach((b) => { b.onclick = () => doPlaidSync(b, { enrollment_id: Number(b.dataset.plaidSyncEnr) }); });
     document.querySelectorAll("[data-plaid-reconnect]").forEach((b) => { b.onclick = () => reconnectPlaidEnrollment(Number(b.dataset.plaidReconnect), b.dataset.plaidAddTx === "1", b); });
-    document.querySelectorAll("[data-plaid-repair]").forEach((b) => { b.onclick = () => openPlaidRepairModal(); });
     document.querySelectorAll("[data-plaid-create-missing]").forEach((b) => {
       b.onclick = async () => {
         try {
