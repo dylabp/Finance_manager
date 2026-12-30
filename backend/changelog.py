@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "12.22.1",
+        "date": "2026-12-29",
+        "channel": "release",
+        "title": "Release v12.22.1 — Sync revision rollover test",
+        "highlights": [
+            "Added a regression test confirming sync revisions keep correct ordering, next-revision and pruning behavior across r9999 to r10000",
+        ],
+    },
+    {
         "version": "12.22.0",
         "date": "2026-12-29",
         "channel": "release",
