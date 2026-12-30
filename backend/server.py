@@ -8353,43 +8353,6 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True, "deleted": int(rc.rowcount or 0)})
                     return
 
-                m_schk = re.fullmatch(r"/api/shopping/lists/(\d+)/checkout", path)
-                if m_schk:
-                    lid = int(m_schk.group(1))
-                    lst = conn.execute("SELECT * FROM shopping_lists WHERE id=?", (lid,)).fetchone()
-                    checked = [dict(r) for r in conn.execute("SELECT * FROM shopping_items WHERE list_id=? AND is_checked=1", (lid,)).fetchall()]
-                    if not checked:
-                        self._send_error("No checked items to log as an expense.")
-                        return
-                    est_sum = sum(float(x.get("est_price") or 0) * max(1.0, float(x.get("quantity") or 1)) for x in checked)
-                    amt = round(max(0.0, _to_float(body.get("amount"), est_sum)), 2)
-                    if amt <= 0:
-                        self._send_error("Enter a positive checkout total amount.")
-                        return
-                    acc_id = _to_int(body.get("account_id"))
-                    store_name = (body.get("merchant") or (lst["store"] if lst else "") or (lst["name"] if lst else "Shopping")).strip()
-                    category = (body.get("category") or "Groceries").strip()
-                    tx_date = (body.get("date") or dt.date.today().isoformat())[:10]
-                    names_txt = ", ".join(x["name"] for x in checked[:8]) + (f" (+{len(checked) - 8} more)" if len(checked) > 8 else "")
-                    cur = conn.execute(
-                        """INSERT INTO transactions (date, account_id, description, merchant, category, type, amount, source, notes, is_demo)
-                           VALUES (?, ?, ?, ?, ?, 'expense', ?, 'shopping_list', ?, 0)""",
-                        (tx_date, acc_id, f"Shopping Trip: {store_name}", store_name, category, amt, f"Checked items: {names_txt}"),
-                    )
-                    if acc_id:
-                        arow = conn.execute("SELECT type, balance FROM accounts WHERE id=?", (acc_id,)).fetchone()
-                        if arow:
-                            is_liab = arow["type"] in ("credit_card", "pay_in_4", "student_loan", "car_loan", "loan")
-                            delta = amt if is_liab else -amt
-                            conn.execute("UPDATE accounts SET balance = ROUND(balance + ?, 2) WHERE id=?", (delta, acc_id))
-                    cleared = 0
-                    if body.get("clear_checked", True):
-                        rc = conn.execute("DELETE FROM shopping_items WHERE list_id=? AND is_checked=1", (lid,))
-                        cleared = int(rc.rowcount or 0)
-                    conn.commit()
-                    self._send_json({"ok": True, "transaction_id": cur.lastrowid, "amount": amt, "cleared": cleared})
-                    return
-
             self._send_error("Not found", 404)
         except Exception as exc:
             traceback.print_exc()

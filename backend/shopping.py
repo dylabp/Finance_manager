@@ -1,8 +1,9 @@
 """Shopping List backend helpers for LifeLedger.
 
 Supports multiple store lists, smart quick-add parsing ('2 gal Milk'),
-aisle auto-detection, analytics summaries, and integrations with
-Finance Transactions, Reminders, and Notes. Zero external dependencies.
+aisle auto-detection, analytics summaries, and hand-offs to Reminders and
+Notes. The list is deliberately NOT linked to accounts, balances or
+transactions. Zero external dependencies.
 """
 
 from __future__ import annotations
@@ -138,13 +139,10 @@ def get_shopping_overview(conn: sqlite3.Connection, list_id: int | None = None) 
 
     open_all = [x for x in all_items if not x.get("is_checked")]
     chk_all = [x for x in all_items if x.get("is_checked")]
-    accounts = [dict(r) for r in conn.execute("SELECT id, name, type, balance FROM accounts ORDER BY name ASC").fetchall()]
-
     return {
         "aisles": AISLES,
         "lists": lists,
         "items": active_items,
-        "accounts": accounts,
         "summary": {
             "total_lists": len(lists),
             "open_count": len(open_all),

@@ -2552,7 +2552,7 @@ window.PulseViews = (function () {
     ["planner", "Planner", "Hub", "Day time-block, 7-day weekly board & agenda linked to Calendar & Reminders"],
     ["reminders", "Reminders", "Hub", "Apple Reminders / Todoist-style tasks with toggleable hub due feeds"],
     ["routines", "Routines", "Hub", "Daily chores, workout routines, morning/evening resets, study blocks & streaks"],
-    ["shopping", "Shopping List", "Hub", "Multi-store grocery & shopping lists with smart add, aisle grouping & expense checkout"],
+    ["shopping", "Shopping List", "Hub", "Multi-store grocery & shopping lists with smart add, aisle grouping & trip estimates"],
   ];
 
   // ── Integrations Hub: which modules feed which destination (catalog: integrations_catalog.js) ──
@@ -2913,7 +2913,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "12.23.1")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "12.23.2")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6611,7 +6611,7 @@ window.PulseViews = (function () {
                   ["calendar", "📅 Calendar", "Master calendar aggregating every date."],
                   ["reminders", "☑ Reminders", "Task lists with toggleable due feeds."],
                   ["routines", "🔁 Routines", "Daily chores, checklists, timers & streaks."],
-                  ["shopping", "🛒 Shopping List", "Multi-store grocery lists & expense checkout."],
+                  ["shopping", "🛒 Shopping List", "Multi-store grocery lists with aisles & trip estimates."],
                   ["notes", "✎ Notes", "Folders, tags & linked personal notes."],
                 ],
               },
@@ -8185,7 +8185,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.23.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "10.23.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8297,7 +8297,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "10.23.1")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "10.23.2")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8937,7 +8937,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "10.23.1",
+                  appVersion: diag.app_version || "10.23.2",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17429,7 +17429,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "10.23.1";
+    const appVer = meta.app_version || "10.23.2";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -18572,7 +18572,7 @@ window.PulseViews = (function () {
         <div class="kpi-card"><div class="kpi-label">Open Items</div><div class="kpi-value num">${sum.open_count || 0}</div><div class="kpi-meta">${lists.length} list(s) active</div></div>
         <div class="kpi-card"><div class="kpi-label">Checked Off</div><div class="kpi-value num pos">${sum.checked_count || 0}</div><div class="kpi-meta">${sum.completion_pct || 0}% complete</div></div>
         <div class="kpi-card"><div class="kpi-label">Est. Open Total</div><div class="kpi-value num">${money(sum.est_open_total || 0)}</div><div class="kpi-meta">Unchecked cart estimate</div></div>
-        <div class="kpi-card"><div class="kpi-label">Est. Checked Total</div><div class="kpi-value num pos">${money(sum.est_checked_total || 0)}</div><div class="kpi-meta">Ready for Expense checkout</div></div>
+        <div class="kpi-card"><div class="kpi-label">Est. Checked Total</div><div class="kpi-value num pos">${money(sum.est_checked_total || 0)}</div><div class="kpi-meta">In the cart so far</div></div>
       </div>` : ""}
 
       <div class="card mb-16">
@@ -18586,7 +18586,6 @@ window.PulseViews = (function () {
             <button type="button" class="btn btn-ghost btn-sm" id="btn-shop-new-list">+ New List</button>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${activeList && chkIts.length ? `<button type="button" class="btn btn-primary btn-sm" id="btn-shop-checkout">💳 Log Checked → Expense</button>` : ""}
             ${activeList && chkIts.length ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-shop-clear">🧹 Clear Checked</button>` : ""}
             ${activeList && lists.length > 1 ? `<button type="button" class="btn btn-danger btn-sm" id="btn-shop-del-list" data-list-id="${activeList.id}">Delete List</button>` : ""}
           </div>

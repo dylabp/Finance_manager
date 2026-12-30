@@ -199,7 +199,7 @@
     planner: ["Planner", () => "Day blocks, weekly board & agenda linked to your hub"],
     reminders: ["Reminders", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds"],
     routines: ["Routines", () => "Daily chores, workouts, morning/evening resets, study blocks & streaks"],
-    shopping: ["Shopping List", () => "Multi-store grocery & shopping lists with aisle grouping & expense checkout"],
+    shopping: ["Shopping List", () => "Multi-store grocery & shopping lists with aisle grouping & trip estimates"],
     email: ["Mail", () => "Zero-storage live IMAP/SMTP inbox • 5 layouts & smart sorting"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
     social: ["Social", () => "Profile, players, compare, feed, leaderboards, friends & privacy"],
@@ -218,7 +218,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.23.1"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "12.23.2"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -25281,7 +25281,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=12.23.1";
+      s.src = "/ai_assistant.js?v=12.23.2";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -28312,35 +28312,6 @@ Script.complete();`;
       state.shoppingListId = null;
       toast("Deleted list.");
       await loadAndRenderShopping();
-    };
-    const chkBtn = document.getElementById("btn-shop-checkout");
-    if (chkBtn) chkBtn.onclick = () => {
-      const d = state.lastData.shopping || { lists: [], accounts: [], items: [] };
-      const lst = d.lists.find((l) => Number(l.id) === Number(state.shoppingListId)) || d.lists[0];
-      const est = lst ? Number(lst.est_checked_total || 0) : 0;
-      openModal("💳 Log Checked Items → Expense", `
-        <form id="shop-checkout-form" class="form-grid">
-          <div class="field"><label>Total Amount ($)</label><input type="number" step="0.01" min="0.01" name="amount" required value="${est > 0 ? est.toFixed(2) : ""}" placeholder="0.00" /></div>
-          <div class="field"><label>Date</label><input type="date" name="date" value="${d.today || ""}" required /></div>
-          <div class="field"><label>Store / Merchant</label><input name="merchant" value="${esc(lst?.store || lst?.name || "Groceries")}" required /></div>
-          <div class="field"><label>Category</label><input name="category" value="Groceries" /></div>
-          <div class="field full"><label>Account</label><select name="account_id"><option value="">— No account —</option>${(d.accounts || []).map((a) => `<option value="${a.id}">${esc(a.name)} (${V.money(a.balance)})</option>`).join("")}</select></div>
-          <div class="field full"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" name="clear_checked" checked /> Clear checked items after logging expense</label></div>
-          <div class="field full" style="display:flex;justify-content:flex-end;gap:8px">
-            <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
-            <button type="submit" class="btn btn-primary">Log Expense</button>
-          </div>
-        </form>
-      `);
-      document.getElementById("shop-checkout-form").onsubmit = async (e) => {
-        e.preventDefault();
-        const body = Object.fromEntries(new FormData(e.target).entries());
-        body.clear_checked = Boolean(e.target.clear_checked.checked);
-        const res = await api(`/api/shopping/lists/${state.shoppingListId}/checkout`, { method: "POST", body: JSON.stringify(body) });
-        closeModal();
-        toast(`Logged ${V.money(res.amount)} expense! (${res.cleared} checked cleared)`);
-        await loadAndRenderShopping();
-      };
     };
   }
 
