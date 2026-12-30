@@ -321,8 +321,10 @@ def reconcile_early_payments(
 def reconcile_payment_reminders(
     conn: sqlite3.Connection,
     as_of_date: dt.date | None = None,
+    force_account_id: int | None = None,
 ) -> dict[str, Any]:
-    """Auto-clear (or advance monthly) open Reminders that match a paid credit card / loan / Pay-in-4 bill."""
+    """Auto-clear (or advance monthly) open Reminders that match a paid credit card / loan / Pay-in-4 bill.
+    `force_account_id`: the user said "this one is paid" (no transaction exists), so treat that single account as paid."""
     today = as_of_date or dt.date.today()
     pay_kw = ("pay", "payment", "due", "bill", "autopay", "auto-pay", "auto pay", "min ", "minimum", "statement")
     try:
@@ -350,6 +352,8 @@ def reconcile_payment_reminders(
 
     cleared = 0
     for ad in liab_accs:
+        if force_account_id is not None and int(ad["id"]) != int(force_account_id):
+            continue
         # Determine relevant cycle due date (use next_due_date, due_day in current month, or today)
         due_d: dt.date | None = None
         if ad.get("next_due_date"):
@@ -360,7 +364,11 @@ def reconcile_payment_reminders(
             due_d = dt.date(today.year, today.month, min(dd, max_d))
         else:
             due_d = today
-        paid_tx = find_account_payment_in_cycle(conn, ad, due_d, window_days=25)
+        forced = force_account_id is not None
+        if forced:
+            paid_tx = {"date": today.isoformat(), "amount": 0.0}
+        else:
+            paid_tx = find_account_payment_in_cycle(conn, ad, due_d, window_days=25)
         if not paid_tx:
             continue
         p_date = str(paid_tx.get("date") or today.isoformat())[:10]
@@ -395,7 +403,11 @@ def reconcile_payment_reminders(
             if not matched_acc:
                 continue
             rr = str(rem.get("repeat_rule") or "").strip().lower()
-            clear_note = f"Auto-cleared: matched payment ${p_amt:.2f} on {p_date} ({ad['name']})"
+            clear_note = (
+                f"Auto-cleared: marked paid by you on {p_date} ({ad['name']})"
+                if forced
+                else f"Auto-cleared: matched payment ${p_amt:.2f} on {p_date} ({ad['name']})"
+            )
             new_notes = f"{notes_cur}\n{clear_note}".strip() if notes_cur else clear_note
             if rr == "monthly" and rem_due:
                 try:
@@ -685,6 +697,36 @@ def account_due_override(conn: sqlite3.Connection, account: dict[str, Any], over
     if find_account_payment_in_cycle(conn, account, d, window_days=25, min_date=set_at or None):
         return None
     return d
+
+
+def mark_account_paid(conn: sqlite3.Connection, account_id: int, today: dt.date | None = None) -> dict[str, Any]:
+    """Bypass for a card / loan whose payment the app can't see (paid at another bank, autopay that never synced, ...).
+
+    Says "this cycle is paid" WITHOUT recording a transaction, so no balance or cash-flow number moves: it sets the
+    existing one-time next-due date (`due_date_overrides_json`, key `acc:<id>`) to the following month's due day and
+    clears matching open Reminders. Undo = clear that date (the "x" next to "Next due ... (set by you)"). Caller commits.
+    """
+    today = today or dt.date.today()
+    row = conn.execute("SELECT * FROM accounts WHERE id = ?", (int(account_id),)).fetchone()
+    if not row:
+        return {"ok": False, "error": "Account not found."}
+    acc = dict(row)
+    if str(acc.get("type") or "").lower() not in ("credit_card", "car_loan", "student_loan", "loan", "mortgage"):
+        return {"ok": False, "error": "Only credit cards and loans with a due day can be marked paid."}
+    due_day = int(acc["due_day"]) if acc.get("due_day") else 0
+    cur = account_due_override(conn, acc)
+    if cur is None:
+        if not due_day:
+            return {"ok": False, "error": "Set a Due Day on this account first, then mark it paid."}
+        cur = _add_months(today.replace(day=1), 0, due_day)
+    elif (cur - today).days > 20:
+        # already moved forward (marked paid, or the user set a far date): don't skip another month on a double tap
+        return {"ok": True, "changed": False, "next_due": cur.isoformat(), "reminders_cleared": 0}
+    nxt = _add_months(cur, 1, due_day or cur.day)
+    apply_due_override(conn, f"acc:{int(account_id)}", nxt.isoformat())
+    rem = reconcile_payment_reminders(conn, as_of_date=today, force_account_id=int(account_id))
+    return {"ok": True, "changed": True, "paid_for": cur.isoformat(), "next_due": nxt.isoformat(),
+            "reminders_cleared": int(rem.get("cleared_count") or 0)}
 
 
 def find_account_payment_in_cycle(

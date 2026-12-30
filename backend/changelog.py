@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "13.3.2",
+        "date": "2026-12-30",
+        "channel": "release",
+        "title": "Release v13.3.2 — Cards and loans: Mark paid when the app can't see the payment",
+        "highlights": [
+            "New Mark paid button on a card or loan bill (My Day, Accounts, phone Money): says this cycle is paid without recording a payment, so no balance or total changes; undo with the x next to Next due",
+            "Marking paid also clears the matching payment reminder",
+            "Manually linking a checking transaction to a card payment now counts as a real payment, same as an auto-matched pair",
+            "A card to checking move is still treated as a cash advance, never as a payment",
+            "Tests: checking to card payments (synced, manual transfer, manual link) and the Mark paid bypass",
+        ],
+    },
+    {
         "version": "13.3.1",
         "date": "2026-12-30",
         "channel": "release",

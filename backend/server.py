@@ -8885,6 +8885,18 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True, **res})
                     return
 
+                m = re.fullmatch(r"/api/accounts/(\d+)/mark-paid", path)
+                if m:
+                    # "This is already paid" bypass: records NO transaction and changes no balance (see subscriptions.mark_account_paid)
+                    from .subscriptions import mark_account_paid
+                    res = mark_account_paid(conn, int(m.group(1)))
+                    if not res.get("ok"):
+                        self._send_error(res.get("error") or "Could not mark this paid.", 400)
+                        return
+                    conn.commit()
+                    self._send_json(res)
+                    return
+
                 m = re.fullmatch(r"/api/accounts/(\d+)/make-payment", path)
                 if m:
                     aid = int(m.group(1))

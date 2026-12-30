@@ -218,7 +218,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.3.1"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.3.2"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -19958,6 +19958,7 @@ Script.complete();`;
     "[data-set-last-done]",
     "[data-update-odo]",
     "[data-make-payment]",
+    "[data-mark-acc-paid]",
     "[data-pay-installment]",
     "[data-edit-sub]",
     "[data-charge-sub]",
@@ -21084,6 +21085,20 @@ Script.complete();`;
       const cid = Number(editCr.dataset.editCredit);
       const item = ((state.lastData.credit && state.lastData.credit.scores) || []).find((x) => x.id === cid);
       if (item) openCreditModal(item);
+      return;
+    }
+    const markAccPaid = e.target.closest("[data-mark-acc-paid]");
+    if (markAccPaid) {
+      // Bypass for a card/loan paid somewhere the app can't see: moves its next due date forward, records NO payment, balances untouched.
+      const accId = Number(markAccPaid.dataset.markAccPaid);
+      const accRow = state.accounts.find((x) => Number(x.id) === accId);
+      const nm = accRow ? accRow.name : "this account";
+      if (!window.confirm(`Mark ${nm} as paid for this cycle?\n\nNo payment is recorded and no balance changes. The bill just moves to next month. You can undo it with the ✕ next to "Next due … (set by you)".`)) return;
+      try {
+        const res = await api(`/api/accounts/${accId}/mark-paid`, { method: "PUT", body: JSON.stringify({}) });
+        toast(res.changed === false ? `${nm} is already marked paid (next due ${res.next_due})` : `✓ ${nm} marked paid. Next due ${res.next_due}${res.reminders_cleared ? ` • ${res.reminders_cleared} reminder(s) cleared` : ""}`);
+        await renderCurrentView();
+      } catch (err) { toast(err.message, true); }
       return;
     }
     const quickPaySub = e.target.closest("[data-quick-pay-sub]");
@@ -25585,7 +25600,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.3.1";
+      s.src = "/ai_assistant.js?v=13.3.2";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

@@ -568,8 +568,11 @@ def link_transactions(conn: sqlite3.Connection, id_a: int, id_b: int) -> dict[st
 
     conn.execute("UPDATE transactions SET is_transfer = 1, linked_transaction_id = ? WHERE id = ?", (b, a))
     conn.execute("UPDATE transactions SET is_transfer = 1, linked_transaction_id = ? WHERE id = ?", (a, b))
+    # Same as an auto-matched pair: a checking -> card/loan link becomes a recognised payment (to_account_id set),
+    # so the card's bill and reminders clear. Cash-advance legs are refused inside the helper.
+    upgraded = _upgrade_transfer_to_payment(conn, a, b, _load_account_types(conn))
     conn.commit()
-    return {"ok": True, "id_a": a, "id_b": b}
+    return {"ok": True, "id_a": a, "id_b": b, "upgraded_to_payment": bool(upgraded)}
 
 
 def unlink_transaction(conn: sqlite3.Connection, tx_id: int) -> dict[str, Any]:

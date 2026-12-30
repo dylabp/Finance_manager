@@ -1057,6 +1057,7 @@ window.PulseViews = (function () {
           ${(state && state.meta && state.meta.settings && state.meta.settings.exp_quick_links_enabled === "true") ? `${a.pay_url ? `<a class="btn btn-ghost btn-sm" style="text-decoration:none" href="${safeHref(a.pay_url)}" target="_blank" rel="noopener noreferrer">↗ ${esc(a.pay_label || "Open App")}</a>` : ""}<button type="button" class="link-btn" data-ql-tbl="accounts" data-ql-id="${a.id}" data-ql-name="${esc(a.name)}" data-ql-url="${esc(a.pay_url || "")}" data-ql-lbl="${esc(a.pay_label || "")}" title="Set Pay / Bank App link">🔗</button>` : ""}
           <button type="button" class="btn btn-ghost btn-sm" data-acc-history="${a.id}" title="View balance history graph &amp; fix entries">📈 History</button>
           <button type="button" class="btn btn-ghost btn-sm" data-transfer-from="${a.id}" title="Transfer funds between accounts">⇄ Transfer</button>
+          ${a.is_liability && a.balance > 0 && a.due_day && ["credit_card", "car_loan", "student_loan", "loan", "mortgage"].includes(a.type) ? `<button class="btn btn-ghost btn-sm" data-mark-acc-paid="${a.id}" title="Already paid it somewhere the app can't see? This records no payment and changes no balance.">Mark paid</button>` : ""}
           ${a.is_liability && a.balance > 0 ? `<button class="btn btn-primary btn-sm" data-make-payment="${a.id}">Pay</button>` : ""}
           <span class="acc-edit-links">
             <button class="link-btn" data-edit-acc="${a.id}">Edit</button>
@@ -3010,7 +3011,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.3.1")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.3.2")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8294,7 +8295,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.3.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.3.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8408,7 +8409,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.3.1")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.3.2")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9068,7 +9069,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.3.1",
+                  appVersion: diag.app_version || "11.3.2",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -13714,7 +13715,7 @@ window.PulseViews = (function () {
     // ── Row builders (one per source; each returns a string) ──
     const R = {
       reminder: (r) => `<div class="list-row"><div class="list-left"><input type="checkbox" class="today-check" data-rem-toggle="${r.id}" aria-label="Complete ${esc(r.title)}" /><div><div class="list-title">${r.is_flagged ? "⚑ " : ""}${esc(r.title)}</div><div class="list-sub">${esc(r.list_name)}${r.due_time ? ` • ${esc(r.due_time)}` : ""}</div></div></div><span class="badge ${r.overdue ? "badge-red" : "badge-blue"}">${r.overdue ? "Overdue" : "Today"}</span></div>`,
-      bill: (b) => `<div class="list-row"><div class="today-grow"><div class="list-title today-ellipsis">${esc(b.title)}${b.needs_due_date ? ` <span class="badge badge-amber">Set due date</span>` : ""}</div><div class="list-sub">${esc(b.account)} • ${b.auto_deduct ? "Auto-Pay" : "Manual"}${b.overdue ? ` • <span class="neg">${Math.abs(b.days_until)}d overdue</span>` : " • Due today"}</div></div><div class="today-actions"><strong class="num neg">${money(b.amount)}</strong>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-nav="accounts">Open</button>`}</div></div>`,
+      bill: (b) => `<div class="list-row"><div class="today-grow"><div class="list-title today-ellipsis">${esc(b.title)}${b.needs_due_date ? ` <span class="badge badge-amber">Set due date</span>` : ""}</div><div class="list-sub">${esc(b.account)} • ${b.auto_deduct ? "Auto-Pay" : "Manual"}${b.overdue ? ` • <span class="neg">${Math.abs(b.days_until)}d overdue</span>` : " • Due today"}</div></div><div class="today-actions"><strong class="num neg">${money(b.amount)}</strong>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-mark-acc-paid="${b.id}" title="Already paid it somewhere the app can't see? This records no payment and changes no balance.">Mark paid</button><button class="btn btn-ghost btn-sm" data-nav="accounts">Open</button>`}</div></div>`,
       paid: (b) => `<div class="list-row"><div class="today-grow"><div class="list-title today-ellipsis">✓ ${esc(b.title)} <span class="badge badge-green">${b.days_early > 0 ? `Paid early (${b.days_early}d)` : "Paid"}</span></div><div class="list-sub">${b.paid_source === "plaid" ? "via Plaid" : b.paid_source === "import" ? "via Import" : "Recorded"} on ${esc(b.paid_date || b.due_date)}${b.due_date && b.days_early > 0 ? ` • Due ${esc(b.due_date)}` : ""}</div></div><strong class="num pos">${money(b.amount)}</strong></div>`,
       shift: (sh) => `<div class="list-row"><div class="list-left"><span class="today-dot" style="background:${esc(sh.job_color)}"></span><div><div class="list-title">${esc(sh.job_name)}</div><div class="list-sub">${esc(sh.start_time)}–${esc(sh.end_time)} (${sh.hours}h) • ${esc(sh.status)}</div></div></div><strong class="num pos">${money(sh.est_gross)}</strong></div>`,
       assignment: (a) => `<div class="list-row"><div class="list-left"><input type="checkbox" class="today-check" data-toggle-assign="${a.id}" aria-label="Complete ${esc(a.title)}" /><div><div class="list-title">${esc(a.title)}</div><div class="list-sub">${esc(a.course_code)} • ${esc(a.priority)} priority</div></div></div><span class="badge ${a.is_overdue ? "badge-red" : "badge-amber"}">${a.is_overdue ? `${Math.abs(a.days_left)}d late` : "Today"}</span></div>`,
@@ -17583,7 +17584,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.3.1";
+    const appVer = meta.app_version || "11.3.2";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
