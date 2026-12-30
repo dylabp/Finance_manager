@@ -145,7 +145,7 @@ def get_recent_notifications() -> list[dict[str, str]]:
     return list(_RECENT_LOG)
 
 
-def check_and_send_notifications(force: bool = False) -> dict[str, Any]:
+def check_and_send_notifications(force: bool = False, now: dt.datetime | None = None) -> dict[str, Any]:
     """Scan due items across LifeLedger and push deduplicated desktop notifications."""
     from .analytics import _spark_odo_reminder, compute_daily_checkin, compute_my_day
 
@@ -157,7 +157,7 @@ def check_and_send_notifications(force: bool = False) -> dict[str, Any]:
     if not force and focus_lvl == "1":
         return {"ok": True, "sent": 0, "reason": "focus_silent", "focus_level": focus_lvl}
 
-    now = dt.datetime.now()
+    now = now or dt.datetime.now()
     if not force and _in_quiet_hours(now, s.get("notif_quiet_start", "22:00"), s.get("notif_quiet_end", "07:30")):
         return {"ok": True, "sent": 0, "reason": "quiet_hours"}
 
@@ -186,8 +186,8 @@ def check_and_send_notifications(force: bool = False) -> dict[str, Any]:
         prev = sent_times.get(key)
         if not prev:
             return False
-        if focus_lvl in ("2", "3"):
-            return True  # Once per day in Calm/Balanced
+        if focus_lvl in ("2", "3") or key.startswith("spark-odo-"):
+            return True  # Once per day in Calm/Balanced; the yearly odometer nudge never repeats within a day
         try:
             prev_dt = dt.datetime.fromisoformat(prev)
             return (now - prev_dt).total_seconds() < (cooldown_mins * 60)
@@ -215,14 +215,14 @@ def check_and_send_notifications(force: bool = False) -> dict[str, Any]:
 
         if s.get("notif_reminders", "true") == "true":
             rem_limit = 3 if essentials_only else 10
-            for r in conn.execute("SELECT id, title, due_time FROM reminders WHERE is_completed=0 AND due_date <= ? AND due_date != '' LIMIT ?", (today_s, rem_limit)).fetchall():
+            for r in conn.execute("SELECT id, title, due_time FROM reminders WHERE is_completed=0 AND due_date <= ? AND due_date != '' AND COALESCE(is_demo, 0) = 0 LIMIT ?", (today_s, rem_limit)).fetchall():
                 k = f"rem-{r['id']}"
                 sub = f"Due {r['due_time']}" if r["due_time"] else "Due today / overdue"
                 queued.append((k, r["title"], f"LifeLedger Reminder • {sub}", "normal"))
 
         if s.get("notif_spark_odo", "true") == "true":
-            sr = _spark_odo_reminder(s, now.date())
-            if sr["is_active_window"] and not sr["is_done"] and sr["days_until"] <= 3:
+            sr = _spark_odo_reminder(s, now.date(), conn)
+            if sr["should_notify"]:
                 queued.append((f"spark-odo-{sr['year']}", "Spark Dec 31 Odometer Photo", "Snap your odometer photo for IRS mileage tax proof!", "critical" if sr["days_until"] == 0 else "normal"))
 
         if not essentials_only and s.get("notif_gig", "true") == "true":

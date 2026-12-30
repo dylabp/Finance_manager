@@ -1125,7 +1125,7 @@ window.PulseViews = (function () {
         ${platUsed.map((id) => `<button type="button" class="subtab-btn ${platPick === id ? "active" : ""}" data-gig-plat="${esc(id)}">${esc(platName(id))}</button>`).join("")}
       </div>` : "";
     const rem = data.odo_reminder || null;
-    const remBanner = rem
+    const remBanner = rem && rem.is_active_window && !rem.is_dismissed
       ? `<div class="card mb-16" style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-left:4px solid ${rem.is_done ? "var(--green)" : rem.is_urgent ? "#f5b942" : "var(--blue)"};background:${rem.is_done ? "rgba(0,200,5,0.06)" : rem.is_urgent ? "rgba(245,185,66,0.09)" : "var(--surface)"}">
           <div style="display:flex;align-items:center;gap:10px;min-width:0">
             <span style="font-size:20px">${rem.is_done ? "✅" : "📸"}</span>
@@ -1149,6 +1149,7 @@ window.PulseViews = (function () {
             <button type="button" class="btn ${rem.is_done ? "btn-ghost" : "btn-primary"} btn-sm" data-spark-odo-toggle="${rem.is_done ? "" : rem.year}">
               ${rem.is_done ? "Undo" : `✓ Mark Recorded (${rem.year})`}
             </button>
+            ${rem.is_done ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-spark-odo-dismiss="${rem.year}" title="Hide this reminder until next December">Dismiss for ${rem.year}</button>`}
           </div>
         </div>`
       : "";
@@ -2913,7 +2914,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.0.3")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.0.4")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8185,7 +8186,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.0.3")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.0.4")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8297,7 +8298,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.0.3")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.0.4")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8937,7 +8938,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.0.3",
+                  appVersion: diag.app_version || "11.0.4",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -15373,7 +15374,7 @@ window.PulseViews = (function () {
         </div>
         <div class="rem-actions">
           ${it.is_external
-            ? `<button type="button" class="link-btn" data-nav="${esc(it.nav || "overview")}">Open →</button>`
+            ? `${it.source === "spark_odo" ? `<button type="button" class="link-btn" data-spark-odo-dismiss="${esc(String(it.id).replace("ext-spark_odo-", ""))}" title="Hide this reminder until next December">Dismiss</button>` : ""}<button type="button" class="link-btn" data-nav="${esc(it.nav || "overview")}">Open →</button>`
             : `
               <button type="button" class="link-btn rem-flag-btn ${it.is_flagged ? "on" : ""}" data-rem-flag="${it.id}" title="Flag / Unflag" aria-label="Flag or unflag">⚑</button>
               <button type="button" class="link-btn" data-rem-edit="${it.id}">Edit</button>
@@ -17449,7 +17450,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.0.3";
+    const appVer = meta.app_version || "11.0.4";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

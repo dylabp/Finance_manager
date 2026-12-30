@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.0.3"
+APP_VERSION = "13.0.4"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -216,6 +216,7 @@ DEFAULT_SETTINGS = {
     "vault_warn_days": "60",
     "vault_clip_clear_sec": "30",
     "spark_odo_reminder_done_year": "",
+    "spark_odo_reminder_dismissed_year": "",
     "rem_show_assignments": "true",
     "rem_show_bills": "true",
     "rem_show_subscriptions": "true",

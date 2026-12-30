@@ -495,26 +495,46 @@ def build_net_worth_series(conn: sqlite3.Connection, range_key: str = "3M") -> l
     return series
 
 
-def _spark_odo_reminder(settings: dict[str, str], today: dt.date | None = None) -> dict[str, Any]:
-    """Annual December 31st Spark odometer photo reminder (tax mileage proof)."""
+def _spark_odo_reminder(settings: dict[str, str], today: dt.date | None = None, conn: sqlite3.Connection | None = None) -> dict[str, Any]:
+    """Annual December 31st Spark odometer photo reminder (tax mileage proof).
+
+    One rule for every surface (pop-up, My Day, Reminders feed, Spark card):
+    - shown (``is_active_window``) Dec 24 - Jan 7, for the year that ends Dec 31;
+    - pop-ups (``should_notify``) only Dec 30 - Jan 2;
+    - silent for the rest of that year once marked recorded, dismissed, or a real
+      (non-demo) odometer log dated Dec 30 - Jan 2 exists. Next December re-arms it.
+    """
     t = today or dt.date.today()
     done_year = str(settings.get("spark_odo_reminder_done_year") or "").strip()
-    # In early January (1st–7th), keep reminding for the prior year if not yet marked done
-    if t.month == 1 and t.day <= 7 and done_year != str(t.year - 1):
-        rem_year = t.year - 1
-    else:
-        rem_year = t.year
+    dismissed_year = str(settings.get("spark_odo_reminder_dismissed_year") or "").strip()
+    # Jan 1-7 still belongs to the year that just ended
+    rem_year = t.year - 1 if (t.month == 1 and t.day <= 7) else t.year
     due_d = dt.date(rem_year, 12, 31)
     days_until = (due_d - t).days
-    is_done = done_year == str(rem_year)
-    is_active_window = (t.month == 12) or (t.month == 1 and t.day <= 7 and rem_year == t.year - 1)
-    is_urgent = (not is_done) and (days_until <= 11)
+    is_logged = False
+    if conn is not None:
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM vehicle_odometer_logs WHERE COALESCE(is_demo, 0) = 0 AND date >= ? AND date <= ? LIMIT 1",
+                (f"{rem_year}-12-30", f"{rem_year + 1}-01-02"),
+            ).fetchone()
+            is_logged = row is not None
+        except sqlite3.Error:
+            is_logged = False
+    is_dismissed = dismissed_year == str(rem_year)
+    is_done = done_year == str(rem_year) or is_logged
+    is_active_window = -7 <= days_until <= 7
+    should_notify = (-2 <= days_until <= 1) and not is_done and not is_dismissed
+    is_urgent = (not is_done) and (not is_dismissed) and (days_until <= 11)
     return {
         "year": rem_year,
         "due_date": due_d.isoformat(),
         "days_until": days_until,
         "is_done": is_done,
+        "is_logged": is_logged,
+        "is_dismissed": is_dismissed,
         "is_active_window": is_active_window,
+        "should_notify": should_notify,
         "is_urgent": is_urgent,
         "title": f"Spark: Record Dec 31 {rem_year} Odometer Photo",
     }
@@ -616,7 +636,7 @@ def compute_spark_analytics(conn: sqlite3.Connection, tax_year: int | None = Non
 
     return {
         "tax_year": year,
-        "odo_reminder": _spark_odo_reminder(settings, dt.date.today()),
+        "odo_reminder": _spark_odo_reminder(settings, dt.date.today(), conn),
         "entries": enriched,
         "summary": {
             "weeks_logged": len(ytd_entries),
@@ -5524,8 +5544,8 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
 
     # 9. Spark Dec 31 Odometer Photo
     if "spark" not in disabled:
-        srem = _spark_odo_reminder(settings, today)
-        if not srem["is_done"] and srem["is_active_window"]:
+        srem = _spark_odo_reminder(settings, today, conn)
+        if not srem["is_done"] and not srem["is_dismissed"] and srem["is_active_window"]:
             _ext("spark_odo", str(srem["year"]), srem["title"], srem["due_date"], "", "Annual Schedule C tax mileage proof", "#f5b942", "📸", 4 if srem["days_until"] <= 3 else 3, "spark")
 
     all_active = [x for x in items if not x["is_completed"]] + external_items
@@ -5755,8 +5775,8 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
     gig_reminders: list[dict[str, Any]] = []
     if "spark" not in disabled:
         from .gig_platforms import is_platform_due_on_date, load_gig_platforms
-        rem = _spark_odo_reminder(settings, today)
-        if rem["is_active_window"] and not rem["is_done"] and md_on("spark_odo"):
+        rem = _spark_odo_reminder(settings, today, conn)
+        if rem["is_active_window"] and not rem["is_done"] and not rem["is_dismissed"] and md_on("spark_odo"):
             upkeep_due.append({
                 "id": "spark-odo-dec31",
                 "title": rem["title"],
