@@ -380,6 +380,15 @@ def _sync_assignment_grade(conn: Any, aid: int) -> None:
     conn.commit()
 
 
+ALERT_OFFSETS = ("", "none", "at", "15m", "1h", "1d")
+
+
+def _clean_alert_offset(v: Any) -> str:
+    """Whitelist for reminders.alert_offset; anything unknown means the normal behaviour ('')."""
+    x = str(v or "").strip().lower()
+    return x if x in ALERT_OFFSETS else ""
+
+
 def _to_int(v: Any, default: int | None = None) -> int | None:
     try:
         if v is None or v == "":
@@ -2988,8 +2997,8 @@ class PulseHandler(BaseHTTPRequestHandler):
                     cur = conn.execute(
                         """INSERT INTO reminders (
                             list_id, title, notes, due_date, due_time, priority, is_flagged,
-                            repeat_rule, tags, subtasks_json, url, location, est_minutes, snoozed_until, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            repeat_rule, tags, subtasks_json, url, location, est_minutes, snoozed_until, alert_offset, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             _to_int(body.get("list_id")),
                             title[:200],
@@ -3005,6 +3014,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("location") or "").strip(),
                             _to_int(body.get("est_minutes")),
                             (body.get("snoozed_until") or "").strip(),
+                            _clean_alert_offset(body.get("alert_offset")),
                         ),
                     )
                     conn.commit()
@@ -9563,12 +9573,13 @@ class PulseHandler(BaseHTTPRequestHandler):
                             cur = conn.execute(
                                 """INSERT INTO reminders (
                                     list_id, title, notes, due_date, due_time, priority, is_flagged,
-                                    repeat_rule, tags, subtasks_json, url, location, est_minutes, is_demo
-                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                                    repeat_rule, tags, subtasks_json, url, location, est_minutes, alert_offset, is_demo
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                                 (
                                     r["list_id"], r["title"], r["notes"], nxt_due, r["due_time"],
                                     r["priority"], r["is_flagged"], r["repeat_rule"], r["tags"],
                                     json.dumps(subs), r["url"], r["location"], r["est_minutes"],
+                                    r.get("alert_offset") or "",
                                 ),
                             )
                             spawned_id = cur.lastrowid
@@ -9591,7 +9602,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                         """UPDATE reminders SET
                             list_id=?, title=?, notes=?, due_date=?, due_time=?, priority=?,
                             is_flagged=?, repeat_rule=?, tags=?, subtasks_json=?, url=?,
-                            location=?, est_minutes=?, snoozed_until=?, updated_at=datetime('now')
+                            location=?, est_minutes=?, snoozed_until=?, alert_offset=?, updated_at=datetime('now')
                            WHERE id=?""",
                         (
                             _to_int(body["list_id"]) if "list_id" in body else cur_r["list_id"],
@@ -9608,6 +9619,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("location") if "location" in body else cur_r["location"]) or "",
                             _to_int(body["est_minutes"]) if "est_minutes" in body else cur_r["est_minutes"],
                             (body.get("snoozed_until") if "snoozed_until" in body else cur_r["snoozed_until"]) or "",
+                            _clean_alert_offset(body["alert_offset"]) if "alert_offset" in body else (cur_r.get("alert_offset") or ""),
                             rid,
                         ),
                     )

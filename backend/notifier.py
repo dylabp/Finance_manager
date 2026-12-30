@@ -41,6 +41,24 @@ FOCUS_LEVEL_CFG: dict[str, dict[str, Any]] = {
 PHONE_COVERED_KEY_PREFIXES = ("bill-", "assign-", "rem-", "gig-", "routines-", "daily-checkin")
 
 
+def reminder_alert_at(due_date: str, due_time: str, offset: str) -> dt.datetime | None:
+    """When a reminder with a per-reminder alert should fire (local, naive), or None for 'normal behaviour' / 'no alert'.
+    Mirrors LL_QUICKADD.alertAt in static/quick_add.js (a parity test runs both). No due time = 09:00 ('1d' = 09:00 the day before)."""
+    off = str(offset or "")
+    if not due_date or not off or off == "none":
+        return None
+    t = str(due_time or "").strip()
+    hm = t[:5].rjust(5, "0") if len(t) >= 4 and t[:5].replace(":", "").isdigit() and ":" in t[:5] else "09:00"
+    try:
+        base = dt.datetime.fromisoformat(f"{str(due_date)[:10]}T{hm}:00")
+    except ValueError:
+        return None
+    deltas = {"at": dt.timedelta(0), "15m": dt.timedelta(minutes=15), "1h": dt.timedelta(hours=1), "1d": dt.timedelta(days=1)}
+    if off not in deltas:
+        return None
+    return base - deltas[off]
+
+
 def reminder_devices(settings: dict[str, str] | None = None) -> str:
     """'all' (default) | 'phone' | 'desktop': which device should remind. Unknown values mean 'all'."""
     s = settings if settings is not None else get_settings()
@@ -287,7 +305,23 @@ def _check_and_send_locked(force: bool, now: dt.datetime | None) -> dict[str, An
 
         if s.get("notif_reminders", "true") == "true":
             rem_limit = 3 if essentials_only else 10
-            for r in conn.execute("SELECT id, title, due_time FROM reminders WHERE is_completed=0 AND due_date <= ? AND due_date != '' AND COALESCE(is_demo, 0) = 0 LIMIT ?", (today_s, rem_limit)).fetchall():
+            rem_queued = 0
+            for r in conn.execute(
+                """SELECT id, title, due_date, due_time, COALESCE(alert_offset, '') AS alert_offset FROM reminders
+                   WHERE is_completed=0 AND due_date != '' AND COALESCE(is_demo, 0) = 0 AND COALESCE(alert_offset, '') != 'none'
+                     AND (due_date <= ? OR COALESCE(alert_offset, '') != '') LIMIT ?""",
+                (today_s, rem_limit * 3),
+            ).fetchall():
+                if r["alert_offset"]:
+                    # A per-reminder alert fires from its own moment (e.g. 15 min before), not from the due date.
+                    at = reminder_alert_at(r["due_date"], r["due_time"], r["alert_offset"])
+                    if at is None or at > now:
+                        continue
+                elif r["due_date"] > today_s:
+                    continue
+                if rem_queued >= rem_limit:
+                    break
+                rem_queued += 1
                 k = f"rem-{r['id']}"
                 sub = f"Due {r['due_time']}" if r["due_time"] else "Due today / overdue"
                 queued.append((k, r["title"], f"LifeLedger Reminder • {sub}", "normal"))

@@ -218,7 +218,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.3.3"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.4.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -299,16 +299,28 @@
     if (s.notif_reminders !== "false" && dated) {
       const remRes = await api("/api/reminders").catch(() => null);
       const rems = Array.isArray(remRes) ? remRes : ((remRes && remRes.reminders) || []);
-      const open = rems.filter((r) => !Number(r.is_completed) && !Number(r.is_demo || 0) && r.due_date);
+      const open = rems.filter((r) => !Number(r.is_completed) && !Number(r.is_demo || 0) && r.due_date && r.alert_offset !== "none");
       const hm = (r) => { const raw = String(r.due_time || "").trim().slice(0, 5); return /^\d{1,2}:\d{2}$/.test(raw) ? (raw.length === 4 ? "0" + raw : raw) : ""; };
-      open.filter((r) => hm(r)).slice(0, 6).forEach((r) => {
+      // A reminder with its own alert ("15 min before", "1 day before"...) pings at that moment, today or tomorrow only.
+      const pad = (n) => String(n).padStart(2, "0");
+      const isoDay = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+      const nowHm = `${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`;
+      open.filter((r) => r.alert_offset).slice(0, 12).forEach((r) => {
+        const at = window.LL_QUICKADD.alertAt(r.due_date, r.due_time, r.alert_offset);
+        if (!at || (at.date !== isoDay(0) && at.date !== isoDay(1)) || (at.date === isoDay(0) && at.time <= nowHm)) return;
+        addDated(`rem:${r.id}`, "reminders", at.time, (n, iso) => (iso === at.date ? {
+          label: incTitles ? String(r.title || "Reminder").slice(0, 60) : "Reminder Due",
+          body: incTitles ? "Open LifeLedger to check off your reminder." : "You have a scheduled reminder due.",
+        } : null));
+      });
+      open.filter((r) => !r.alert_offset && hm(r)).slice(0, 6).forEach((r) => {
         addDated(`rem:${r.id}`, "reminders", hm(r), (n, iso) => (String(r.due_date).slice(0, 10) <= iso ? {
           label: incTitles ? String(r.title || "Reminder").slice(0, 60) : "Reminder Due",
           body: incTitles ? "Open LifeLedger to check off your reminder." : "You have a scheduled reminder due.",
         } : null));
       });
       addDated("reminders", "reminders", "09:00", (n, iso) => {
-        const dueR = open.filter((r) => !hm(r) && String(r.due_date).slice(0, 10) <= iso);
+        const dueR = open.filter((r) => !r.alert_offset && !hm(r) && String(r.due_date).slice(0, 10) <= iso);
         if (!dueR.length) return null;
         return {
           label: incTitles ? `${dueR.length} Reminder${dueR.length === 1 ? "" : "s"} Due` : "Reminders Due",
@@ -19351,43 +19363,101 @@ Script.complete();`;
     }
   }
 
+  // Quick-add bar: the text box and the visible controls stay in step. Text fills a control until the person
+  // sets that control by hand; from then on the control wins.
   function parseQuickReminder(text) {
-    let t = String(text || "").trim();
-    let due_date = "";
-    let priority = 0;
-    const tags = [];
-    // Extract #tags
-    t = t.replace(/(^|\s)#([a-zA-Z0-9_-]+)/g, (_, sp, tag) => { tags.push(tag.toLowerCase()); return sp; });
-    // Extract !priority
-    t = t.replace(/\b!(urgent|p1)\b/i, () => { priority = 4; return ""; });
-    t = t.replace(/\b!(high|p2)\b/i, () => { priority = 3; return ""; });
-    t = t.replace(/\b!(med|medium|p3)\b/i, () => { priority = 2; return ""; });
-    t = t.replace(/\b!(low|p4)\b/i, () => { priority = 1; return ""; });
-    // Extract today / tomorrow
-    if (/\btoday\b/i.test(t)) { due_date = todayISO(); t = t.replace(/\btoday\b/i, ""); }
-    else if (/\btomorrow\b/i.test(t)) { due_date = shiftIsoDate(todayISO(), 1); t = t.replace(/\btomorrow\b/i, ""); }
-    return { title: t.replace(/\s{2,}/g, " ").trim(), due_date, priority, tags: tags.join(", ") };
+    const p = window.LL_QUICKADD.parseReminder(text, todayISO());
+    return { title: p.title, due_date: p.date, due_time: p.time, priority: p.priority, tags: p.tags.join(", ") };
   }
 
   function bindRemindersEvents() {
     const qForm = document.getElementById("rem-quick-add-form");
     if (qForm) {
+      const Q = window.LL_QUICKADD;
+      const inp = document.getElementById("rem-quick-input");
+      const dateEl = document.getElementById("rem-qa-date");
+      const timeEl = document.getElementById("rem-qa-time");
+      const prioEl = document.getElementById("rem-qa-prio");
+      const listEl = document.getElementById("rem-qa-list");
+      const prev = document.getElementById("rem-qa-preview");
+      const manual = { date: false, time: false, prio: false };
+      const showTags = state.mode === "advanced" || state.mode === "analyst";
+      const PR = ["", "! Low", "!! Medium", "!!! High", "!!!! Urgent"];
+      const effDate = () => dateEl.value || (state.remSmart === "today" ? todayISO() : "");
+      const nice = (d) => {
+        if (!d) return "";
+        const t = todayISO();
+        if (d === t) return "Today";
+        if (d === shiftIsoDate(t, 1)) return "Tomorrow";
+        const dt = new Date(d + "T00:00:00");
+        return isNaN(dt) ? d : dt.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+      };
+      const niceTime = (tm) => { const [h, m] = String(tm).split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`; };
+      const render = () => {
+        const p = Q.parseReminder(inp.value, todayISO());
+        if (!manual.date) dateEl.value = p.date;
+        if (timeEl && !manual.time) timeEl.value = p.time;
+        if (!manual.prio) prioEl.value = String(p.priority);
+        qForm._parsed = p;
+        const d = effDate();
+        qForm.querySelectorAll("[data-qa-date]").forEach((b) => {
+          const hit = Q.relDates(todayISO()).find((x) => x.id === b.dataset.qaDate);
+          b.classList.toggle("on", Boolean(hit && hit.date === dateEl.value));
+        });
+        if (!inp.value.trim()) { prev.hidden = true; prev.innerHTML = ""; return; }
+        const tm = timeEl ? timeEl.value : "";
+        const pills = [`<span class="rem-qa-pill">${esc(p.title || "(untitled)")}</span>`];
+        if (d) pills.push(`<span class="rem-qa-pill">📅 ${esc(nice(d))}${tm ? " · " + esc(niceTime(tm)) : ""}<button type="button" data-qa-clear="date" aria-label="Clear date">×</button></span>`);
+        const pr = Number(prioEl.value) || 0;
+        if (pr) pills.push(`<span class="rem-qa-pill">${esc(PR[pr])}<button type="button" data-qa-clear="prio" aria-label="Clear priority">×</button></span>`);
+        if (showTags) p.tags.forEach((t) => pills.push(`<span class="rem-qa-pill">#${esc(t)}</span>`));
+        prev.innerHTML = `Will save: ${pills.join("")}`;
+        prev.hidden = false;
+      };
+      const values = () => {
+        const p = qForm._parsed || Q.parseReminder(inp.value, todayISO());
+        return {
+          title: p.title, list_id: listEl.value || null, due_date: effDate(), due_time: timeEl ? timeEl.value : "",
+          priority: Number(prioEl.value) || 0, tags: p.tags.join(", "),
+        };
+      };
+      const clearForm = () => { inp.value = ""; dateEl.value = ""; if (timeEl) timeEl.value = ""; prioEl.value = "0"; manual.date = manual.time = manual.prio = false; render(); };
+      inp.addEventListener("input", render);
+      dateEl.addEventListener("change", () => { manual.date = true; render(); });
+      if (timeEl) timeEl.addEventListener("change", () => { manual.time = true; render(); });
+      prioEl.addEventListener("change", () => { manual.prio = true; render(); });
+      qForm.querySelectorAll("[data-qa-date]").forEach((b) => {
+        b.onclick = () => {
+          const hit = Q.relDates(todayISO()).find((x) => x.id === b.dataset.qaDate);
+          manual.date = true;
+          dateEl.value = dateEl.value === (hit && hit.date) ? "" : (hit ? hit.date : "");
+          render();
+          inp.focus();
+        };
+      });
+      prev.addEventListener("click", (e) => {
+        const c = e.target.closest("[data-qa-clear]");
+        if (!c) return;
+        if (c.dataset.qaClear === "date") { dateEl.value = ""; manual.date = true; if (timeEl) { timeEl.value = ""; manual.time = true; } }
+        else { prioEl.value = "0"; manual.prio = true; }
+        render();
+      });
+      const openFull = () => {
+        const v = values();
+        if (!v.title && !inp.value.trim()) { openReminderModal(null, { due_date: effDate() }); return; }
+        openReminderModal(null, v);
+      };
+      document.getElementById("rem-qa-more").onclick = openFull;
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openFull(); } });
       qForm.onsubmit = async (e) => {
         e.preventDefault();
-        const f = formToObj(qForm);
-        const parsed = parseQuickReminder(f.quick);
-        if (!parsed.title) return;
-        const body = {
-          title: parsed.title,
-          list_id: f.list_id || null,
-          due_date: parsed.due_date || (state.remSmart === "today" ? todayISO() : ""),
-          priority: parsed.priority,
-          tags: parsed.tags,
-        };
+        const body = values();
+        if (!body.title) return;
         await api("/api/reminders", { method: "POST", body: JSON.stringify(body) });
         toast("Reminder added!");
         renderCurrentView();
       };
+      clearForm();
     }
     const rSearch = document.getElementById("rem-search-input");
     if (rSearch) {
@@ -19461,9 +19531,9 @@ Script.complete();`;
     };
   }
 
-  function openReminderModal(existing = null) {
+  function openReminderModal(existing = null, prefill = null) {
     const lists = (state.lastData.reminders && state.lastData.reminders.lists) || [];
-    const r = existing || {};
+    const r = existing || prefill || {};
     let subtasks = Array.isArray(r.subtasks) ? r.subtasks.map((s) => ({ ...s })) : [];
 
     const html = `
@@ -19497,45 +19567,65 @@ Script.complete();`;
           <label>Due Time</label>
           <input type="time" name="due_time" value="${esc(r.due_time || "")}" />
         </div>
-        <div class="form-field">
-          <label>Repeat</label>
-          <select name="repeat_rule">
-            ${[["", "Does not repeat"], ["daily", "Daily"], ["weekdays", "Weekdays (Mon–Fri)"], ["weekly", "Weekly"], ["biweekly", "Every 2 weeks"], ["monthly", "Monthly"], ["yearly", "Yearly"]].map(([v, l]) => `<option value="${v}" ${(r.repeat_rule || "") === v ? "selected" : ""}>${l}</option>`).join("")}
-          </select>
-        </div>
         <div class="form-field" style="align-self:end">
           <label style="display:flex;align-items:center;gap:8px;font-weight:700">
             <input type="checkbox" name="is_flagged" ${r.is_flagged ? "checked" : ""} /> ⚑ Flagged / Starred
           </label>
         </div>
-        <div class="form-field adv-only">
-          <label>Tags (comma-separated)</label>
-          <input name="tags" value="${esc(r.tags || "")}" placeholder="errands, quick, phone" />
-        </div>
-        <div class="form-field adv-only">
-          <label>Est. Minutes</label>
-          <input type="number" name="est_minutes" value="${esc(r.est_minutes || "")}" placeholder="15" />
-        </div>
-        <div class="form-field adv-only">
-          <label>Location</label>
-          <input name="location" value="${esc(r.location || "")}" placeholder="Optional" />
-        </div>
-        <div class="form-field adv-only">
-          <label>Link / URL</label>
-          <input name="url" value="${esc(r.url || "")}" placeholder="https://..." />
-        </div>
-        <div class="form-field full">
-          <label>Subtasks</label>
-          <div id="rem-subtasks-wrap" style="display:flex;flex-direction:column;gap:5px;margin-bottom:6px"></div>
-          <div style="display:flex;gap:6px">
-            <input type="text" id="rem-subtask-new" placeholder="Add a subtask step..." />
-            <button type="button" class="btn btn-ghost btn-sm" id="rem-subtask-add">+ Add</button>
+        <details class="rem-sect form-field full" ${r.repeat_rule || r.alert_offset ? "open" : ""}>
+          <summary>🔁 Repeat &amp; alert me</summary>
+          <div class="form-grid">
+            <div class="form-field">
+              <label>Repeat</label>
+              <select name="repeat_rule">
+                ${[["", "Does not repeat"], ["daily", "Daily"], ["weekdays", "Weekdays (Mon–Fri)"], ["weekly", "Weekly"], ["biweekly", "Every 2 weeks"], ["monthly", "Monthly"], ["yearly", "Yearly"]].map(([v, l]) => `<option value="${v}" ${(r.repeat_rule || "") === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Alert me</label>
+              <select name="alert_offset">
+                ${[["", "Normal (at the due time, or in the morning summary)"], ["at", "At the due time"], ["15m", "15 minutes before"], ["1h", "1 hour before"], ["1d", "1 day before"], ["none", "No alert for this one"]].map(([v, l]) => `<option value="${v}" ${(r.alert_offset || "") === v ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
+              <div class="muted" style="font-size:11px;margin-top:3px">No time set? The alert uses 9:00 AM${((state.meta && state.meta.settings) || {}).notif_reminders === "false" ? ". <strong>Reminder alerts are off</strong> in Notifications." : "."}</div>
+            </div>
           </div>
-        </div>
-        <div class="form-field full">
-          <label>Notes</label>
-          <textarea name="notes" rows="3" placeholder="Optional details...">${esc(r.notes || "")}</textarea>
-        </div>
+        </details>
+        <details class="rem-sect form-field full" ${r.notes || subtasks.length ? "open" : ""}>
+          <summary>📝 Notes &amp; subtasks</summary>
+          <div class="form-field full">
+            <label>Subtasks</label>
+            <div id="rem-subtasks-wrap" style="display:flex;flex-direction:column;gap:5px;margin-bottom:6px"></div>
+            <div style="display:flex;gap:6px">
+              <input type="text" id="rem-subtask-new" placeholder="Add a subtask step..." />
+              <button type="button" class="btn btn-ghost btn-sm" id="rem-subtask-add">+ Add</button>
+            </div>
+          </div>
+          <div class="form-field full" style="margin-top:8px">
+            <label>Notes</label>
+            <textarea name="notes" rows="3" placeholder="Optional details...">${esc(r.notes || "")}</textarea>
+          </div>
+        </details>
+        <details class="rem-sect form-field full adv-only" ${r.tags || r.location || r.url || r.est_minutes ? "open" : ""}>
+          <summary>🏷 Tags, place &amp; link</summary>
+          <div class="form-grid">
+            <div class="form-field">
+              <label>Tags (comma-separated)</label>
+              <input name="tags" value="${esc(r.tags || "")}" placeholder="errands, quick, phone" />
+            </div>
+            <div class="form-field">
+              <label>Est. Minutes</label>
+              <input type="number" name="est_minutes" value="${esc(r.est_minutes || "")}" placeholder="15" />
+            </div>
+            <div class="form-field">
+              <label>Location</label>
+              <input name="location" value="${esc(r.location || "")}" placeholder="Optional" />
+            </div>
+            <div class="form-field">
+              <label>Link / URL</label>
+              <input name="url" value="${esc(r.url || "")}" placeholder="https://..." />
+            </div>
+          </div>
+        </details>
         <div class="form-field full" style="display:flex;justify-content:flex-end;gap:8px">
           <button type="button" class="btn btn-ghost btn-sm" id="rm-cancel">Cancel</button>
           <button type="submit" class="btn btn-primary btn-sm">${existing ? "Save Changes" : "Add Reminder"}</button>
@@ -20039,6 +20129,7 @@ Script.complete();`;
     "[data-int-preset]",
     "[data-int-view]",
     "[data-rem-toggle]",
+    "[data-rem-assign-done]",
     "[data-rem-flag]",
     "[data-rem-snooze]",
     "[data-rem-edit]",
@@ -21445,6 +21536,20 @@ Script.complete();`;
       const res = await api(`/api/reminders/${remTog.dataset.remToggle}/toggle`, { method: "PUT", body: "{}" });
       toast(res.spawned_id ? "Completed! Next recurring occurrence scheduled." : res.is_completed ? "Reminder completed!" : "Reminder reopened.");
       renderCurrentView();
+      return;
+    }
+    const remAsg = e.target.closest("[data-rem-assign-done]");
+    if (remAsg) {
+      // Same toggle School uses, so Reminders and School can never disagree about whether it is done.
+      const aid = remAsg.dataset.remAssignDone;
+      await api(`/api/assignments/${aid}/toggle`, { method: "PUT", body: "{}" });
+      renderCurrentView();
+      undoToast("Assignment marked done in School.", 8000).then(async (go) => {
+        if (go) return;
+        await api(`/api/assignments/${aid}/toggle`, { method: "PUT", body: "{}" });
+        toast("Assignment reopened.");
+        renderCurrentView();
+      });
       return;
     }
     const remFlag = e.target.closest("[data-rem-flag]");
@@ -25675,7 +25780,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.3.3";
+      s.src = "/ai_assistant.js?v=13.4.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

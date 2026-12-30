@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.3.3"
+APP_VERSION = "13.4.0"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -2549,6 +2549,10 @@ def init_db(seed_demo_if_new: bool = True) -> None:
                 UNIQUE(kind, fingerprint)
             )"""
         )
+        # Reminders: optional per-reminder alert ('' = normal behaviour, none|at|15m|1h|1d). Additive; old rows keep ''.
+        rem_cols = {r["name"] for r in conn.execute("PRAGMA table_info(reminders)").fetchall()}
+        if "alert_offset" not in rem_cols:
+            conn.execute("ALTER TABLE reminders ADD COLUMN alert_offset TEXT NOT NULL DEFAULT ''")
         # Smart Detector automations: audit trail for automatic merges (additive; old rows keep the defaults)
         mlog_cols = {r["name"] for r in conn.execute("PRAGMA table_info(transaction_merge_log)").fetchall()}
         if "auto" not in mlog_cols:

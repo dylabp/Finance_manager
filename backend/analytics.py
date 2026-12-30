@@ -5462,7 +5462,7 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
     external_items: list[dict[str, Any]] = []
     source_counts: dict[str, int] = defaultdict(int)
 
-    def _ext(src: str, ext_id: str, title: str, due_date: str, due_time: str = "", subtitle: str = "", color: str = "#60a5fa", icon: str = "📌", priority: int = 1, nav: str = "overview", amount: float | None = None):
+    def _ext(src: str, ext_id: str, title: str, due_date: str, due_time: str = "", subtitle: str = "", color: str = "#60a5fa", icon: str = "📌", priority: int = 1, nav: str = "overview", amount: float | None = None, label: str = "", extra: dict[str, Any] | None = None):
         is_od = bool(due_date) and due_date < today_s
         dl = (_parse_date(due_date) - today).days if due_date else None
         source_counts[src] += 1
@@ -5471,7 +5471,7 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
         external_items.append({
             "id": f"ext-{src}-{ext_id}",
             "source": src,
-            "source_label": src.replace("_", " ").title(),
+            "source_label": label or src.replace("_", " ").title(),
             "source_icon": icon,
             "source_color": color,
             "is_external": True,
@@ -5491,13 +5491,16 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
             "subtasks_total": 0,
             "subtasks_done": 0,
             "repeat_rule": "",
+            **(extra or {}),
         })
 
     # 1. School Assignments
     if "assignments" not in disabled:
-        for r in conn.execute("SELECT id, title, course_label, due_date, due_time, priority, status FROM assignments WHERE status != 'done' AND due_date IS NOT NULL AND due_date != ''").fetchall():
+        # Finished work never shows: the same four statuses School, the notifier and the phone treat as closed.
+        for r in conn.execute("SELECT id, title, course_label, due_date, due_time, priority, status FROM assignments WHERE LOWER(COALESCE(status, 'todo')) NOT IN ('done', 'completed', 'submitted', 'graded') AND due_date IS NOT NULL AND due_date != ''").fetchall():
             pr = {"urgent": 4, "high": 3, "medium": 2, "low": 1}.get(str(r["priority"] or "").lower(), 2)
-            _ext("assignments", str(r["id"]), r["title"], r["due_date"], r["due_time"] or "", r["course_label"] or "Assignment", "#a78bfa", "📚", pr, "assignments")
+            _ext("assignments", str(r["id"]), r["title"], r["due_date"], r["due_time"] or "", r["course_label"] or "Assignment", "#a78bfa", "📚", pr, "assignments",
+                 label="School", extra={"assignment_id": r["id"], "course_label": r["course_label"] or ""})
 
     # 2. Finance Bills & Pay-in-4 (skip paid-in-cycle, $0 balance, and deferred accounts)
     acc_cols_rem = {r["name"] for r in conn.execute("PRAGMA table_info(accounts)").fetchall()}

@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "13.4.0",
+        "date": "2026-12-30",
+        "channel": "release",
+        "title": "Release v13.4.0 — Reminders quick add, alerts and School assignments in Reminders",
+        "highlights": [
+            "Quick-add bar on Reminders (desktop and phone): type a line like 'Call dentist fri 3pm !high #health' and the date, time and priority fill in, with a Will save preview and one-tap date chips",
+            "'Detailed…' replaced by a labelled 'More options (repeat, alerts, notes…)' button that opens the full form already filled in; the full form is grouped into Repeat & alert, Notes & subtasks and Tags, place & link",
+            "New per-reminder 'Alert me' choice (at due time, 15 min, 1 hour, 1 day before, or none); additive column, old apps ignore it",
+            "School assignments now show inline in Reminders on both platforms with a Mark done button; finished, submitted and graded work no longer lingers on desktop",
+        ],
+    },
+    {
         "version": "13.3.3",
         "date": "2026-12-30",
         "channel": "release",

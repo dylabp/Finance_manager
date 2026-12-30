@@ -2653,6 +2653,35 @@ html[data-mode="analyst"] .analyst-compact .card {
 .rem-smart-btn .cnt { font-family: var(--mono); font-weight: 800; font-size: 14px; }
 .rem-smart-btn .lbl { font-size: 11px; font-weight: 700; color: var(--text-secondary); }
 
+/* Reminders quick-add bar: one text box + visible date / time / priority / list controls */
+.rem-qa { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.rem-qa-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.rem-qa-input { flex: 1; min-width: 220px; }
+.rem-qa-opts { font-size: 12px; }
+.rem-qa-grp { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.rem-qa-ic { font-size: 13px; }
+.rem-qa-ctl { padding: 4px 8px; font-size: 12px; max-width: 150px; }
+.rem-qa-chip {
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text-secondary);
+  border-radius: 999px; padding: 3px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+}
+.rem-qa-chip:hover { border-color: var(--green); }
+.rem-qa-chip.on { border-color: var(--green); background: rgba(0, 200, 5, 0.12); color: var(--text); }
+.rem-qa-more { margin-left: auto; }
+.rem-qa-preview {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  font-size: 11.5px; color: var(--text-muted);
+}
+.rem-qa-preview[hidden] { display: none; }
+.rem-qa-pill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--border-subtle); color: var(--text); font-weight: 700;
+}
+.rem-qa-pill button { border: 0; background: none; color: var(--text-muted); cursor: pointer; padding: 0 0 0 2px; font-size: 13px; line-height: 1; }
+.rem-sect { border: 1px solid var(--border-subtle); border-radius: 10px; padding: 8px 12px; background: var(--surface-2); }
+.rem-sect > summary { cursor: pointer; font-weight: 700; font-size: 12.5px; }
+.rem-sect[open] > summary { margin-bottom: 8px; }
+
 .rem-row {
   display: flex;
   align-items: flex-start;
@@ -5521,7 +5550,7 @@ html[data-custom-cols="4"] .grid.g-3 { grid-template-columns: repeat(4, minmax(0
 }
 
 /* =====================================================================
- * v11.3.3 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
+ * v11.4.0 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
  * (Windows 11, 10, 8, 7, Vista, XP, 98 — each with Light & Dark modes)
  * ===================================================================== */
 
@@ -6362,7 +6391,7 @@ html[data-sidebar-side="right"] .sidebar {
   transform: rotate(90deg);
 }
 
-/* ---- v11.3.3: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
+/* ---- v11.4.0: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
 html[data-card-style="elevated"] .card {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
   border-color: transparent;
@@ -6407,7 +6436,7 @@ html[data-bg-pattern="aurora_mesh"] body {
     radial-gradient(at 55% 95%, color-mix(in srgb, var(--purple, #a855f7) 11%, transparent) 0, transparent 50%);
 }
 
-/* 4 New Dual-Mode v11.3.3 Themes */
+/* 4 New Dual-Mode v11.4.0 Themes */
 [data-theme="emerald_ledger"][data-polarity="dark"] {
   --bg: #07120e; --surface: #0e1f18; --surface-2: #142c22; --sidebar-bg: #091712;
   --border: #1e4234; --border-subtle: #153126; --text: #ebf9f2; --text-secondary: #9ac9b4;
@@ -6451,7 +6480,7 @@ html[data-bg-pattern="aurora_mesh"] body {
   --accent-fg: #ffffff;
 }
 
-/* ---- v11.3.3: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
+/* ---- v11.4.0: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
 .ll-sim-exit-bar {
   position: fixed;
   top: 10px;

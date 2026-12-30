@@ -3021,7 +3021,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.3.3")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.4.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8305,7 +8305,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.3.3")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.4.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8419,7 +8419,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.3.3")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.4.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9079,7 +9079,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.3.3",
+                  appVersion: diag.app_version || "11.4.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -15498,7 +15498,9 @@ window.PulseViews = (function () {
       return `<div class="rem-row ${it.is_completed ? "done" : ""}">
         <div style="display:flex;gap:10px;align-items:flex-start;min-width:0;flex:1">
           ${it.is_external
-            ? `<span style="width:20px;height:20px;display:grid;place-items:center;font-size:13px;flex-shrink:0;margin-top:2px" title="Synced from ${esc(it.source_label)}">${esc(it.source_icon || "📌")}</span>`
+            ? (it.source === "assignments" && it.assignment_id
+              ? `<button type="button" class="rem-check p${it.priority || 0}" data-rem-assign-done="${esc(it.assignment_id)}" title="Mark this assignment done in School" aria-label="Mark assignment done"></button>`
+              : `<span style="width:20px;height:20px;display:grid;place-items:center;font-size:13px;flex-shrink:0;margin-top:2px" title="Synced from ${esc(it.source_label)}">${esc(it.source_icon || "📌")}</span>`)
             : `<button type="button" class="rem-check ${it.is_completed ? "checked" : `p${it.priority || 0}`}" data-rem-toggle="${it.id}" title="Complete reminder">${it.is_completed ? "✓" : ""}</button>`}
           <div style="min-width:0;flex:1">
             <div style="font-weight:700;font-size:13.5px;${it.is_completed ? "text-decoration:line-through;" : ""}display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -15521,7 +15523,7 @@ window.PulseViews = (function () {
         </div>
         <div class="rem-actions">
           ${it.is_external
-            ? `${it.source === "spark_odo" ? `<button type="button" class="link-btn" data-spark-odo-dismiss="${esc(String(it.id).replace("ext-spark_odo-", ""))}" title="Hide this reminder until next December">Dismiss</button>` : ""}<button type="button" class="link-btn" data-nav="${esc(it.nav || "overview")}">Open →</button>`
+            ? `${it.source === "spark_odo" ? `<button type="button" class="link-btn" data-spark-odo-dismiss="${esc(String(it.id).replace("ext-spark_odo-", ""))}" title="Hide this reminder until next December">Dismiss</button>` : ""}${it.source === "assignments" && it.assignment_id ? `<button type="button" class="link-btn" data-rem-assign-done="${esc(it.assignment_id)}" title="Mark this assignment done in School">✓ Mark done</button>` : ""}<button type="button" class="link-btn" data-nav="${esc(it.nav || "overview")}">Open →</button>`
             : `
               <button type="button" class="link-btn rem-flag-btn ${it.is_flagged ? "on" : ""}" data-rem-flag="${it.id}" title="Flag / Unflag" aria-label="Flag or unflag">⚑</button>
               <button type="button" class="link-btn" data-rem-edit="${it.id}">Edit</button>
@@ -15652,16 +15654,34 @@ window.PulseViews = (function () {
 
         <div class="rem-main" style="display:flex;flex-direction:column;gap:12px;min-width:0">
           <div class="card" style="padding:12px 14px">
-            <form id="rem-quick-add-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
-              <input name="quick" id="rem-quick-input" placeholder="Quick add (e.g. Call dentist tomorrow !high #health)..." style="flex:1;min-width:220px" required autocomplete="off" />
-              <select name="list_id" style="max-width:140px">
-                <option value="">Inbox</option>
-                ${lists.map((l) => `<option value="${l.id}" ${smart === `list:${l.id}` ? "selected" : ""}>${esc(l.icon)} ${esc(l.name)}</option>`).join("")}
-              </select>
-              <button type="submit" class="btn btn-primary btn-sm">+ Add</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-action="add-reminder">Detailed…</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-nav="planner">🗓 Planner →</button>
+            <form id="rem-quick-add-form" class="rem-qa" autocomplete="off">
+              <div class="rem-qa-row">
+                <input name="quick" id="rem-quick-input" class="rem-qa-input" placeholder="Add a reminder… try “Call dentist fri 3pm !high #health”" required autocomplete="off" aria-label="New reminder" />
+                <button type="submit" class="btn btn-primary btn-sm rem-qa-add">+ Add</button>
+              </div>
+              <div class="rem-qa-row rem-qa-opts">
+                <span class="rem-qa-grp" role="group" aria-label="Due date">
+                  <span class="rem-qa-ic" aria-hidden="true">📅</span>
+                  ${[["today", "Today"], ["tomorrow", "Tomorrow"], ["weekend", "Weekend"], ["nextweek", "Next week"]].map(([k, l]) => `<button type="button" class="rem-qa-chip" data-qa-date="${k}">${l}</button>`).join("")}
+                  <input type="date" id="rem-qa-date" class="rem-qa-ctl" aria-label="Pick a due date" />
+                </span>
+                ${showMore ? `<span class="rem-qa-grp"><span class="rem-qa-ic" aria-hidden="true">⏰</span><input type="time" id="rem-qa-time" class="rem-qa-ctl" aria-label="Due time" /></span>` : ""}
+                <select id="rem-qa-prio" class="rem-qa-ctl" aria-label="Priority">
+                  <option value="0">Priority: none</option>
+                  <option value="1">! Low</option>
+                  <option value="2">!! Medium</option>
+                  <option value="3">!!! High</option>
+                  <option value="4">!!!! Urgent</option>
+                </select>
+                <select name="list_id" id="rem-qa-list" class="rem-qa-ctl" aria-label="List">
+                  <option value="">📥 Inbox</option>
+                  ${lists.map((l) => `<option value="${l.id}" ${smart === `list:${l.id}` ? "selected" : ""}>${esc(l.icon)} ${esc(l.name)}</option>`).join("")}
+                </select>
+                <button type="button" class="btn btn-ghost btn-sm rem-qa-more" id="rem-qa-more" title="Open the full form: repeat, alert me, notes, subtasks, tags and more">⚙ More options <span class="muted">(repeat, alerts, notes…)</span></button>
+              </div>
+              <div class="rem-qa-preview" id="rem-qa-preview" aria-live="polite" hidden></div>
             </form>
+            <div style="display:flex;justify-content:flex-end;margin:-2px 0 8px"><button type="button" class="link-btn" style="font-size:11.5px" data-nav="planner">🗓 Open Planner →</button></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between">
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
                 <input id="rem-search-input" value="${esc(state.remSearch || "")}" placeholder="Search reminders..." style="max-width:210px;padding:5px 10px;font-size:12px" />
@@ -17594,7 +17614,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.3.3";
+    const appVer = meta.app_version || "11.4.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
