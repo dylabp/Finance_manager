@@ -39,6 +39,7 @@ const L = window.LL_SETUP, FW = window.LifeLedgerFeatureWizards;
 const wizardIds = new Set((FW.listWizards("desktop") || []).map((w) => w.id));
 console.log(JSON.stringify({
   items: L.ITEMS, groups: L.GROUPS.map((g) => g.id), states: Object.keys(L.STATES), wizardIds: [...wizardIds],
+  wizardIdsMobile: (FW.listWizards("mobile") || []).map((w) => w.id),
   progress: L.progress("desktop", { region: { state: "ok" }, modules: { state: "todo" }, backups: { state: "ok" }, account: { state: "attention" } }),
   labels: ["todo", "ok", "attention", "off", "pending"].map((s) => L.actionLabel(s)),
   launchOff: L.launchFor(L.getItem("garmin"), "off", "desktop"),
@@ -117,6 +118,37 @@ class Catalog(unittest.TestCase):
                     self.assertEqual(a, "server", where)
                 else:
                     self.fail(f"unknown launch kind in {where}")
+
+    def test_mobile_launch_targets_exist(self) -> None:
+        mob = (ROOT / "mobile" / "app.js").read_text(encoding="utf-8")
+        subs = set(re.findall(r'if \(sub === "(\w+)"\)', mob))
+        # a phone tab is either listed in ALL_MOBILE_TABS or rendered by render() (workouts is the latter)
+        tabs = set(re.findall(r'^\s*\["(\w+)", "[^"]*", "[^"]*"', _block(mob, "const ALL_MOBILE_TABS"), re.M)) | set(re.findall(r'\bt === "(\w+)" \?', mob))
+        fns = set(re.findall(r"^    (\w+): ", _block(mob, "  const SETUP_FNS_M = {")[:3500], re.M))
+        wizards = set(self.c["wizardIdsMobile"])
+        for it in self.items:
+            if "mobile" not in it["platforms"]:
+                self.assertNotIn("mobile", it, f"{it['id']} is desktop only but has a phone launch target")
+                continue
+            self.assertIn("mobile", it, f"{it['id']} is on the phone but has no phone launch target")
+            for key in ("launch", "open"):
+                kind, _, rest = it["mobile"][key].partition(":")
+                a = rest.split(":")[0]
+                where = f"{it['id']}.mobile.{key}={it['mobile'][key]}"
+                if kind == "more":
+                    self.assertIn(a, subs, where)
+                elif kind == "tab":
+                    self.assertIn(a, tabs, where)
+                elif kind == "wizard":
+                    self.assertIn(a, wizards, where)
+                elif kind == "fn":
+                    self.assertIn(a, fns, where)
+                else:
+                    self.fail(f"unknown phone launch kind in {where}")
+
+    def test_phone_and_desktop_agree_on_essentials(self) -> None:
+        ess = {it["id"] for it in self.items if it.get("essential")}
+        self.assertTrue(all("mobile" in it["platforms"] and "desktop" in it["platforms"] for it in self.items if it["id"] in ess), "recommended items must exist on both platforms")
 
     def test_hub_tab_kept_its_id(self) -> None:
         # Old links (data-settings-tab="region_setup", saved group order) must keep working after the relabel.
