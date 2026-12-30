@@ -15,12 +15,16 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
+from pathlib import Path
 from typing import Any
 
-from .db import PROJECT_ROOT, get_conn, get_settings, update_settings
+from .db import DATA_DIR, PROJECT_ROOT, get_conn, get_settings, update_settings
 
 APP_NAME = "LifeLedger"
 _RECENT_LOG: list[dict[str, str]] = []
+# One check at a time: the background loop and "Check now" both read-modify-write the sent-state below.
+_CHECK_LOCK = threading.Lock()
 
 # 5-Level Focus / Interactivity configuration (shared semantics with Mobile PWA)
 FOCUS_LEVEL_CFG: dict[str, dict[str, Any]] = {
@@ -49,6 +53,71 @@ def _record_log(title: str, body: str, delivered: bool, method: str) -> None:
         "method": method,
     })
     del _RECENT_LOG[25:]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# "Already notified today" state is DEVICE-LOCAL: it lives in data/notif_state.json, not in the settings table.
+# The settings table is exported in every sync snapshot and replaced wholesale on pull, so keeping the map there
+# let another device's older copy roll it back and re-fire every reminder for the day.
+# ---------------------------------------------------------------------------------------------------------------
+def _state_path() -> Path:
+    return Path(DATA_DIR) / "notif_state.json"
+
+
+def _normalize_day_map(raw: Any, day: str) -> dict[str, str]:
+    """Accept the legacy list[str] form and the dict[key, iso] form; return {key: last_iso} for ``day``."""
+    out: dict[str, str] = {}
+    if isinstance(raw, list):
+        for k in raw:
+            out[str(k)] = f"{day}T00:00:00"
+    elif isinstance(raw, dict):
+        out = {str(k): str(v) for k, v in raw.items()}
+    return out
+
+
+def _load_sent_times(today_s: str, settings: dict[str, str]) -> dict[str, str]:
+    """Today's {key: last_sent_iso}. First run migrates the old synced ``notif_sent_keys`` setting once."""
+    path = _state_path()
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return _normalize_day_map(data.get(today_s), today_s)
+        except Exception:
+            return {}
+        return {}
+    try:
+        legacy = json.loads(settings.get("notif_sent_keys") or "{}")
+        if isinstance(legacy, dict):
+            return _normalize_day_map(legacy.get(today_s), today_s)
+    except Exception:
+        pass
+    return {}
+
+
+def _save_sent_times(today_s: str, sent_times: dict[str, str]) -> None:
+    path = _state_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps({today_s: sent_times}), encoding="utf-8")
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        tmp.replace(path)
+    except OSError:
+        pass  # a read-only data dir must never stop the app; worst case a reminder repeats after a restart
+
+
+def clear_sent_keys() -> None:
+    """Forget today's de-dup state (the 'clear dedup' button). Also empties the legacy synced setting."""
+    with _CHECK_LOCK:
+        try:
+            _state_path().write_text("{}", encoding="utf-8")
+        except OSError:
+            pass
+    update_settings({"notif_sent_keys": "{}"})
 
 
 def get_notification_capabilities() -> dict[str, Any]:
@@ -147,6 +216,11 @@ def get_recent_notifications() -> list[dict[str, str]]:
 
 def check_and_send_notifications(force: bool = False, now: dt.datetime | None = None) -> dict[str, Any]:
     """Scan due items across LifeLedger and push deduplicated desktop notifications."""
+    with _CHECK_LOCK:
+        return _check_and_send_locked(force, now)
+
+
+def _check_and_send_locked(force: bool, now: dt.datetime | None) -> dict[str, Any]:
     from .analytics import _spark_odo_reminder, compute_daily_checkin, compute_my_day
 
     s = get_settings()
@@ -162,21 +236,7 @@ def check_and_send_notifications(force: bool = False, now: dt.datetime | None = 
         return {"ok": True, "sent": 0, "reason": "quiet_hours"}
 
     today_s = now.date().isoformat()
-    sent_raw = s.get("notif_sent_keys") or "{}"
-    try:
-        sent_map = json.loads(sent_raw)
-        if not isinstance(sent_map, dict):
-            sent_map = {}
-    except Exception:
-        sent_map = {}
-    today_raw = sent_map.get(today_s)
-    # Support both legacy list[str] and new dict[key, last_iso] for focus-level cooldown repeats
-    sent_times: dict[str, str] = {}
-    if isinstance(today_raw, list):
-        for k in today_raw:
-            sent_times[str(k)] = f"{today_s}T00:00:00"
-    elif isinstance(today_raw, dict):
-        sent_times = {str(k): str(v) for k, v in today_raw.items()}
+    sent_times = _load_sent_times(today_s, s)
 
     cooldown_mins = int(focus_cfg.get("cooldown_mins") or 90)
     essentials_only = bool(focus_cfg.get("essentials_only"))
@@ -266,6 +326,6 @@ def check_and_send_notifications(force: bool = False, now: dt.datetime | None = 
         if sent_count >= max_per_cycle and not force:
             break  # Cap burst per cycle
 
-    # Keep only today's sent keys so settings stay tiny
-    update_settings({"notif_sent_keys": json.dumps({today_s: sent_times})})
+    # Keep only today's sent keys (device-local file; never the synced settings table)
+    _save_sent_times(today_s, sent_times)
     return {"ok": True, "sent": sent_count, "queued_total": len(queued), "focus_level": focus_lvl, "capabilities": get_notification_capabilities()}

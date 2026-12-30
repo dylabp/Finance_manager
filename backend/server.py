@@ -234,7 +234,7 @@ from .git_updater import (
     sync_from_github_zip,
 )
 from .lockdown import engage_lockdown, export_scopes_plaintext, get_lockdown_status, read_lockdown_blob, unlock_lockdown
-from .notifier import check_and_send_notifications, get_notification_capabilities, get_recent_notifications, send_desktop_notification
+from .notifier import check_and_send_notifications, clear_sent_keys, get_notification_capabilities, get_recent_notifications, send_desktop_notification
 from .prices import record_price_snapshot, refresh_daily_prices, sync_investment_account_balances
 from .storage import (
     clear_garmin_tokens,
@@ -3248,7 +3248,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/notifications/clear-dedup":
-                    update_settings({"notif_sent_keys": "{}"})
+                    clear_sent_keys()
                     self._send_json({"ok": True, "message": "Cleared today's notification dedup keys."})
                     return
 
