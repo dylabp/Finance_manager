@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.2.6"
+APP_VERSION = "13.2.7"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -2464,6 +2464,7 @@ def init_db(seed_demo_if_new: bool = True) -> None:
             ("consented_products_json", "TEXT DEFAULT ''"),
             ("available_products_json", "TEXT DEFAULT ''"),
             ("tx_supported", "INTEGER"),  # NULL = unknown, 0 = Plaid said no transactions consent
+            ("linked_at", "TEXT DEFAULT ''"),  # UTC YYYY-MM-DDTHH:MM:SSZ of the fresh Link; '' = unknown (orders re-links across devices)
         ):
             if _col not in pe_cols:
                 conn.execute(f"ALTER TABLE plaid_enrollments ADD COLUMN {_col} {_ddl}")

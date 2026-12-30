@@ -31,6 +31,8 @@ from backend.plaid_repair import run_repair  # noqa: E402
 
 db.init_db(False)
 
+FUTURE = "2099-01-01T00:00:00Z"  # a link stamped later than anything made while the tests run
+PAST = "2000-01-01T00:00:00Z"
 TX_CONSENT_MSG = "client does not have user consent to access the PRODUCT_TRANSACTIONS product. Request consent with additional_consented_products when creating a Link token, or in update mode for an existing Item."
 
 
@@ -43,8 +45,11 @@ class FakePlaid:
         self.exchange: dict[str, tuple[str, str]] = {}  # public_token -> (access_token, item_id)
         self.tx_error_code = "ADDITIONAL_CONSENT_REQUIRED"
 
-    def add_item(self, token: str, item_id: str, accounts: list[dict], products: list[str], available: list[str] | None = None) -> None:
-        self.items[token] = {"item_id": item_id, "accounts": accounts, "products": products, "available": available or []}
+    def add_item(self, token: str, item_id: str, accounts: list[dict], products: list[str], available: list[str] | None = None,
+                 tx: list[dict] | None = None, tx_next: list[dict] | None = None, inv_tx: list[dict] | None = None) -> None:
+        """tx = what the first /transactions/sync (no cursor) returns, tx_next = what later syncs return."""
+        self.items[token] = {"item_id": item_id, "accounts": accounts, "products": products, "available": available or [],
+                             "tx": tx or [], "tx_next": tx_next or [], "inv_tx": inv_tx or []}
 
     def post(self, _client, path: str, payload: dict, access_token: str = "") -> dict:
         self.calls.append((path, access_token))
@@ -59,7 +64,8 @@ class FakePlaid:
         if path == "/transactions/sync":
             if "transactions" not in it["products"]:
                 raise PS.PlaidError(TX_CONSENT_MSG, 400, self.tx_error_code)
-            return {"added": [], "modified": [], "removed": [], "next_cursor": "c1", "has_more": False}
+            added = it["tx"] if not payload.get("cursor") else it["tx_next"]
+            return {"added": added, "modified": [], "removed": [], "next_cursor": "c1", "has_more": False}
         if path == "/investments/holdings/get":
             return {
                 "accounts": [{"account_id": a["account_id"], "balances": {"current": 100.0}} for a in it["accounts"]],
@@ -68,7 +74,7 @@ class FakePlaid:
                 "item": item,
             }
         if path == "/investments/transactions/get":
-            return {"investment_transactions": [], "securities": []}
+            return {"investment_transactions": it["inv_tx"], "securities": [{"security_id": "s1", "ticker_symbol": "TEST", "name": "Test Fund", "type": "etf"}]}
         raise AssertionError(f"unexpected Plaid call {path}")
 
     def called(self, path: str) -> int:
@@ -94,6 +100,8 @@ class Base(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(self.conn.close)
+        # Test modules share one throwaway DB: leave nothing behind (a leftover "Fee" row would feed the fee-alert tests).
+        self.addCleanup(lambda: wipe(self.conn))
 
     def link(self, public: str, inst: str = "Test Brokerage", **kw) -> dict:
         return PS.exchange_and_create_enrollment(self.conn, public_token=public, institution_name=inst, **kw)
@@ -342,7 +350,7 @@ class BundleTests(Base):
         old = self.link("pubD")["id"]
         PS.create_missing_plaid_local_accounts(self.conn, old)
         PS.import_plaid_bundle(self.conn, {"enrollments": [{
-            "access_token": "tokPhoneNew1", "item_id": "itemNew", "institution_name": "Test Brokerage",
+            "access_token": "tokPhoneNew1", "item_id": "itemNew", "institution_name": "Test Brokerage", "linked_at": FUTURE,
             "accounts": [{"account_id": "n1", "name": "Roth IRA", "type": "investment", "subtype": "roth", "last_four": "1111"}],
         }]})
         self.assertEqual(self.n("SELECT COUNT(*) FROM plaid_accounts"), 1)
@@ -500,6 +508,374 @@ class RepairTests(Base):
         self.assertEqual(self.n("SELECT COUNT(*) FROM plaid_accounts WHERE local_account_id IS NULL"), 0)
 
 
+def raw_tx(tid: str, acc: str, amount: float = 12.5, date: str = "2026-12-01", name: str = "Coffee Shop") -> dict:
+    return {"transaction_id": tid, "account_id": acc, "amount": amount, "date": date, "name": name}
+
+
+def inv_tx(tid: str, acc: str, amount: float, typ: str, sub: str, name: str, date: str = "2026-12-02") -> dict:
+    return {"investment_transaction_id": tid, "account_id": acc, "amount": amount, "type": typ, "subtype": sub, "name": name, "date": date, "security_id": "s1"}
+
+
+def bank_accts(prefix: str) -> list[dict]:
+    return [acct(f"{prefix}1", "Checking", "1234", "depository", "checking"), acct(f"{prefix}2", "Savings", "5678", "depository", "savings")]
+
+
+class ResyncAndRotationTests(Base):
+    """Re-syncing the same Item, and a new Item that re-issues every account and transaction id (no persistent id)."""
+
+    def bank(self, token: str, item: str, prefix: str, tx: list[dict] | None = None, tx_next: list[dict] | None = None) -> int:
+        self.fake.add_item(token, item, bank_accts(prefix), ["transactions"], tx=tx, tx_next=tx_next)
+        self.fake.exchange[f"pub{token}"] = (token, item)
+        res = self.link(f"pub{token}", "Test Bank")
+        PS.create_missing_plaid_local_accounts(self.conn, res["id"])
+        return res["id"]
+
+    def counts(self) -> tuple:
+        return tuple(self.n(f"SELECT COUNT(*) FROM {t}") for t in ("accounts", "plaid_accounts", "transactions"))
+
+    def test_resyncing_the_same_item_twice_adds_nothing(self):
+        self.bank("tokA", "itemA", "a", tx=[raw_tx("t1", "a1")])
+        PS.sync_all_plaid(self.conn)
+        first = self.counts()
+        PS.sync_all_plaid(self.conn)
+        PS.sync_all_plaid(self.conn)
+        self.assertEqual(first, (2, 2, 1))
+        self.assertEqual(self.counts(), first)
+
+    def test_new_item_with_rotated_ids_adopts_history_and_adds_no_account(self):
+        self.bank("tokA", "itemA", "a", tx=[raw_tx("t1", "a1")])
+        PS.sync_all_plaid(self.conn)
+        before = self.counts()
+        new = self.bank("tokB", "itemB", "b", tx=[raw_tx("t9", "b1")])
+        out = PS.sync_all_plaid(self.conn)
+        self.assertEqual(self.counts(), before)  # same two local accounts, same two Plaid rows, still one transaction
+        self.assertEqual(out["imported"], 0)
+        self.assertEqual(out["adopted"], 1)
+        self.assertEqual(self.conn.execute("SELECT external_id FROM transactions").fetchone()[0], "plaid:t9")
+        self.assertEqual(self.n("SELECT COUNT(*) FROM plaid_accounts WHERE enrollment_id = ?", new), 2)
+
+    def test_two_real_identical_charges_on_one_day_keep_their_count(self):
+        self.bank("tokA", "itemA", "a", tx=[raw_tx("t1", "a1"), raw_tx("t2", "a1")])
+        PS.sync_all_plaid(self.conn)
+        self.assertEqual(self.n("SELECT COUNT(*) FROM transactions"), 2)
+        # the re-linked Item reports three identical charges: two are the old ones, one is genuinely new
+        self.bank("tokB", "itemB", "b", tx=[raw_tx("t7", "b1"), raw_tx("t8", "b1"), raw_tx("t9", "b1")])
+        PS.sync_all_plaid(self.conn)
+        self.assertEqual(sorted(r[0] for r in self.conn.execute("SELECT external_id FROM transactions")), ["plaid:t7", "plaid:t8", "plaid:t9"])
+
+    def test_later_identical_charge_in_the_same_item_is_a_new_charge(self):
+        self.bank("tokA", "itemA", "a", tx=[raw_tx("t1", "a1")], tx_next=[raw_tx("t2", "a1")])
+        PS.sync_all_plaid(self.conn)  # first sync, cursor empty
+        PS.sync_all_plaid(self.conn)  # a second identical charge arrives later: not a re-issued id
+        self.assertEqual(self.n("SELECT COUNT(*) FROM transactions"), 2)
+
+    def test_rotating_persistent_id_matches_even_when_name_and_mask_change(self):
+        a = [{**acct("a1", "Everyday", "1234", "depository", "checking"), "persistent_account_id": "PERS1"},
+             {**acct("a2", "Reserve", "5678", "depository", "savings"), "persistent_account_id": "PERS2"}]
+        b = [{**acct("b1", "Everyday Checking", "", "depository", "checking"), "persistent_account_id": "PERS1"},
+             {**acct("b2", "Reserve Savings", "", "depository", "savings"), "persistent_account_id": "PERS2"}]
+        self.fake.add_item("tokA", "itemA", a, ["transactions"])
+        self.fake.add_item("tokB", "itemB", b, ["transactions"])
+        self.fake.exchange.update({"pubA": ("tokA", "itemA"), "pubB": ("tokB", "itemB")})
+        first = self.link("pubA", "Test Bank")
+        PS.create_missing_plaid_local_accounts(self.conn, first["id"])
+        second = self.link("pubB", "Test Bank")
+        self.assertEqual(second["relinked"], 2)
+        out = PS.create_missing_plaid_local_accounts(self.conn, second["id"])
+        self.assertEqual((out["created_count"], out["linked_count"]), (0, 0))
+        self.assertEqual((self.n("SELECT COUNT(*) FROM accounts"), self.n("SELECT COUNT(*) FROM plaid_accounts")), (2, 2))
+
+    def test_stale_connections_to_the_same_accounts_never_make_more_local_accounts(self):
+        """The Robinhood aftermath: three Items for the same two accounts, "+ Add Missing" run on each."""
+        first = self.bank("tokA", "itemA", "a")
+        for i in (2, 3):
+            eid = self.conn.execute("INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status) VALUES ('Test Bank', ?, ?, 'active')", (f"tokX{i}abcd", f"itemX{i}")).lastrowid
+            for aid, name, mask, sub in ((f"x{i}a", "Checking", "1234", "checking"), (f"x{i}b", "Savings", "5678", "savings")):
+                self.conn.execute("INSERT INTO plaid_accounts (enrollment_id, plaid_account_id, name, type, subtype, last_four, sync_enabled) VALUES (?, ?, ?, 'depository', ?, ?, 1)", (eid, aid, name, sub, mask))
+        self.conn.commit()
+        for e in self.conn.execute("SELECT id FROM plaid_enrollments ORDER BY id DESC").fetchall():
+            PS.create_missing_plaid_local_accounts(self.conn, e["id"])
+        self.assertEqual(self.n("SELECT COUNT(*) FROM accounts"), 2)
+        self.assertEqual(self.n("SELECT COUNT(*) FROM plaid_accounts"), 2)
+        self.assertEqual(self.n("SELECT COUNT(*) FROM plaid_accounts WHERE enrollment_id = ?", first), 2)
+        self.assertEqual(self.n("SELECT COUNT(*) FROM plaid_enrollments WHERE status = 'replaced'"), 2)
+
+    def test_two_alike_accounts_inside_one_item_are_never_folded(self):
+        """A credit union can list two accounts with the same name and member number in ONE Item. They are different accounts."""
+        eid = self.conn.execute("INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status) VALUES ('Test CU', 'tokTwin1234ab', 'itemTwin', 'active')").lastrowid
+        for aid in ("w1", "w2"):
+            self.conn.execute("INSERT INTO plaid_accounts (enrollment_id, plaid_account_id, name, type, subtype, last_four, sync_enabled) VALUES (?, ?, 'Share Savings', 'depository', 'savings', '7777', 1)", (eid, aid))
+        self.conn.commit()
+        out = PS.collapse_twin_plaid_rows(self.conn, allow_linked_twins=True)
+        self.assertEqual((out["collapsed"], self.n("SELECT COUNT(*) FROM plaid_accounts WHERE enrollment_id = ?", eid)), ([], 2))
+
+    def test_creating_one_account_from_a_stale_copy_returns_the_existing_one(self):
+        first = self.bank("tokA", "itemA", "a")
+        stale = self.conn.execute("INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status) VALUES ('Test Bank', 'tokS1234abcd', 'itemS', 'active')").lastrowid
+        row = self.conn.execute("INSERT INTO plaid_accounts (enrollment_id, plaid_account_id, name, type, subtype, last_four, sync_enabled) VALUES (?, 's1', 'Checking', 'depository', 'checking', '1234', 1)", (stale,)).lastrowid
+        self.conn.commit()
+        res = PS.update_plaid_account(self.conn, row, {"create_local": True})
+        self.assertTrue(res["ok"])
+        self.assertEqual(self.n("SELECT COUNT(*) FROM accounts"), 2)  # nothing created
+        self.assertEqual(self.n("SELECT COUNT(*) FROM plaid_accounts WHERE enrollment_id = ?", stale), 0)
+        self.assertEqual(res["local_account_id"], self.conn.execute("SELECT local_account_id FROM plaid_accounts WHERE enrollment_id = ? AND plaid_account_id = 'a1'", (first,)).fetchone()[0])
+
+
+class InvestmentAdoptionTests(Base):
+    def item(self, token: str, item: str, prefix: str, i_id: str, c_id: str) -> int:
+        accounts = [acct(f"{prefix}1", "Roth IRA", "1111", sub="roth")]
+        txs = [inv_tx(i_id, f"{prefix}1", 50.0, "buy", "buy", "Buy TEST"), inv_tx(c_id, f"{prefix}1", -100.0, "cash", "contribution", "Contribution", "2026-12-03")]
+        self.fake.add_item(token, item, accounts, ["investments"], inv_tx=txs)
+        self.fake.exchange[f"pub{token}"] = (token, item)
+        res = self.link(f"pub{token}", "Test Brokerage")
+        PS.create_missing_plaid_local_accounts(self.conn, res["id"])
+        return res["id"]
+
+    def test_relink_keeps_one_row_per_trade_and_one_ira_contribution(self):
+        self.item("tokA", "itemA", "a", "i1", "c1")
+        PS.sync_plaid_investments(self.conn)
+        self.assertEqual((self.n("SELECT COUNT(*) FROM transactions"), self.n("SELECT COUNT(*) FROM ira_contributions")), (2, 1))
+        self.item("tokB", "itemB", "b", "i9", "c9")  # new Item: every id is new
+        out = PS.sync_plaid_investments(self.conn)
+        self.assertEqual((self.n("SELECT COUNT(*) FROM transactions"), self.n("SELECT COUNT(*) FROM ira_contributions"), self.n("SELECT COUNT(*) FROM accounts")), (2, 1, 1))
+        self.assertEqual(out["adopted"], 3)
+        self.assertEqual(sorted(r[0] for r in self.conn.execute("SELECT external_id FROM transactions")), ["plaid_inv:c9", "plaid_inv:i9"])
+        self.assertIn("[plaid_inv:c9]", self.conn.execute("SELECT notes FROM ira_contributions").fetchone()[0])
+
+    def test_old_items_are_never_adopted_from(self):
+        """Adoption is for the weeks after a Link: an Item with no known link time keeps its rows as they are."""
+        eid = self.item("tokA", "itemA", "a", "i1", "c1")
+        PS.sync_plaid_investments(self.conn)
+        self.conn.execute("UPDATE plaid_enrollments SET linked_at = '' WHERE id = ?", (eid,))
+        self.fake.items["tokA"]["inv_tx"] = [inv_tx("i2", "a1", 50.0, "buy", "buy", "Buy TEST")]  # same content, new id
+        self.conn.commit()
+        PS.sync_plaid_investments(self.conn)
+        self.assertEqual(self.n("SELECT COUNT(*) FROM transactions WHERE external_id IN ('plaid_inv:i1', 'plaid_inv:i2')"), 2)
+
+
+class LinkedLinkTests(Base):
+    """Which device's view of a re-link wins (linked_at), and what a stale or old-build device can and cannot undo."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.start()
+
+    def start(self) -> None:
+        """This device has one working Item (d1) linked to one local account."""
+        self.fake.add_item("tokD", "itemD", [acct("d1", "Roth IRA", "1111", sub="roth")], ["investments"])
+        self.fake.exchange["pubD"] = ("tokD", "itemD")
+        self.old = self.link("pubD", "Test Brokerage")["id"]
+        PS.create_missing_plaid_local_accounts(self.conn, self.old)
+
+    @staticmethod
+    def enr(token: str, item: str, aid: str, linked_at: str | None, status: str = "active") -> dict:
+        e = {"access_token": token, "item_id": item, "institution_name": "Test Brokerage", "status": status,
+             "accounts": [{"account_id": aid, "name": "Roth IRA", "type": "investment", "subtype": "roth", "last_four": "1111"}]}
+        if linked_at is not None:
+            e["linked_at"] = linked_at
+        return e
+
+    def holder(self) -> str:
+        return self.conn.execute("SELECT plaid_account_id FROM plaid_accounts").fetchone()[0]
+
+    def test_fresh_link_is_stamped_and_exported(self):
+        stamp = self.conn.execute("SELECT linked_at FROM plaid_enrollments WHERE id = ?", (self.old,)).fetchone()[0]
+        self.assertEqual(R.clean_ts(stamp), stamp)
+        self.assertTrue(stamp)
+        self.assertEqual(PS.export_plaid_bundle(self.conn)["enrollments"][0]["linked_at"], stamp)
+
+    def test_newer_bundle_takes_the_row_and_the_old_item_is_replaced(self):
+        PS.import_plaid_bundle(self.conn, {"enrollments": [self.enr("tokN1234abcd", "itemN", "n1", FUTURE)]})
+        self.assertEqual((self.holder(), self.n("SELECT COUNT(*) FROM plaid_accounts")), ("n1", 1))
+        self.assertEqual(self.conn.execute("SELECT status FROM plaid_enrollments WHERE id = ?", (self.old,)).fetchone()[0], "replaced")
+
+    def test_stale_bundle_from_another_device_cannot_pull_the_row_back(self):
+        """The old Item was disconnected here, then a device that never heard about the re-link syncs its old view in."""
+        PS.import_plaid_bundle(self.conn, {"enrollments": [self.enr("tokN1234abcd", "itemN", "n1", FUTURE)]})
+        self.conn.execute("DELETE FROM plaid_enrollments WHERE id = ?", (self.old,))
+        self.conn.commit()
+        PS.import_plaid_bundle(self.conn, {"enrollments": [self.enr("tokD", "itemD", "d1", PAST)]})
+        self.assertEqual((self.holder(), self.n("SELECT COUNT(*) FROM plaid_accounts")), ("n1", 1))
+        self.assertEqual(self.n("SELECT COUNT(*) FROM accounts"), 1)
+
+    def test_bundle_order_does_not_matter(self):
+        stale = self.enr("tokS1234abcd", "itemS", "s1", PAST)
+        fresh = self.enr("tokN1234abcd", "itemN", "n1", FUTURE)
+        PS.import_plaid_bundle(self.conn, {"enrollments": [stale, fresh]})
+        self.assertEqual((self.holder(), self.n("SELECT COUNT(*) FROM plaid_accounts")), ("n1", 1))
+        wipe(self.conn)
+        self.start()  # same start, other order
+        PS.import_plaid_bundle(self.conn, {"enrollments": [self.enr("tokN1234abcd", "itemN", "n1", FUTURE), self.enr("tokS1234abcd", "itemS", "s1", PAST)]})
+        self.assertEqual((self.holder(), self.n("SELECT COUNT(*) FROM plaid_accounts")), ("n1", 1))
+
+    def test_bundle_without_a_link_time_never_steals_from_a_working_item(self):
+        PS.import_plaid_bundle(self.conn, {"enrollments": [self.enr("tokL1234abcd", "itemL", "l1", None)]})
+        self.assertEqual((self.holder(), self.n("SELECT COUNT(*) FROM plaid_accounts")), ("d1", 1))
+        self.assertEqual(self.conn.execute("SELECT status FROM plaid_enrollments WHERE id = ?", (self.old,)).fetchone()[0], "active")
+
+    def test_bundle_without_a_link_time_may_replace_a_broken_item(self):
+        self.conn.execute("UPDATE plaid_enrollments SET status = 'needs_relink' WHERE id = ?", (self.old,))
+        self.conn.commit()
+        PS.import_plaid_bundle(self.conn, {"enrollments": [self.enr("tokL1234abcd", "itemL", "l1", None)]})
+        self.assertEqual((self.holder(), self.n("SELECT COUNT(*) FROM plaid_accounts")), ("l1", 1))
+
+    def test_remote_replaced_is_applied_only_to_an_empty_item(self):
+        empty = self.conn.execute("INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status) VALUES ('Other Bank', 'tokEmpty1234', 'itemEmpty', 'active')").lastrowid
+        self.conn.commit()
+        PS.import_plaid_bundle(self.conn, {"enrollments": [
+            {"access_token": "tokEmpty1234", "item_id": "itemEmpty", "institution_name": "Other Bank", "status": "replaced", "accounts": []},
+            {"access_token": "tokD", "item_id": "itemD", "institution_name": "Test Brokerage", "status": "replaced", "accounts": []},
+        ]})
+        self.assertEqual(self.conn.execute("SELECT status FROM plaid_enrollments WHERE id = ?", (empty,)).fetchone()[0], "replaced")
+        self.assertEqual(self.conn.execute("SELECT status FROM plaid_enrollments WHERE id = ?", (self.old,)).fetchone()[0], "active")  # still holds its account
+
+    def test_new_item_that_the_other_device_already_replaced_takes_no_accounts(self):
+        PS.import_plaid_bundle(self.conn, {"enrollments": [self.enr("tokR1234abcd", "itemR", "r1", FUTURE, status="replaced")]})
+        self.assertEqual((self.holder(), self.n("SELECT COUNT(*) FROM plaid_accounts")), ("d1", 1))
+
+    def test_a_local_account_id_from_another_device_must_look_like_the_account(self):
+        other = self.conn.execute("INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES ('Gym Card', 'Elsewhere', 'credit_card', 0, '9999', 1, 0)").lastrowid
+        mine = self.conn.execute("INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES ('My Individual', 'Test Brokerage', 'brokerage', 0, '', 1, 0)").lastrowid
+        self.conn.commit()
+        def acct_row(aid, name, mask, lid):
+            return {"account_id": aid, "name": name, "type": "investment", "subtype": "brokerage", "last_four": mask, "local_account_id": str(lid)}
+        PS.import_plaid_bundle(self.conn, {"enrollments": [{"access_token": "tokM1234abcd", "item_id": "itemM", "institution_name": "Test Brokerage", "linked_at": FUTURE,
+                                                           "accounts": [acct_row("m1", "Individual", "2222", other), acct_row("m2", "Margin", "3333", mine)]}]})
+        links = {r["plaid_account_id"]: r["local_account_id"] for r in self.conn.execute("SELECT plaid_account_id, local_account_id FROM plaid_accounts")}
+        self.assertIsNone(links["m1"])  # an unrelated account of the same number: ignored
+        self.assertEqual(links["m2"], mine)  # same bank: believed
+
+
+class MaskBackfillTests(Base):
+    def test_hand_made_account_gets_its_last_four_and_is_then_found_again(self):
+        local = self.conn.execute("INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES ('My Checking', 'Test Bank', 'checking', 0, '', 1, 0)").lastrowid
+        eid = self.conn.execute("INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status) VALUES ('Test Bank', 'tokB1234abcd', 'itemB', 'active')").lastrowid
+        self.conn.execute("INSERT INTO plaid_accounts (enrollment_id, plaid_account_id, name, type, subtype, last_four, sync_enabled, local_account_id, last_synced_at) VALUES (?, 'b1', 'Checking', 'depository', 'checking', '4321', 1, ?, '2026-12-01')", (eid, local))
+        self.conn.commit()
+        self.assertEqual(PS.heal_plaid_links(self.conn)["masks_filled"], 1)
+        self.assertEqual(self.conn.execute("SELECT mask FROM accounts WHERE id = ?", (local,)).fetchone()[0], "4321")
+        self.conn.execute("UPDATE plaid_accounts SET local_account_id = NULL")  # the link is lost later
+        self.conn.commit()
+        self.assertEqual(PS.heal_plaid_links(self.conn)["relinked"], 1)
+        self.assertEqual((self.conn.execute("SELECT local_account_id FROM plaid_accounts").fetchone()[0], self.n("SELECT COUNT(*) FROM accounts")), (local, 1))
+
+    def test_a_last_four_shared_by_several_accounts_is_not_copied(self):
+        """A credit union reports one member number on every account; copying it would make real, different accounts look alike."""
+        eid = self.conn.execute("INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status) VALUES ('Test CU', 'tokCU1234abcd', 'itemCU', 'active')").lastrowid
+        for aid, name, typ, sub, local_name in (("u1", "Share Savings", "depository", "savings", "My Savings"), ("u2", "Holiday Savings", "depository", "savings", "My Holiday"), ("u3", "Gold Card", "credit", "credit card", "My Card")):
+            local = self.conn.execute("INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES (?, 'Test CU', ?, 0, '', 1, 0)", (local_name, "credit_card" if typ == "credit" else "savings")).lastrowid
+            self.conn.execute("INSERT INTO plaid_accounts (enrollment_id, plaid_account_id, name, type, subtype, last_four, sync_enabled, local_account_id) VALUES (?, ?, ?, ?, ?, '7777', 1, ?)", (eid, aid, name, typ, sub, local))
+        solo = self.conn.execute("INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES ('My Checking', 'Test CU', 'checking', 0, '', 1, 0)").lastrowid
+        self.conn.execute("INSERT INTO plaid_accounts (enrollment_id, plaid_account_id, name, type, subtype, last_four, sync_enabled, local_account_id) VALUES (?, 'u4', 'Checking', 'depository', 'checking', '8888', 1, ?)", (eid, solo))
+        self.conn.commit()
+        out = PS.heal_plaid_links(self.conn)
+        self.assertEqual(out["masks_filled"], 1)
+        self.assertEqual(sorted(r[0] for r in self.conn.execute("SELECT mask FROM accounts WHERE mask != ''")), ["8888"])  # only the unambiguous one
+        res = run_repair(self.conn, dry_run=True)
+        self.assertEqual((res["merged_accounts"], res["skipped"]), ([], []))  # and no phantom "duplicates" to merge
+
+    def test_a_mask_that_is_already_set_is_never_overwritten(self):
+        local = self.conn.execute("INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES ('My Checking', 'Test Bank', 'checking', 0, '1111', 1, 0)").lastrowid
+        eid = self.conn.execute("INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status) VALUES ('Test Bank', 'tokB1234abcd', 'itemB', 'active')").lastrowid
+        self.conn.execute("INSERT INTO plaid_accounts (enrollment_id, plaid_account_id, name, type, subtype, last_four, sync_enabled, local_account_id) VALUES (?, 'b1', 'Checking', 'depository', 'checking', '4321', 1, ?)", (eid, local))
+        self.conn.commit()
+        self.assertEqual(PS.heal_plaid_links(self.conn)["masks_filled"], 0)
+        self.assertEqual(self.conn.execute("SELECT mask FROM accounts WHERE id = ?", (local,)).fetchone()[0], "1111")
+
+
+class RepairAftermathTests(Base):
+    """A fixture shaped like the real Robinhood damage: three Items for two accounts, links lost, an Item stuck on the
+    old consent error, orphaned copies of history, and the two local accounts that still hold everything."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        c = self.conn
+        self.roth = c.execute("INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES ('Roth IRA (••1111)', 'Test Brokerage', 'roth_ira', 10, '1111', 1, 0)").lastrowid
+        self.ind = c.execute("INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES ('Individual (••2222)', 'Test Brokerage', 'brokerage', 10, '2222', 1, 0)").lastrowid
+        c.execute("INSERT INTO holdings (account_id, symbol, shares) VALUES (?, 'ABC', 3)", (self.roth,))
+        c.execute("INSERT INTO holdings (account_id, symbol, shares) VALUES (?, 'TEST', 2)", (self.ind,))
+        self.items = []
+        for i, (status, err, synced) in enumerate((("error", TX_CONSENT_MSG, "2026-12-30 05:27:00"), ("active", "", ""), ("active", "", "")), start=1):
+            eid = c.execute("INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status, last_error) VALUES ('Test Brokerage', ?, ?, ?, ?)", (f"tokR{i}12345", f"itemR{i}", status, err)).lastrowid
+            self.items.append(eid)
+            for aid, name, sub, mask in ((f"r{i}a", "Roth IRA", "roth", "1111"), (f"r{i}b", "Individual", "brokerage", "2222")):
+                c.execute("INSERT INTO plaid_accounts (enrollment_id, plaid_account_id, name, type, subtype, last_four, sync_enabled, last_synced_at) VALUES (?, ?, ?, 'investment', ?, ?, 1, ?)", (eid, aid, name, sub, mask, synced))
+        self.live(self.roth, "live-roth", "2026-12-01", 5, "Cash dividend of $5 from ABC")
+        self.live(self.ind, "live-ind", "2026-12-02", 7, "Buy TEST")
+        self.live(self.ind, "live-shared-a", "2026-12-03", 1, "Fee")
+        self.live(self.roth, "live-shared-b", "2026-12-03", 1, "Fee")
+        self.orphan("old-roth", "2026-12-01", 5, "Cash dividend of $5 from ABC")        # a copy of live-roth under another id
+        self.orphan("old-div", "2026-06-30", 0.09, "Cash dividend of $0.09 from ABC - DIVIDEND", "Brokerage")  # real, only ABC holders can own it
+        self.orphan("old-unknown", "2026-06-29", 0.01, "Cash dividend of $0.01 from ZZZ", "Brokerage")  # no account holds ZZZ
+        self.orphan("old-fee", "2026-12-03", 1, "Fee")                                  # identical on TWO accounts: don't guess
+        c.execute("INSERT INTO ira_contributions (account_id, tax_year, date, amount, contribution_type, notes) VALUES (?, 2026, '2026-09-04', 100, 'roth', 'Auto-synced from Plaid [plaid_inv:c-live]')", (self.roth,))
+        c.execute("INSERT INTO ira_contributions (account_id, tax_year, date, amount, contribution_type, notes) VALUES (NULL, 2026, '2026-09-04', 100, 'roth', 'Auto-synced from Plaid [plaid_inv:c-old]')")
+        c.commit()
+
+    def live(self, acc, ext, date, amount, desc) -> None:
+        self.conn.execute("INSERT INTO transactions (date, account_id, description, merchant, type, amount, source, external_id) VALUES (?, ?, ?, 'Brokerage', 'income', ?, 'plaid_inv', ?)", (date, acc, desc, amount, f"plaid_inv:{ext}"))
+
+    def orphan(self, ext, date, amount, desc, merchant="Brokerage") -> None:
+        self.conn.execute("INSERT INTO transactions (date, account_id, description, merchant, type, amount, source, external_id) VALUES (?, NULL, ?, ?, 'income', ?, 'plaid_inv', ?)", (date, desc, merchant, amount, f"plaid_inv:{ext}"))
+
+    def state(self) -> tuple:
+        return tuple(self.n(f"SELECT COUNT(*) FROM {t}") for t in ("transactions", "accounts", "plaid_accounts", "holdings", "ira_contributions", "plaid_enrollments")) + (
+            self.n("SELECT COUNT(*) FROM transactions WHERE account_id IS NULL"), self.n("SELECT COUNT(*) FROM plaid_accounts WHERE local_account_id IS NULL"))
+
+    def test_preview_changes_nothing(self):
+        before = self.state()
+        res = run_repair(self.conn, dry_run=True)
+        self.assertEqual(self.state(), before)
+        self.assertEqual(len(res["collapsed_connections"]), 2)
+
+    def test_apply_repairs_without_losing_history(self):
+        with mock.patch("backend.auto_backup.run_auto_backup", return_value={"filename": "x.json"}):
+            res = run_repair(self.conn, dry_run=False)
+        c = self.conn
+        # one Plaid row per real account, linked to the accounts that already hold the history; the two extra Items are listed, not removed
+        self.assertEqual(self.n("SELECT COUNT(*) FROM plaid_accounts"), 2)
+        self.assertEqual(sorted(r[0] for r in c.execute("SELECT local_account_id FROM plaid_accounts")), sorted([self.roth, self.ind]))
+        self.assertEqual(self.n("SELECT COUNT(*) FROM plaid_accounts WHERE enrollment_id = ?", self.items[0]), 2)
+        self.assertEqual(sorted(e["id"] for e in res["removable_enrollments"]), sorted(self.items[1:]))
+        self.assertEqual(self.n("SELECT COUNT(*) FROM plaid_enrollments"), 3)
+        self.assertEqual(self.n("SELECT COUNT(*) FROM accounts"), 2)
+        # the Item stuck on the old consent error is healthy again and remembers Plaid said no to transactions
+        row = c.execute("SELECT status, last_error, tx_supported FROM plaid_enrollments WHERE id = ?", (self.items[0],)).fetchone()
+        self.assertEqual((row["status"], row["last_error"], row["tx_supported"]), ("active", "", 0))
+        self.assertEqual([e["id"] for e in res["connections_reset"]], [self.items[0]])
+        # orphans: the copy goes, the real dividend comes home, the unknown one and the ambiguous one stay
+        o = res["orphans"]
+        self.assertEqual((o["content_duplicates_removed"], o["rehomed_by_holding"], o["unresolved"]), (1, 1, 2))
+        self.assertEqual(self.n("SELECT COUNT(*) FROM transactions WHERE external_id = 'plaid_inv:old-roth'"), 0)
+        self.assertEqual(self.n("SELECT COUNT(*) FROM transactions WHERE external_id = 'plaid_inv:old-div' AND account_id = ?", self.roth), 1)
+        self.assertEqual(self.n("SELECT COUNT(*) FROM transactions WHERE external_id IN ('plaid_inv:old-unknown', 'plaid_inv:old-fee') AND account_id IS NULL"), 2)
+        self.assertEqual((o["ira_found"], o["ira_duplicates_removed"]), (1, 1))
+        self.assertEqual(self.n("SELECT COUNT(*) FROM ira_contributions"), 1)
+        # every real row is still there
+        self.assertEqual(self.n("SELECT COUNT(*) FROM holdings"), 2)
+        self.assertEqual(self.n("SELECT COUNT(*) FROM transactions WHERE account_id IS NOT NULL"), 5)
+
+    def test_second_run_finds_nothing_new_to_change(self):
+        with mock.patch("backend.auto_backup.run_auto_backup", return_value={"filename": "x.json"}):
+            run_repair(self.conn, dry_run=False)
+        again = run_repair(self.conn, dry_run=True)
+        self.assertEqual((again["collapsed_connections"], again["relinked"], again["connections_reset"], again["merged_accounts"]), ([], [], [], []))
+        self.assertEqual((again["orphans"]["content_duplicates_removed"], again["orphans"]["rehomed"]), (0, 0))
+
+    def test_extra_local_accounts_made_for_a_twin_are_merged_into_the_kept_one(self):
+        """If the old bug already made a second Roth on a twin row, the twin row folds away and the accounts merge."""
+        dup = self.conn.execute("INSERT INTO accounts (name, institution, type, balance, mask, is_active, is_demo) VALUES ('Roth IRA (••1111) 2', 'Test Brokerage', 'roth_ira', 0, '1111', 1, 0)").lastrowid
+        self.conn.execute("UPDATE plaid_accounts SET local_account_id = ? WHERE plaid_account_id = 'r1a'", (self.roth,))
+        self.conn.execute("UPDATE plaid_accounts SET local_account_id = ? WHERE plaid_account_id = 'r2a'", (dup,))
+        self.conn.execute("INSERT INTO holdings (account_id, symbol, shares) VALUES (?, 'MOVED', 1)", (dup,))
+        self.conn.commit()
+        with mock.patch("backend.auto_backup.run_auto_backup", return_value={"filename": "x.json"}):
+            res = run_repair(self.conn, dry_run=False)
+        self.assertEqual([m["removed_id"] for m in res["merged_accounts"]], [dup])
+        self.assertEqual(self.n("SELECT COUNT(*) FROM holdings WHERE account_id = ? AND symbol = 'MOVED'", self.roth), 1)
+
+
+
 NODE = shutil.which("node")
 
 
@@ -576,6 +952,89 @@ console.log(JSON.stringify(out));
         self.assertEqual(py["match_local_account"], [10, None, 12, None, None])
 
 
+@unittest.skipUnless(NODE, "node not installed")
+class JsTwinRulesParityTests(unittest.TestCase):
+    """The twin / ordering / adoption rules decide identically on desktop and phone."""
+
+    def desc(self, **kw) -> dict:
+        base = {"persistent_account_id": "", "name": "Roth IRA", "type": "investment", "subtype": "roth", "mask": "1111", "inst_name": "Test Brokerage", "inst_id": ""}
+        return {**base, **kw}
+
+    def test_python_and_js_agree(self):
+        d = self.desc
+        ts = [None, "", "2026-12-30T05:26:42Z", "2026-12-30T05:26:42.123Z", "2026-12-30T05:26:42+00:00", "garbage", " 2026-01-01T00:00:00Z "]
+        health = [["active", ""], ["", ""], ["error", TX_CONSENT_MSG], ["error", "boom"], ["needs_relink", ""], ["replaced", ""]]
+        same = [
+            [d(), d()], [d(), d(name="Other")], [d(), d(mask="9999")], [d(mask=""), d(mask="")], [d(), d(inst_name="Elsewhere")],
+            [d(), d(subtype="brokerage")], [d(), d(inst_name="TEST brokerage")], [d(persistent_account_id="P"), d(persistent_account_id="P", mask="x", name="y")],
+            [d(persistent_account_id="P"), d(persistent_account_id="Q")], [d(inst_id="ins_1"), d(inst_id="ins_2", inst_name="Elsewhere")],
+        ]
+        keepers = [
+            [{"key": 1, "linked": False, "healthy": True, "weight": 0, "synced": True, "linked_at": ""}, {"key": 2, "linked": True, "healthy": False, "weight": 0, "synced": False, "linked_at": ""}],
+            [{"key": 1, "linked": True, "healthy": False, "weight": 9, "synced": True, "linked_at": ""}, {"key": 2, "linked": True, "healthy": True, "weight": 0, "synced": False, "linked_at": ""}],
+            [{"key": 1, "linked": True, "healthy": True, "weight": 5, "synced": False, "linked_at": ""}, {"key": 2, "linked": True, "healthy": True, "weight": 50, "synced": False, "linked_at": ""}],
+            [{"key": 1, "linked": False, "healthy": True, "weight": 0, "synced": True, "linked_at": PAST}, {"key": 2, "linked": False, "healthy": True, "weight": 0, "synced": True, "linked_at": FUTURE}],
+            [{"key": 3, "linked": False, "healthy": True, "weight": 0, "synced": False, "linked_at": ""}, {"key": 7, "linked": False, "healthy": True, "weight": 0, "synced": False, "linked_at": ""}],
+            [],
+        ]
+        takes = [
+            [{"linked_at": PAST, "status": "active"}, {"linked_at": FUTURE, "status": "active"}, "bundle"],
+            [{"linked_at": FUTURE, "status": "active"}, {"linked_at": PAST, "status": "active"}, "bundle"],
+            [{"linked_at": "", "status": "active"}, {"linked_at": "", "status": "active"}, "bundle"],
+            [{"linked_at": "", "status": "active"}, {"linked_at": FUTURE, "status": "active"}, "bundle"],
+            [{"linked_at": FUTURE, "status": "active"}, {"linked_at": "", "status": "active"}, "bundle"],
+            [{"linked_at": FUTURE, "status": "needs_relink"}, {"linked_at": "", "status": "active"}, "bundle"],
+            [{"linked_at": FUTURE, "status": "needs_relink"}, {"linked_at": "", "status": "error"}, "bundle"],
+            [{"linked_at": FUTURE, "status": "active"}, {"linked_at": PAST, "status": "active"}, "link"],
+        ]
+        tx = lambda i, ext, date="2026-12-01", amt=12.5, typ="expense", desc="Coffee Shop": {"id": i, "external_id": ext, "date": date, "amount": amt, "type": typ, "description": desc}
+        adopt = [
+            [tx(0, "n"), [tx(1, "o")], [], []],
+            [tx(0, "n"), [tx(1, "o")], [1], []],
+            [tx(0, "n"), [tx(1, "o")], [], ["o"]],
+            [tx(0, "n"), [tx(1, "n")], [], []],
+            [tx(0, "n"), [tx(1, "o", date="2026-12-02")], [], []],
+            [tx(0, "n"), [tx(1, "o", amt=12.51)], [], []],
+            [tx(0, "n"), [tx(1, "o", typ="income")], [], []],
+            [tx(0, "n"), [tx(1, "o", desc="COFFEE  shop!")], [], []],
+            [tx(0, "n"), [tx(1, "o"), tx(2, "p")], [1], []],
+            [tx(0, "n"), [], [], []],
+        ]
+        py = {
+            "clean_ts": [R.clean_ts(t) for t in ts],
+            "healthy": [R.enrollment_healthy(*h) for h in health],
+            "same": [R.same_real_account(a, b) for a, b in same],
+            "keeper": [R.pick_keeper(k) for k in keepers],
+            "takes": [R.may_take_over(o, i, v) for o, i, v in takes],
+            "adopt": [R.find_adoptable(n, e, c, r) for n, e, c, r in adopt],
+        }
+        script = """
+const R = require(process.argv[1]);
+const d = JSON.parse(process.argv[2]);
+console.log(JSON.stringify({
+  clean_ts: d.ts.map((t) => R.cleanTs(t)),
+  healthy: d.health.map((h) => R.enrollmentHealthy(...h)),
+  same: d.same.map(([a, b]) => R.sameRealAccount(a, b)),
+  keeper: d.keepers.map((k) => R.pickKeeper(k)),
+  takes: d.takes.map(([o, i, v]) => R.mayTakeOver(o, i, v)),
+  adopt: d.adopt.map(([n, e, c, r]) => R.findAdoptable(n, e, c, r)),
+}));
+"""
+        payload = json.dumps({"ts": ts, "health": health, "same": same, "keepers": keepers, "takes": takes, "adopt": adopt})
+        run = subprocess.run([NODE, "-e", script, str(ROOT / "static" / "plaid_rules.js"), payload], capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        js = json.loads(run.stdout)
+        for k in py:
+            self.assertEqual(js[k], py[k], f"{k}: JS and Python disagree")
+        # and the answers are the ones we mean
+        self.assertEqual(py["clean_ts"], ["", "", "2026-12-30T05:26:42Z", "", "", "", "2026-01-01T00:00:00Z"])
+        self.assertEqual(py["healthy"], [True, True, True, False, False, False])
+        self.assertEqual(py["same"], [True, False, False, False, False, False, True, True, False, False])  # last: two different institution ids are two banks
+        self.assertEqual(py["keeper"], [2, 2, 2, 2, 7, None])
+        self.assertEqual(py["takes"], [True, False, False, True, False, True, False, True])
+        self.assertEqual(py["adopt"], [1, None, None, None, None, None, None, 1, 2, None])
+
+
 def _js_function(src: str, header: str) -> str:
     """Source of `function <header>(...) { ... }` from app.js, found by brace matching."""
     i = src.index(header)
@@ -620,6 +1079,26 @@ class MobileWiringTests(unittest.TestCase):
         self.assertIn('"replaced"', body)
         self.assertIn("ra.id", _js_function(self.SRC, "function _mobilePlaceAccounts"))  # reads the desktop spelling too
 
+    def test_phone_folds_twin_rows_before_it_creates_accounts(self):
+        body = _js_function(self.SRC, "async function createMissingMobilePlaidAccounts")
+        self.assertLess(body.index("_mobileCollapseTwins"), body.index("nextId(accs)"))
+        self.assertIn("_mobileCollapseTwins", _js_function(self.SRC, "async function syncMobilePlaidAll"))
+
+    def test_phone_bundle_merge_is_age_aware(self):
+        body = _js_function(self.SRC, "function mergeMobilePlaidSyncBundle")
+        self.assertIn('"bundle"', body)
+        self.assertIn("cleanTs", body)
+        self.assertIn("mayTakeOver", _js_function(self.SRC, "function _mobilePlaceAccounts"))
+
+    def test_phone_stamps_a_fresh_link(self):
+        self.assertIn("linked_at: _mobileNowTs()", _js_function(self.SRC, "async function openMobilePlaidConnect"))
+
+    def test_phone_adopts_history_only_for_a_new_item(self):
+        body = _js_function(self.SRC, "async function syncMobilePlaidAll")
+        self.assertIn("findAdoptable", body)
+        self.assertLess(body.index("const freshItem = !cursor"), body.index("findAdoptable"))
+        self.assertIn("_mobileLinkedWithin(enr.linked_at, 14)", _js_function(self.SRC, "async function syncMobilePlaidInvestments"))
+
     def test_shared_file_is_bundled_for_the_phone(self):
         self.assertIn("plaid_rules.js", (ROOT / "package_pwa.py").read_text(encoding="utf-8"))
         self.assertIn("plaid_rules.js", (ROOT / "mobile" / "index.html").read_text(encoding="utf-8"))
@@ -637,7 +1116,7 @@ class MobileRelinkBehaviourTests(unittest.TestCase):
 const PLR = () => require(process.argv[1]);
 const place = new Function("PLR", process.argv[2] + "; return _mobilePlaceAccounts;")(PLR);
 const c = JSON.parse(process.argv[3]);
-const relinked = place(c.enrs, c.enrs[c.target], c.plaid);
+const relinked = place(c.enrs, c.enrs[c.target], c.plaid, c.via || "link");
 console.log(JSON.stringify({ relinked, enrs: c.enrs }));
 """
         run = subprocess.run([NODE, "-e", script, str(ROOT / "static" / "plaid_rules.js"), fn, json.dumps(case)], capture_output=True, text=True, timeout=30)
@@ -661,6 +1140,77 @@ console.log(JSON.stringify({ relinked, enrs: c.enrs }));
         self.assertEqual(out["relinked"], 2)
         self.assertEqual([(a["account_id"], a["local_account_id"]) for a in fresh["accounts"]], [("n1", "7"), ("n2", "8")])
         self.assertEqual((old["status"], old["accounts"]), ("replaced", []))
+
+    def run_collapse(self, enrs: list) -> dict:
+        src = (ROOT / "mobile" / "app.js").read_text(encoding="utf-8")
+        fn = _js_function(src, "function _mobileCollapseTwins")
+        script = """
+const PLR = () => require(process.argv[1]);
+const fold = new Function("PLR", process.argv[2] + "; return _mobileCollapseTwins;")(PLR);
+const enrs = JSON.parse(process.argv[3]);
+const removed = fold(enrs);
+console.log(JSON.stringify({ removed, enrs }));
+"""
+        run = subprocess.run([NODE, "-e", script, str(ROOT / "static" / "plaid_rules.js"), fn, json.dumps(enrs)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        return json.loads(run.stdout)
+
+    def bundle_case(self, linked_at, via: str = "bundle", old_status: str = "active") -> dict:
+        old = self.old_enrollment()
+        old["status"], old["linked_at"] = old_status, "2026-01-01T00:00:00Z"
+        new = {"id": "pl_2", "institution_name": "Test Brokerage", "access_token": "tokNew", "item_id": "itemNew", "status": "active", "accounts": []}
+        if linked_at is not None:
+            new["linked_at"] = linked_at
+        plaid = [{"account_id": "n1", "name": "Roth IRA", "type": "investment", "subtype": "roth", "mask": "1111"}]
+        return self.run_js({"enrs": [old, new], "target": 1, "plaid": plaid, "via": via})
+
+    def test_phone_bundle_only_takes_a_row_when_it_is_newer(self):
+        newer = self.bundle_case("2026-06-01T00:00:00Z")
+        self.assertEqual((newer["relinked"], newer["enrs"][0]["status"]), (1, "active"))  # the Roth row moved; the Individual row keeps the old Item alive
+        self.assertEqual([a["account_id"] for a in newer["enrs"][1]["accounts"]], ["n1"])
+        for linked_at in ("2025-01-01T00:00:00Z", None):  # older, and unknown (an old build)
+            held = self.bundle_case(linked_at)
+            self.assertEqual(held["relinked"], 0)
+            self.assertEqual(held["enrs"][1]["accounts"], [])  # no twin row added either
+            self.assertEqual(len(held["enrs"][0]["accounts"]), 2)
+        # a fresh Link on this phone always wins, and an unknown-age bundle may replace a broken Item
+        self.assertEqual(self.bundle_case(None, via="link")["relinked"], 1)
+        self.assertEqual(self.bundle_case(None, old_status="needs_relink")["relinked"], 1)
+
+    def test_phone_folds_twin_rows_and_marks_the_empty_item_replaced(self):
+        def enr(i, status="active", linked=False, accounts=None):
+            return {"id": f"pl_{i}", "institution_name": "Test Brokerage", "status": status, "accounts": accounts if accounts is not None else [
+                {"account_id": f"a{i}", "name": "Roth IRA", "type": "investment", "subtype": "roth", "last_four": "1111", "local_account_id": "7" if linked else "", "last_synced_at": "x" if linked else ""}]}
+        out = self.run_collapse([enr(1), enr(2, linked=True), enr(3)])
+        self.assertEqual(out["removed"], 2)
+        self.assertEqual([len(e["accounts"]) for e in out["enrs"]], [0, 1, 0])
+        self.assertEqual([e["status"] for e in out["enrs"]], ["replaced", "active", "replaced"])
+        self.assertEqual(out["enrs"][1]["accounts"][0]["local_account_id"], "7")  # the linked row is the keeper
+        # two alike accounts inside one Item are different accounts
+        alike = {"id": "pl_9", "institution_name": "Test CU", "status": "active", "accounts": [
+            {"account_id": f"s{i}", "name": "Share Savings", "type": "depository", "subtype": "savings", "last_four": "7777"} for i in (1, 2)]}
+        self.assertEqual(self.run_collapse([alike])["removed"], 0)
+        # two different cards sharing a last four are not the same account
+        card = lambda i, name: {"id": f"pl_{i}", "institution_name": "Test CU", "status": "active", "accounts": [{"account_id": f"c{i}", "name": name, "type": "credit", "subtype": "credit card", "last_four": "3333"}]}
+        self.assertEqual(self.run_collapse([card(1, "Old Card"), card(2, "Travel Card")])["removed"], 0)
+
+    def test_phone_does_not_copy_a_last_four_that_several_accounts_share(self):
+        src = (ROOT / "mobile" / "app.js").read_text(encoding="utf-8")
+        fn = _js_function(src, "function _mobileBackfillMasks")
+        script = """
+const PLR = () => require(process.argv[1]);
+const accs = JSON.parse(process.argv[3]);
+const fill = new Function("PLR", "tbl", process.argv[2] + "; return _mobileBackfillMasks;")(PLR, () => accs);
+const enrs = JSON.parse(process.argv[4]);
+console.log(JSON.stringify({ n: fill(enrs), accs }));
+"""
+        accs = [{"id": 1, "mask": ""}, {"id": 2, "mask": ""}, {"id": 3, "mask": ""}, {"id": 4, "mask": "9999"}]
+        row = lambda aid, mask, lid: {"account_id": aid, "last_four": mask, "local_account_id": str(lid)}
+        enrs = [{"institution_name": "Test CU", "accounts": [row("a", "7777", 1), row("b", "7777", 2), row("c", "8888", 3), row("d", "1111", 4)]}]
+        run = subprocess.run([NODE, "-e", script, str(ROOT / "static" / "plaid_rules.js"), fn, json.dumps(accs), json.dumps(enrs)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        out = json.loads(run.stdout)
+        self.assertEqual((out["n"], [a["mask"] for a in out["accs"]]), (1, ["", "", "8888", "9999"]))
 
     def test_new_bank_is_not_mistaken_for_an_old_one(self):
         new = {"id": "pl_2", "institution_name": "Other Bank", "access_token": "tokNew", "item_id": "itemNew", "status": "active", "accounts": []}

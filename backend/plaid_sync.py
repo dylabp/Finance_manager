@@ -35,11 +35,19 @@ from .db import DATA_DIR, get_conn
 from .importer import apply_rules, load_rules, parse_date_flex
 from .locks import get_lock_info
 from .plaid_rules import (
+    clean_ts,
+    enrollment_healthy,
+    find_adoptable,
     has_product,
     is_product_unavailable,
     local_type_for,
     match_local_account,
     match_plaid_row,
+    may_take_over,
+    norm_inst,
+    pick_keeper,
+    same_institution,
+    same_real_account,
 )
 from .sync_local import _read_raw_config as get_local_sync_config
 from .transfer_matcher import LIABILITY_ACCOUNT_TYPES, match_loan_payments, match_transfers
@@ -51,7 +59,7 @@ PLAID_HOSTS: dict[str, str] = {
 }
 VALID_REFRESH_HOURS = (0, 1, 4, 6, 12, 24)
 _CFG_LOCK = threading.Lock()
-_UA = "LifeLedger-Desktop/11.2.6"
+_UA = "LifeLedger-Desktop/11.2.7"
 
 
 class PlaidError(RuntimeError):
@@ -553,18 +561,64 @@ def _plaid_row_candidates(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return out
 
 
+_IRA_MARKER = re.compile(r"\[(plaid_inv:[^\]]+)\]")
+
+
+def _now_ts() -> str:
+    """UTC, always this exact shape on every device, so plain string order is time order (see plaid_rules.clean_ts)."""
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _linked_within(ts: Any, days: int) -> bool:
+    """Was this Item linked in the last `days` days? Unknown (old rows) = no."""
+    t = clean_ts(ts)
+    if not t:
+        return False
+    try:
+        then = dt.datetime.strptime(t, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+    except ValueError:
+        return False
+    return dt.datetime.now(dt.timezone.utc) - then <= dt.timedelta(days=days)
+
+
+def _enrollment_meta(conn: sqlite3.Connection, eid: int) -> dict[str, str]:
+    r = conn.execute("SELECT status, COALESCE(linked_at, '') AS linked_at FROM plaid_enrollments WHERE id = ?", (eid,)).fetchone()
+    return {"status": str(r["status"] or ""), "linked_at": str(r["linked_at"] or "")} if r else {"status": "", "linked_at": ""}
+
+
+def _local_link_plausible(conn: sqlite3.Connection, local_id: Any, acc: dict[str, Any], inst: str) -> bool:
+    """A local_account_id that arrived in a bundle is another device's id. Use it only if that account exists here
+    and looks like this one (same bank, same last four or same type); otherwise let the normal matcher decide."""
+    try:
+        r = conn.execute("SELECT institution, type, mask FROM accounts WHERE id = ?", (int(local_id),)).fetchone()
+    except (TypeError, ValueError):
+        return False
+    if not r:
+        return False
+    if same_institution(inst, "", r["institution"], ""):
+        return True
+    mask = str(acc.get("mask") or "").strip()
+    if mask and str(r["mask"] or "").strip() == mask:
+        return True
+    return str(r["type"] or "").lower() == local_type_for(acc.get("type"), acc.get("subtype"))
+
+
 def _place_plaid_accounts(
-    conn: sqlite3.Connection, eid: int, inst: str, inst_id: str, plaid_accs: list[dict[str, Any]],
+    conn: sqlite3.Connection, eid: int, inst: str, inst_id: str, plaid_accs: list[dict[str, Any]], via: str = "link",
 ) -> dict[str, Any]:
     """Put each Plaid account on `eid`: take over the row it really is (re-link) or insert a new one.
 
     A re-link gives every account a new account_id; matching by account_id alone made a second set
-    of rows and then a second set of local accounts. Does not commit.
+    of rows and then a second set of local accounts. via="link" is a fresh Link on this device (it always wins);
+    via="bundle" is another device's view, which may only take a row from a different Item when it is provably
+    newer (plaid_rules.may_take_over) and otherwise leaves the account where it is. Does not commit.
     """
     rows = _plaid_row_candidates(conn)
     placed: list[dict[str, Any]] = []
     relinked = 0
     touched_old: set[int] = set()
+    incoming_meta = _enrollment_meta(conn, eid)
+    owner_meta: dict[int, dict[str, str]] = {}
     for a in plaid_accs:
         aid = str(a.get("account_id") or "")
         if not aid:
@@ -578,10 +632,20 @@ def _place_plaid_accounts(
             "mask": str(a.get("mask") or ""),
         }
         want_local = a.get("_local_account_id")
+        if want_local and not _local_link_plausible(conn, want_local, acc, inst):
+            want_local = None
         want_sync = 0 if a.get("_sync_enabled") is False else 1
         key = match_plaid_row(acc, inst, inst_id, rows)
         if key is not None:
             old = next((r for r in rows if r["key"] == key), None)
+            if old is not None and old["enrollment_id"] != eid:
+                oid = int(old["enrollment_id"])
+                if oid not in owner_meta:
+                    owner_meta[oid] = _enrollment_meta(conn, oid)
+                if not may_take_over(owner_meta[oid], incoming_meta, via):
+                    # Same real account, held by an Item this device has no reason to demote. Leave it; never add a twin.
+                    rows = [r for r in rows if r["key"] != key]
+                    continue
             conn.execute(
                 """UPDATE plaid_accounts SET enrollment_id = ?, plaid_account_id = ?, persistent_account_id = ?,
                           name = ?, type = ?, subtype = ?, last_four = ? WHERE id = ?""",
@@ -656,12 +720,12 @@ def exchange_and_create_enrollment(
             conn.execute("UPDATE plaid_enrollments SET institution_name = ? WHERE id = ?", (inst, enr_id))
     else:
         cur = conn.execute(
-            "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, sync_cursor, status, app_slot, institution_id) VALUES (?, ?, ?, '', 'active', ?, ?)",
-            (inst, tok, item_id, sl, inst_id),
+            "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, sync_cursor, status, app_slot, institution_id, linked_at) VALUES (?, ?, ?, '', 'active', ?, ?, ?)",
+            (inst, tok, item_id, sl, inst_id, _now_ts()),
         )
         enr_id = int(cur.lastrowid)
     store_item_info(conn, enr_id, item_info, inst_id)
-    placed = _place_plaid_accounts(conn, enr_id, inst, inst_id, plaid_accs)
+    placed = _place_plaid_accounts(conn, enr_id, inst, inst_id, plaid_accs, via="link")
     conn.commit()
     return {"ok": True, "id": enr_id, "institution_name": inst, "app_slot": sl, **placed}
 
@@ -678,7 +742,7 @@ def refresh_plaid_enrollment(conn: sqlite3.Connection, enrollment_id: int) -> di
     conn.execute("UPDATE plaid_enrollments SET status = 'active', last_error = '', tx_supported = NULL WHERE id = ?", (enrollment_id,))
     placed = _place_plaid_accounts(
         conn, enrollment_id, str(enr["institution_name"] or "Connected Bank"), str(_rk(enr, "institution_id", "") or ""),
-        resp.get("accounts") or [],
+        resp.get("accounts") or [], via="link",
     )
     conn.commit()
     return {"ok": True, "id": enrollment_id, **placed}
@@ -762,9 +826,113 @@ def _create_local_for_plaid(conn: sqlite3.Connection, pa: Any, inst_name: str) -
     return int(cur.lastrowid)
 
 
-def heal_plaid_links(conn: sqlite3.Connection) -> dict[str, int]:
+def collapse_twin_plaid_rows(conn: sqlite3.Connection, *, allow_linked_twins: bool = False) -> dict[str, Any]:
+    """Two Plaid rows for the same real bank account (every extra Item for a bank makes one): keep one, drop the rest.
+
+    Only the mapping rows go. Local accounts, transactions and holdings are never touched, and an Item left with
+    no accounts is marked "replaced" (the user disconnects it at Plaid). Twins that are linked to two different
+    local accounts are left alone unless allow_linked_twins (the Repair tool, which merges those accounts after).
+    Which row stays: plaid_rules.pick_keeper. Does not commit.
+    Returns {collapsed: [...], skipped: [...], merged_into: {removed_row_id: kept_row_id}, replaced_enrollments: [...]}.
+    """
+    rows = conn.execute(
+        """SELECT pa.id, pa.enrollment_id, pa.name, pa.type, pa.subtype, pa.last_four, COALESCE(pa.persistent_account_id, '') AS pid,
+                  pa.local_account_id, COALESCE(pa.last_synced_at, '') AS synced,
+                  e.institution_name, COALESCE(e.institution_id, '') AS inst_id, e.status, COALESCE(e.last_error, '') AS last_error,
+                  COALESCE(e.linked_at, '') AS linked_at,
+                  (SELECT COUNT(*) FROM accounts a WHERE a.id = pa.local_account_id) AS local_exists
+           FROM plaid_accounts pa JOIN plaid_enrollments e ON e.id = pa.enrollment_id ORDER BY pa.id"""
+    ).fetchall()
+
+    def _desc(r: Any) -> dict[str, Any]:
+        return {"persistent_account_id": r["pid"], "name": r["name"], "type": r["type"], "subtype": r["subtype"],
+                "mask": r["last_four"], "inst_name": r["institution_name"], "inst_id": r["inst_id"]}
+
+    groups: list[list[Any]] = []
+    for r in rows:
+        for g in groups:
+            # Two accounts inside ONE Item are different accounts (Plaid gives each its own id), however alike they look:
+            # only rows from different Items can be copies of each other.
+            if same_real_account(_desc(g[0]), _desc(r)) and all(int(m["enrollment_id"]) != int(r["enrollment_id"]) for m in g):
+                g.append(r)
+                break
+        else:
+            groups.append([r])
+
+    def _weight(lid: Any) -> int:
+        if lid is None:
+            return 0
+        n = int(conn.execute("SELECT COUNT(*) FROM transactions WHERE account_id = ?", (lid,)).fetchone()[0])
+        n += int(conn.execute("SELECT COUNT(*) FROM holdings WHERE account_id = ?", (lid,)).fetchone()[0])
+        return n
+
+    out: dict[str, Any] = {"collapsed": [], "skipped": [], "merged_into": {}, "replaced_enrollments": []}
+    touched: set[int] = set()
+    for g in groups:
+        if len(g) < 2:
+            continue
+        linked_ids = {int(r["local_account_id"]) for r in g if r["local_account_id"] is not None and int(r["local_exists"])}
+        if len(linked_ids) > 1 and not allow_linked_twins:
+            out["skipped"].append({"reason": "the same bank account is linked to two of your accounts; run Repair to merge them",
+                                   "ids": [int(r["id"]) for r in g], "name": g[0]["name"]})
+            continue
+        keeper_key = pick_keeper([
+            {"key": int(r["id"]), "linked": bool(r["local_account_id"] is not None and int(r["local_exists"])),
+             "healthy": enrollment_healthy(r["status"], r["last_error"]), "weight": _weight(r["local_account_id"]),
+             "synced": bool(r["synced"]), "linked_at": r["linked_at"]}
+            for r in g
+        ])
+        keeper = next(r for r in g if int(r["id"]) == keeper_key)
+        gone = [r for r in g if int(r["id"]) != int(keeper["id"])]
+        for r in gone:
+            conn.execute("DELETE FROM plaid_accounts WHERE id = ?", (int(r["id"]),))
+            out["merged_into"][int(r["id"])] = int(keeper["id"])
+            touched.add(int(r["enrollment_id"]))
+        out["collapsed"].append({
+            "name": keeper["name"], "mask": keeper["last_four"], "institution": keeper["institution_name"],
+            "kept_row": int(keeper["id"]), "kept_enrollment": int(keeper["enrollment_id"]), "rows_removed": len(gone),
+        })
+    for eid in sorted(touched):
+        if int(conn.execute("SELECT COUNT(*) FROM plaid_accounts WHERE enrollment_id = ?", (eid,)).fetchone()[0]) == 0:
+            conn.execute(
+                "UPDATE plaid_enrollments SET status = 'replaced', last_error = ? WHERE id = ?",
+                ("Duplicate of another connection to the same bank. Disconnect it to free the Plaid slot.", eid),
+            )
+            out["replaced_enrollments"].append(eid)
+    return out
+
+
+def backfill_account_masks(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """A local account made by hand has no last four, so a re-link could never recognise it. Once a Plaid row is linked
+    to it, give it that row's last four (only when empty, never on a locked account). Does not commit.
+
+    A last four that several different accounts at one bank all report (a credit union's single member number) does
+    not tell accounts apart, so it is never copied: it would make unrelated accounts look like duplicates."""
+    filled: list[dict[str, Any]] = []
+    seen: dict[tuple[str, str], int] = {}
+    for sr in conn.execute("SELECT pa.last_four AS m, e.institution_name AS i FROM plaid_accounts pa JOIN plaid_enrollments e ON e.id = pa.enrollment_id").fetchall():
+        k = (norm_inst(sr["i"]), str(sr["m"] or "").strip())
+        seen[k] = seen.get(k, 0) + 1
+    for r in conn.execute(
+        """SELECT a.id, a.name, pa.last_four, e.institution_name AS inst FROM plaid_accounts pa JOIN accounts a ON a.id = pa.local_account_id
+           JOIN plaid_enrollments e ON e.id = pa.enrollment_id
+           WHERE TRIM(COALESCE(pa.last_four, '')) != '' AND TRIM(COALESCE(a.mask, '')) = '' AND COALESCE(a.is_demo, 0) = 0
+           ORDER BY pa.id"""
+    ).fetchall():
+        if seen.get((norm_inst(r["inst"]), str(r["last_four"]).strip()), 0) > 1:
+            continue
+        if get_lock_info(conn, "accounts", int(r["id"])):
+            continue
+        if conn.execute("UPDATE accounts SET mask = ? WHERE id = ? AND TRIM(COALESCE(mask, '')) = ''", (str(r["last_four"]).strip(), int(r["id"]))).rowcount:
+            filled.append({"account_id": int(r["id"]), "name": r["name"], "mask": str(r["last_four"]).strip()})
+    return filled
+
+
+def heal_plaid_links(conn: sqlite3.Connection) -> dict[str, Any]:
     """Repair Plaid -> local account links that were lost (account deleted/restored, FK SET NULL). Never creates.
 
+    Also folds twin rows (the same real account held by several Items) into one, so a stale copy can never
+    claim or create a second local account, and fills a linked account's missing last four.
     Only rows that have synced before are re-matched, so an account the user left Unmapped on purpose
     (update_plaid_account clears last_synced_at) or a brand-new link waiting for "+ Add Missing" is untouched.
     Does not commit.
@@ -772,6 +940,7 @@ def heal_plaid_links(conn: sqlite3.Connection) -> dict[str, int]:
     dangling = conn.execute(
         "UPDATE plaid_accounts SET local_account_id = NULL WHERE local_account_id IS NOT NULL AND local_account_id NOT IN (SELECT id FROM accounts)"
     ).rowcount
+    twins = collapse_twin_plaid_rows(conn)
     relinked = 0
     for pa in conn.execute(
         """SELECT pa.*, e.institution_name AS inst FROM plaid_accounts pa JOIN plaid_enrollments e ON e.id = pa.enrollment_id
@@ -782,13 +951,21 @@ def heal_plaid_links(conn: sqlite3.Connection) -> dict[str, int]:
         if lid is not None:
             conn.execute("UPDATE plaid_accounts SET local_account_id = ? WHERE id = ?", (lid, int(pa["id"])))
             relinked += 1
-    return {"dangling_cleared": int(dangling or 0), "relinked": relinked}
+    masks = backfill_account_masks(conn)
+    return {
+        "dangling_cleared": int(dangling or 0), "relinked": relinked,
+        "twins_collapsed": sum(int(c["rows_removed"]) for c in twins["collapsed"]), "twins_skipped": len(twins["skipped"]),
+        "masks_filled": len(masks), "masks": masks,
+    }
 
 
 def create_missing_plaid_local_accounts(conn: sqlite3.Connection, enrollment_id: int) -> dict[str, Any]:
     enr = conn.execute("SELECT institution_name FROM plaid_enrollments WHERE id = ?", (enrollment_id,)).fetchone()
     if not enr:
         return {"ok": False, "error": "Enrollment not found."}
+    # A stale connection to a bank we already have must fold into its twin first: its rows would otherwise find
+    # the twin's local account "taken" and make a brand-new one (the repeated Robinhood brokerage accounts).
+    collapse_twin_plaid_rows(conn)
     unmapped = conn.execute(
         "SELECT * FROM plaid_accounts WHERE enrollment_id = ? AND local_account_id IS NULL",
         (enrollment_id,),
@@ -815,6 +992,11 @@ def update_plaid_account(conn: sqlite3.Connection, pa_id: int, patch: dict[str, 
     local_id = row["local_account_id"]
     clear_synced = False
     if patch.get("create_local"):
+        kept = collapse_twin_plaid_rows(conn)["merged_into"].get(int(pa_id))
+        if kept is not None:  # this row was a stale copy of an account we already have: nothing to create
+            conn.commit()
+            kr = conn.execute("SELECT local_account_id FROM plaid_accounts WHERE id = ?", (kept,)).fetchone()
+            return {"ok": True, "id": kept, "merged_into": kept, "sync_enabled": True, "local_account_id": kr["local_account_id"] if kr else None}
         enr = conn.execute("SELECT institution_name FROM plaid_enrollments WHERE id = ?", (row["enrollment_id"],)).fetchone()
         inst_name = enr["institution_name"] if enr else ""
         local_id = _find_local_for_plaid(conn, row, inst_name) or _create_local_for_plaid(conn, row, inst_name)
@@ -1009,7 +1191,7 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
     own = conn is None
     c = get_conn().__enter__() if own else conn
     cfg = get_plaid_config()
-    imported = updated = removed_cnt = skipped_protected = matched = 0
+    imported = updated = removed_cnt = skipped_protected = matched = adopted = 0
     balances_updated = 0
     balance_locked_skipped = 0
     bal_locked_seen: set[int] = set()
@@ -1039,6 +1221,11 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
             if not mapped:
                 continue
             cursor = str(enr["sync_cursor"] or "")
+            # A brand-new Item re-issues every transaction id. Its first sync may adopt an older row that is the same
+            # transaction under a different id (re-link) instead of adding a copy; later syncs never do.
+            fresh_item = not cursor
+            adopt_pool: dict[int, list[dict[str, Any]]] = {}
+            adopted_ids: set[int] = set()
             try:
                 # Items linked before we tracked products: learn them once so an investments-only
                 # Item (e.g. Robinhood) is never asked for /transactions/sync.
@@ -1097,6 +1284,18 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
                                 bal_locked_seen.add(local_id)
                             updated += 1
                         else:
+                            if fresh_item:
+                                if local_id not in adopt_pool:
+                                    adopt_pool[local_id] = [dict(r) for r in c.execute(
+                                        "SELECT id, external_id, date, amount, type, description FROM transactions WHERE account_id = ? AND source = 'plaid' AND COALESCE(external_id, '') != '' ORDER BY id",
+                                        (local_id,),
+                                    ).fetchall()]
+                                old_id = find_adoptable(norm, adopt_pool[local_id], adopted_ids)
+                                if old_id is not None:
+                                    c.execute("UPDATE transactions SET external_id = ?, status = ? WHERE id = ?", (norm["external_id"], norm["status"], int(old_id)))
+                                    adopted_ids.add(int(old_id))
+                                    adopted += 1
+                                    continue
                             c.execute(
                                 """INSERT INTO transactions (date, account_id, description, merchant, category, type, amount, source, external_id, status, notes, manual_override, is_demo)
                                    VALUES (?, ?, ?, ?, ?, ?, ?, 'plaid', ?, ?, ?, 0, 0)""",
@@ -1184,6 +1383,7 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
         summary = {
             "imported": imported,
             "updated": updated,
+            "adopted": adopted + int(inv_res.get("adopted") or 0),
             "removed": removed_cnt,
             "balances_updated": balances_updated + int(inv_res.get("balances_updated") or 0),
             "holdings_synced": int(inv_res.get("holdings_synced") or 0),
@@ -1198,8 +1398,8 @@ def sync_all_plaid(conn: sqlite3.Connection | None = None, *, enrollment_id: int
             "errors": len(errors),
         }
         changed = bool(
-            imported or updated or removed_cnt or balances_updated or auto_merged_duplicates
-            or inv_res.get("holdings_synced") or inv_res.get("inv_transactions_imported") or inv_res.get("ira_contributions_added")
+            imported or updated or adopted or removed_cnt or balances_updated or auto_merged_duplicates
+            or inv_res.get("adopted") or inv_res.get("holdings_synced") or inv_res.get("inv_transactions_imported") or inv_res.get("ira_contributions_added")
         )
         early_matched = 0
         gig_logged = 0
@@ -1237,6 +1437,7 @@ def sync_plaid_investments(
     k401_synced = 0
     inv_tx_imported = 0
     ira_contrib_added = 0
+    inv_adopted = 0
     balances_updated = 0
     skipped_items = 0
     errors: list[dict[str, Any]] = []
@@ -1378,6 +1579,14 @@ def sync_plaid_investments(
                     access_token=tok,
                 )
                 tx_secs = {str(s.get("security_id") or ""): s for s in (tx_res.get("securities") or []) if s.get("security_id")}
+                # A new Item re-issues every investment transaction id. A row we already hold whose id this response no
+                # longer returns, and that is otherwise identical, is the same trade under its old id: adopt it, don't copy it.
+                returned_ids = {f"plaid_inv:{str(i.get('investment_transaction_id') or '').strip()}" for i in (tx_res.get("investment_transactions") or [])}
+                tx_pool: dict[int, list[dict[str, Any]]] = {}
+                ira_pool: dict[int, list[dict[str, Any]]] = {}
+                tx_claimed: set[int] = set()
+                ira_claimed: set[int] = set()
+                adopt_ok = _linked_within(_rk(enr, "linked_at", ""), 14)  # ids are only re-issued by a new Link
                 for itx in (tx_res.get("investment_transactions") or []):
                     paid = str(itx.get("account_id") or "")
                     ma = inv_mapped.get(paid)
@@ -1416,12 +1625,26 @@ def sync_plaid_investments(
                         (local_id, ext_id),
                     ).fetchone()
                     if not ex_tx and amt > 0:
-                        c.execute(
-                            """INSERT INTO transactions (date, account_id, description, merchant, category, type, amount, source, external_id, status, notes, manual_override, is_demo)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, 'plaid_inv', ?, 'posted', ?, 0, 0)""",
-                            (t_date, local_id, it_name, sym or "Brokerage", cat, tx_type, amt, ext_id, f"Plaid {it_type}/{it_sub}"),
-                        )
-                        inv_tx_imported += 1
+                        if local_id not in tx_pool:
+                            tx_pool[local_id] = [dict(r) for r in c.execute(
+                                "SELECT id, external_id, date, amount, type, description FROM transactions WHERE account_id = ? AND source = 'plaid_inv' AND COALESCE(external_id, '') != '' ORDER BY id",
+                                (local_id,),
+                            ).fetchall()]
+                        old_id = find_adoptable(
+                            {"external_id": ext_id, "date": t_date, "amount": amt, "type": tx_type, "description": it_name},
+                            tx_pool[local_id], tx_claimed, returned_ids,
+                        ) if adopt_ok else None
+                        if old_id is not None:
+                            c.execute("UPDATE transactions SET external_id = ? WHERE id = ?", (ext_id, int(old_id)))
+                            tx_claimed.add(int(old_id))
+                            inv_adopted += 1
+                        else:
+                            c.execute(
+                                """INSERT INTO transactions (date, account_id, description, merchant, category, type, amount, source, external_id, status, notes, manual_override, is_demo)
+                                   VALUES (?, ?, ?, ?, ?, ?, ?, 'plaid_inv', ?, 'posted', ?, 0, 0)""",
+                                (t_date, local_id, it_name, sym or "Brokerage", cat, tx_type, amt, ext_id, f"Plaid {it_type}/{it_sub}"),
+                            )
+                            inv_tx_imported += 1
 
                     # Auto-record IRA contributions toward annual Roth/Traditional IRA cap!
                     if ltype in ("roth_ira", "traditional_ira") and amt > 0:
@@ -1436,6 +1659,24 @@ def sync_plaid_investments(
                                 "SELECT id FROM ira_contributions WHERE notes LIKE ?",
                                 (f"%{marker}%",),
                             ).fetchone()
+                            if not ex_c and adopt_ok:
+                                # Same contribution under the old Item's id: re-point its marker instead of counting it twice toward the cap.
+                                if local_id not in ira_pool:
+                                    ira_pool[local_id] = []
+                                    for ir in c.execute(
+                                        "SELECT id, notes, date, amount FROM ira_contributions WHERE account_id = ? AND notes LIKE '%[plaid_inv:%' ORDER BY id",
+                                        (local_id,),
+                                    ).fetchall():
+                                        mk = _IRA_MARKER.search(str(ir["notes"] or ""))
+                                        if mk:
+                                            ira_pool[local_id].append({"id": ir["id"], "external_id": mk.group(1), "date": ir["date"], "amount": ir["amount"], "type": "", "description": "", "notes": ir["notes"]})
+                                old_ira = find_adoptable({"external_id": ext_id, "date": t_date, "amount": amt, "type": "", "description": ""}, ira_pool[local_id], ira_claimed, returned_ids)
+                                if old_ira is not None:
+                                    prev = next(r for r in ira_pool[local_id] if r["id"] == old_ira)
+                                    c.execute("UPDATE ira_contributions SET notes = ? WHERE id = ?", (str(prev["notes"]).replace(f"[{prev['external_id']}]", marker), int(old_ira)))
+                                    ira_claimed.add(int(old_ira))
+                                    inv_adopted += 1
+                                    ex_c = {"id": old_ira}
                             if not ex_c:
                                 try:
                                     tyear = int(t_date[:4])
@@ -1461,6 +1702,7 @@ def sync_plaid_investments(
             "k401_holdings_synced": k401_synced,
             "inv_transactions_imported": inv_tx_imported,
             "ira_contributions_added": ira_contrib_added,
+            "adopted": inv_adopted,
             "balances_updated": balances_updated,
             "skipped_items": skipped_items,
             "errors": errors,
@@ -1475,7 +1717,7 @@ def export_plaid_bundle(conn: sqlite3.Connection) -> dict[str, Any]:
     cfg = get_plaid_config()
     enrs_out: list[dict[str, Any]] = []
     for er in conn.execute(
-        "SELECT id, institution_name, access_token, item_id, status, COALESCE(app_slot, 'primary') AS app_slot, COALESCE(institution_id, '') AS institution_id, COALESCE(products_json, '') AS products_json, COALESCE(consented_products_json, '') AS consented_products_json FROM plaid_enrollments ORDER BY id ASC"
+        "SELECT id, institution_name, access_token, item_id, status, COALESCE(app_slot, 'primary') AS app_slot, COALESCE(institution_id, '') AS institution_id, COALESCE(products_json, '') AS products_json, COALESCE(consented_products_json, '') AS consented_products_json, COALESCE(linked_at, '') AS linked_at FROM plaid_enrollments ORDER BY id ASC"
     ).fetchall():
         accs_out = []
         for ar in conn.execute(
@@ -1500,6 +1742,7 @@ def export_plaid_bundle(conn: sqlite3.Connection) -> dict[str, Any]:
             "status": str(er["status"] or "active"),
             "app_slot": _normalize_slot(er["app_slot"]),
             "institution_id": str(er["institution_id"] or ""),
+            "linked_at": clean_ts(er["linked_at"]),
             "products": _json_list(er["products_json"]),
             "consented_products": _json_list(er["consented_products_json"]),
             "accounts": accs_out,
@@ -1556,6 +1799,7 @@ def import_plaid_bundle(conn: sqlite3.Connection, bundle: dict[str, Any]) -> dic
     imported_enrs = 0
     imported_accs = 0
     enrs = bundle.get("enrollments") or []
+    remote_replaced: list[int] = []
     for e in enrs:
         if not isinstance(e, dict):
             continue
@@ -1566,8 +1810,9 @@ def import_plaid_bundle(conn: sqlite3.Connection, bundle: dict[str, Any]) -> dic
         inst = str(e.get("institution_name") or "Connected Bank").strip()[:120]
         app_slot = _normalize_slot(e.get("app_slot"))
         inst_id = str(e.get("institution_id") or "").strip()
+        linked_at = clean_ts(e.get("linked_at"))
         row = conn.execute(
-            "SELECT id, status, COALESCE(app_slot, 'primary') AS app_slot FROM plaid_enrollments WHERE access_token = ? OR (item_id != '' AND item_id = ?) LIMIT 1",
+            "SELECT id, status, COALESCE(app_slot, 'primary') AS app_slot, COALESCE(linked_at, '') AS linked_at FROM plaid_enrollments WHERE access_token = ? OR (item_id != '' AND item_id = ?) LIMIT 1",
             (tok, item_id),
         ).fetchone()
         if row and str(row["status"] or "") == "replaced":
@@ -1576,13 +1821,19 @@ def import_plaid_bundle(conn: sqlite3.Connection, bundle: dict[str, Any]) -> dic
             eid = int(row["id"])
             if app_slot == "secondary" and str(row["app_slot"] or "primary") != "secondary":
                 conn.execute("UPDATE plaid_enrollments SET app_slot = 'secondary' WHERE id = ?", (eid,))
+            if linked_at and not clean_ts(row["linked_at"]):
+                conn.execute("UPDATE plaid_enrollments SET linked_at = ? WHERE id = ?", (linked_at, eid))
+            if str(e.get("status") or "") == "replaced":
+                remote_replaced.append(eid)  # applied below, once we know whether it still holds accounts here
         else:
             cur = conn.execute(
-                "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status, app_slot, institution_id) VALUES (?, ?, ?, ?, ?, ?)",
-                (inst, tok, item_id, str(e.get("status") or "active"), app_slot, inst_id),
+                "INSERT INTO plaid_enrollments (institution_name, access_token, item_id, status, app_slot, institution_id, linked_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (inst, tok, item_id, str(e.get("status") or "active"), app_slot, inst_id, linked_at),
             )
             eid = int(cur.lastrowid)
             imported_enrs += 1
+            if str(e.get("status") or "") == "replaced":
+                continue  # kept so it can be disconnected at Plaid, but it never takes accounts from a live Item
         store_item_info(conn, eid, {
             "products": e.get("products") or [], "consented_products": e.get("consented_products") or [],
         } if (e.get("products") or e.get("consented_products")) else {}, inst_id)
@@ -1609,8 +1860,15 @@ def import_plaid_bundle(conn: sqlite3.Connection, bundle: dict[str, Any]) -> dic
                 "_sync_enabled": bool(a.get("sync_enabled", True)),
             })
         before = int(conn.execute("SELECT COUNT(*) FROM plaid_accounts").fetchone()[0])
-        _place_plaid_accounts(conn, eid, inst, inst_id, remote_accs)
+        _place_plaid_accounts(conn, eid, inst, inst_id, remote_accs, via="bundle")
         imported_accs += max(0, int(conn.execute("SELECT COUNT(*) FROM plaid_accounts").fetchone()[0]) - before)
+    # The other device already replaced these Items. Do the same here, but only once no account is left on them.
+    for eid in remote_replaced:
+        if int(conn.execute("SELECT COUNT(*) FROM plaid_accounts WHERE enrollment_id = ?", (eid,)).fetchone()[0]) == 0:
+            conn.execute(
+                "UPDATE plaid_enrollments SET status = 'replaced', last_error = ? WHERE id = ? AND status != 'replaced'",
+                ("Replaced by a newer connection to the same bank. Disconnect it to free the Plaid slot.", eid),
+            )
     conn.commit()
     return {"ok": True, "updated_keys": updated_keys, "imported_enrollments": imported_enrs, "imported_accounts": imported_accs}
 

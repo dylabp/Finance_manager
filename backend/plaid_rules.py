@@ -132,6 +132,117 @@ def match_plaid_row(acc: dict[str, Any], inst_name: Any, inst_id: Any, rows: lis
     return cands[0]["key"] if len(cands) == 1 else None
 
 
+# --------------------------------------------------------------------------- twins, ordering, adoption
+# A "twin" is a second Plaid row for the same real bank account (every extra Item for a bank makes one).
+
+_TS = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+
+def clean_ts(value: Any) -> str:
+    """linked_at is always written as YYYY-MM-DDTHH:MM:SSZ (UTC) on every device, so plain string order is time order.
+    Anything else (old rows, other formats) counts as unknown, never as "newer"."""
+    s = str(value or "").strip()
+    return s if _TS.match(s) else ""
+
+
+def enrollment_healthy(status: Any, last_error: Any = "") -> bool:
+    """An Item we can keep syncing: active, or an error that only says "this Item lacks a product"."""
+    st = str(status or "active").strip().lower()
+    if st == "active":
+        return True
+    if st == "error":
+        return is_product_unavailable("", str(last_error or ""))
+    return False
+
+
+def same_real_account(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Are two Plaid rows the same real bank account?
+
+    a, b = {persistent_account_id, name, type, subtype, mask, inst_name, inst_id}
+    Both have a persistent id: they agree or they don't. Otherwise the same bank + a real last four + type +
+    subtype + name (two cards that share a last four still have different names). Deliberately strict: this
+    decides which row gets deleted.
+    """
+    pa, pb = str(a.get("persistent_account_id") or "").strip(), str(b.get("persistent_account_id") or "").strip()
+    if pa and pb:
+        return pa == pb
+    mask = str(a.get("mask") or "").strip()
+    return (
+        bool(mask) and _eq(a.get("mask"), b.get("mask"))
+        and same_institution(a.get("inst_name"), a.get("inst_id"), b.get("inst_name"), b.get("inst_id"))
+        and _eq(a.get("type"), b.get("type")) and _eq(a.get("subtype"), b.get("subtype"))
+        and _eq(a.get("name"), b.get("name"))
+    )
+
+
+def pick_keeper(rows: list[dict[str, Any]]) -> Any:
+    """Which twin row stays. rows = [{key, linked, healthy, weight, synced, linked_at}] -> key.
+
+    Order: already linked to a local account, Item still usable, most history on its local account,
+    has synced before, newest link, highest key.
+    """
+    def rank(r: dict[str, Any]) -> tuple:
+        return (1 if r.get("linked") else 0, 1 if r.get("healthy") else 0, int(r.get("weight") or 0),
+                1 if r.get("synced") else 0, clean_ts(r.get("linked_at")), r.get("key") if isinstance(r.get("key"), int) else 0)
+    return max(rows, key=rank)["key"] if rows else None
+
+
+def may_take_over(owner: dict[str, Any], incoming: dict[str, Any], via: str = "bundle") -> bool:
+    """May `incoming` Item claim an account row that `owner` Item holds?
+
+    owner, incoming = {linked_at, status}. A fresh Link on this device always may. A synced bundle (another
+    device's view) only may when it is provably newer, or when the owner is broken and the incoming Item works.
+    Unknown age never steals, so a stale device can't drag accounts back onto an Item that was already replaced.
+    """
+    if via == "link":
+        return True
+    o_at, i_at = clean_ts(owner.get("linked_at")), clean_ts(incoming.get("linked_at"))
+    if i_at and i_at > o_at:
+        return True
+    return str(owner.get("status") or "").strip().lower() == "needs_relink" \
+        and str(incoming.get("status") or "active").strip().lower() == "active"
+
+
+def _tx_cents(v: Any) -> int:
+    try:
+        return int(round(abs(float(v or 0)) * 100))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _tx_desc(v: Any) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(v or "").lower())
+
+
+def tx_content_key(tx: dict[str, Any]) -> tuple[str, int, str, str]:
+    """What makes two rows "the same transaction" apart from their Plaid id: date, cents, type, description letters."""
+    return (str(tx.get("date") or "")[:10], _tx_cents(tx.get("amount")), str(tx.get("type") or "").lower(), _tx_desc(tx.get("description")))
+
+
+def find_adoptable(new_tx: dict[str, Any], existing: list[dict[str, Any]], claimed: Iterable[Any] | None = None,
+                   returned_ids: Iterable[Any] | None = None) -> Any:
+    """An older row that is the same transaction under a different Plaid id (a new Item re-issues every id).
+
+    new_tx = {external_id, date, amount, type, description}; existing = [{id, external_id, date, amount, type, description}]
+    claimed = existing ids already adopted in this run (two real identical trades keep two rows).
+    returned_ids = every id the current response contains: a row whose id is still being returned is a live
+    transaction of this Item, never an old copy. Returns the existing id or None.
+    """
+    done = {str(c) for c in (claimed or [])}
+    live = {str(x) for x in (returned_ids or [])}
+    nid = str(new_tx.get("external_id") or "")
+    key = tx_content_key(new_tx)
+    for r in existing:
+        if str(r.get("id")) in done:
+            continue
+        rid = str(r.get("external_id") or "")
+        if rid == nid or rid in live:
+            continue
+        if tx_content_key(r) == key:
+            return r.get("id")
+    return None
+
+
 def match_local_account(pa: dict[str, Any], inst_name: Any, locals_: list[dict[str, Any]],
                         taken: Iterable[Any] | None = None) -> Any:
     """Find the existing LifeLedger account a Plaid account should link to instead of creating a new one.
