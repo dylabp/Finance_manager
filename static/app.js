@@ -218,7 +218,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.2.2"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.2.3"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -25654,7 +25654,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.2.2";
+      s.src = "/ai_assistant.js?v=13.2.3";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -29834,7 +29834,7 @@ Script.complete();`;
             </div>`;
         })() : "";
 
-        mainHtml = `
+        const listHtml = `
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
             <input type="search" id="comm-member-search" value="${V.esc(memberSearch)}" placeholder="Search players by name, @username, or bio…" style="flex:1;min-width:180px;padding:7px 10px;font-size:12.5px" />
             <select id="comm-member-sort" style="padding:6px 8px;font-size:12px">
@@ -29865,8 +29865,11 @@ Script.complete();`;
                 </div>
               </div>`;
             }).join("") : `<div class="muted" style="padding:12px">No matching players. Try switching filters or check <strong>👤 My Profile</strong>!</div>`}
-          </div>
-          ${detHtml}`;
+          </div>`;
+        // Focused profile view: replaces the list (with a Back button) so opening a profile is obvious
+        mainHtml = selectedDetail
+          ? `<div id="comm-profile-top" style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><button type="button" class="btn btn-ghost btn-sm" id="btn-comm-profile-back">← Back to people</button></div>${detHtml.replace("margin-top:14px;border-top:1px solid var(--border-subtle);padding-top:12px", "margin-top:4px")}`
+          : listHtml;
       }
 
       if (pageHost) { state.socialTab = activeTab; }
@@ -29893,6 +29896,11 @@ Script.complete();`;
       document.querySelectorAll("[data-comm-view-profile]").forEach((b) => {
         b.onclick = () => { profileSport = ""; profileSubTab = "overview"; renderBody(Number(b.dataset.commViewProfile)); };
       });
+      const profBack = document.getElementById("btn-comm-profile-back");
+      if (profBack) profBack.onclick = () => { profileSport = ""; profileSubTab = "overview"; renderBody(null); };
+      const profTop = document.getElementById("comm-profile-top");
+      if (profTop && state._commProfShown !== selectedDetail.user_id) { try { profTop.scrollIntoView({ block: "start" }); } catch (_) {} }
+      state._commProfShown = selectedDetail ? selectedDetail.user_id : null;
       document.querySelectorAll("[data-comm-view]").forEach((b) => {
         b.onclick = () => { profileSubTab = "compare"; renderBody(Number(b.dataset.commView)); };
       });

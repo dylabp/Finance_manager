@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "13.2.3",
+        "date": "2026-12-30",
+        "channel": "release",
+        "title": "Release v13.2.3 — Social: View Profile opens as a focused view",
+        "highlights": [
+            "Desktop: View Profile now replaces the people list with the profile and a Back button, instead of rendering below the list",
+            "Phone: opening or leaving a profile scrolls to the top",
+        ],
+    },
+    {
         "version": "13.2.2",
         "date": "2026-12-29",
         "channel": "release",
