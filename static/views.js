@@ -2626,6 +2626,93 @@ window.PulseViews = (function () {
       <div class="int-section-title">Connected services</div>`;
   }
 
+  // ---- Setup Hub (Settings > Setup Hub): live status for every setup item, with one-click launchers ----
+  // The list comes from static/setup_catalog.js (window.LL_SETUP); status from GET /api/setup/status plus the sync
+  // server through the relay (state.setupHub, filled by loadSetupHub in app.js). Nothing here writes or enables anything.
+  function setupMerged(state) {
+    const L = typeof window !== "undefined" ? window.LL_SETUP : null;
+    const h = (state && state.setupHub) || {};
+    const base = (h.status && h.status.items) || {};
+    const relay = h.relay || {};
+    const out = {};
+    if (!L) return out;
+    L.itemsFor("desktop").forEach((it) => {
+      out[it.id] = relay[it.id] || base[it.id] || { state: "pending", detail: "" };
+    });
+    return out;
+  }
+
+  function setupIsAdmin(state) {
+    const sy = (state && state.sync) || {};
+    return Boolean((sy.config && sy.config.user_role === "admin") || (sy.me && sy.me.role === "admin"));
+  }
+
+  function renderSetupHub(settings, state) {
+    const L = typeof window !== "undefined" ? window.LL_SETUP : null;
+    if (!L) return `<div class="card"><div class="muted">Setup list missing. Reload the app.</div></div>`;
+    const h = (state && state.setupHub) || {};
+    const merged = setupMerged(state);
+    const filter = h.filter || "all";
+    const prog = L.progress("desktop", merged);
+    const pct = prog.total ? Math.round((prog.done / prog.total) * 100) : 0;
+    const items = L.itemsFor("desktop").filter((it) => it.group !== "server" || setupIsAdmin(state));
+    const count = (st) => items.filter((it) => (merged[it.id] || {}).state === st).length;
+    const expandOff = Boolean(state && (state.mode === "advanced" || state.mode === "analyst"));
+    const chips = [["all", "All", items.length], ["attention", "Needs attention", count("attention")], ["todo", "Not set up", count("todo")]];
+
+    const rowHtml = (it) => {
+      const st = merged[it.id] || { state: "pending", detail: "" };
+      const meta = L.STATES[st.state] || L.STATES.pending;
+      const btnCls = st.state === "todo" || st.state === "attention" ? "btn-primary" : "btn-ghost";
+      return `
+        <div class="sh-row" data-setup-row="${esc(it.id)}" data-setup-state="${esc(st.state)}">
+          <span class="sh-ico" aria-hidden="true">${esc(it.icon)}</span>
+          <div class="sh-main">
+            <div class="sh-title">${esc(it.title)} <span class="badge badge-${esc(meta.cls)}">${esc(meta.label)}</span>${it.essential ? ` <span class="sh-tag">Recommended</span>` : ""}</div>
+            <div class="sh-blurb">${esc(it.blurb)}</div>
+            ${st.detail ? `<div class="sh-detail${st.state === "attention" ? " sh-detail-warn" : ""}">${esc(st.detail)}</div>` : ""}
+          </div>
+          <button type="button" class="btn ${btnCls} btn-sm sh-go" data-setup-launch="${esc(it.id)}">${esc(L.actionLabel(st.state))}</button>
+        </div>`;
+    };
+
+    const groupsHtml = L.GROUPS.map((g) => {
+      if (g.adminOnly && !setupIsAdmin(state)) return "";
+      const gi = items.filter((it) => it.group === g.id);
+      const live = gi.filter((it) => (merged[it.id] || {}).state !== "off" && (filter === "all" || (merged[it.id] || {}).state === filter));
+      const off = filter === "all" ? gi.filter((it) => (merged[it.id] || {}).state === "off") : [];
+      if (!live.length && !off.length) return "";
+      const okN = gi.filter((it) => ((L.STATES[(merged[it.id] || {}).state] || {}).done) && (merged[it.id] || {}).state === "ok").length;
+      return `
+        <section class="sh-group" data-setup-group="${esc(g.id)}">
+          <div class="sh-group-hdr"><div><span aria-hidden="true">${esc(g.icon)}</span> <strong>${esc(g.label)}</strong> <span class="muted sh-group-n">${okN} of ${gi.length - gi.filter((it) => (merged[it.id] || {}).state === "off").length} set up</span></div><div class="muted sh-group-blurb">${esc(g.blurb)}</div></div>
+          <div class="sh-rows">${live.map(rowHtml).join("")}</div>
+          ${off.length ? `<details class="sh-off" ${expandOff ? "open" : ""}><summary>Turned off (${off.length}). Turn on in Settings → Turn Sections On/Off</summary><div class="sh-rows">${off.map(rowHtml).join("")}</div></details>` : ""}
+        </section>`;
+    }).join("");
+
+    const loading = h.loading && !h.status;
+    return `
+      <div class="card mb-16 sh-head">
+        <div class="card-header" style="flex-wrap:wrap;gap:12px">
+          <div>
+            <div class="card-title">🧭 Get LifeLedger working for you</div>
+            <div class="card-subtitle">Each button opens the same guided setup you would find elsewhere in Settings, so nothing here changes by itself.</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-setup-refresh">↻ Refresh</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-launch-full-studio-hub">✨ Full setup tour</button>
+          </div>
+        </div>
+        <div class="sh-progress-text">${loading ? "Checking what is already set up…" : esc(L.progressText(prog))}</div>
+        <div class="sh-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${prog.total}" aria-valuenow="${prog.done}"><span class="sh-bar-fill" style="width:${pct}%"></span></div>
+        <div class="sh-chips">${chips.map(([k, lbl, n]) => `<button type="button" class="sset-pill ${filter === k ? "active" : ""}" data-setup-filter="${k}">${esc(lbl)}${k !== "all" ? ` <span class="muted">${n}</span>` : ""}</button>`).join("")}</div>
+        ${h.error ? `<div class="vault-security-banner warn" style="margin-top:10px"><span>⚠</span><div>${esc(h.error)}</div></div>` : ""}
+        <label class="checkbox-row" style="margin-top:10px;font-size:12.5px"><input type="checkbox" id="chk-setup-banner" ${(settings && settings.setup_banner_enabled) !== "false" ? "checked" : ""} /> <span>Show a small "Finish setup" reminder on Home until the recommended items are done</span></label>
+      </div>
+      ${groupsHtml || `<div class="card"><div class="muted">${loading ? "Loading…" : "Nothing matches this filter."}</div></div>`}`;
+  }
+
   function renderSettings(settings, rules, budgets, categories, importLogs, diagnostics, state, categoryObjs = []) {
     const tab = (state && state.settingsTab) || "general";
     const diag = diagnostics || {};
@@ -2655,9 +2742,9 @@ window.PulseViews = (function () {
       {
         label: "Home & Sections",
         items: [
+          ["region_setup", "🧭", "Setup Hub"],
           ["general", "⚙", "General & Hub"],
           ["sections", "🗂", "Turn Sections On/Off"],
-          ["region_setup", "🌍", "Region, Units & Setup Studio"],
           ["widgets", "🧩", "Widgets"],
         ],
       },
@@ -2761,7 +2848,7 @@ window.PulseViews = (function () {
       sidebar_style: ["sidebar color", "rename", "nav color", "icon color", "custom names", "menu names", "accent dot"],
       icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png", "pwa icon", "server icon", "sync theme"],
       general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "pizzahouse", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches", "cycle tracker", "period tracker", "diet tracker", "nutrition", "wrapped", "year in review", "smart forms", "form fields", "protect manual", "sync overwrite", "saved suggestions", "autocomplete", "smart detector", "recurring", "auto recognize", "loan payment", "medications", "titration", "dose change", "glp-1", "taper", "supplements", "hydration", "water bottle"],
-      region_setup: ["region", "regional", "units", "locale", "country", "currency", "euro", "gbp", "cad", "jpy", "miles", "kilometers", "km", "pounds", "kg", "celsius", "fahrenheit", "timezone", "date format", "time format", "12h", "24h", "number format", "guided setup", "setup studio", "tour", "onboarding", "per section", "section layout", "section color"],
+      region_setup: ["setup hub", "finish setup", "get started", "getting started", "status", "configured", "not set up", "needs attention", "connect", "wizard", "checklist", "new user", "region", "regional", "units", "locale", "country", "currency", "euro", "gbp", "cad", "jpy", "miles", "kilometers", "km", "pounds", "kg", "celsius", "fahrenheit", "timezone", "date format", "time format", "12h", "24h", "number format", "guided setup", "setup studio", "tour", "onboarding", "per section", "section layout", "section color"],
       sections: ["turn on", "turn off", "sections on off", "enable", "disable", "hide tab", "master switch", "modules", "disc golf", "running", "workouts", "wellness", "medications", "routines", "shopping list", "school", "work", "spark", "vehicles", "email", "mail", "vault", "lockdown", "joint", "household", "sync", "calendar", "anger", "401k"],
       categories: ["category pack", "basic", "advanced", "max", "clean slate", "budget", "tags", "emoji", "group", "income category", "expense category", "rules"],
       graphs: ["chart", "analytics", "sparkline", "trend", "line graph", "bar chart", "pie", "forecast", "net worth chart", "tooltip", "analyst"],
@@ -2834,7 +2921,7 @@ window.PulseViews = (function () {
       icons: ["Change the app icon and menu icons.", ""],
       general: ["Everyday basics: currency, dates, your Home screen and optional modules.", "Start with currency and date format — everything else is optional."],
       sections: ["Turn whole parts of the app on or off (Disc Golf, Running, Meds, School…).", "Hiding a section never deletes its data."],
-      region_setup: ["Set your country and units (miles/km, lb/kg) or re-run the guided setup.", ""],
+      region_setup: ["One place to set up and check every feature: each row shows whether it is working and opens the guided setup.", "Start with the Recommended items. Everything else is optional."],
       widgets: ["Small always-visible widgets for your desktop or taskbar.", "Optional."],
       finance: ["Settings for accounts, credit cards, subscriptions and recurring bills.", ""],
       bank_sync: ["Automatically pull transactions from your bank using your own free Plaid account.", "New to this? Open the Setup Guide tab first."],
@@ -2914,7 +3001,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.1.4")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.2.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8193,7 +8280,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.1.4")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.2.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8305,7 +8392,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.1.4")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.2.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8615,11 +8702,17 @@ window.PulseViews = (function () {
             if (!FW) return `<div class="card"><div class="muted">Setup engine missing — reload the app.</div></div>`;
             const ws = FW.listWizards("desktop");
             const doneCnt = ws.filter((w) => FW.isDone(w.id, (k) => settings[k])).length;
+            const rsSubs = [["hub", "Setup Hub"], ["region", "Region & Units"], ["look", "Look per Section"]];
             return `
+              ${ssBar("region_setup", rsSubs)}
+              ${ssOpen("region_setup", rsSubs, "hub")}
+                <div id="setup-hub-root">${renderSetupHub(settings, state)}</div>
+              ${ssClose}
+              ${ssOpen("region_setup", rsSubs, "region")}
               <div class="card mb-16" style="border-left:4px solid var(--green)">
                 <div class="card-header" style="flex-wrap:wrap;gap:12px">
                   <div>
-                    <div class="card-title">🧭 Full Guided Setup Studio <span class="badge badge-green">${doneCnt}/${ws.length} sections set up</span></div>
+                    <div class="card-title">🧭 Full Guided Setup Tour <span class="badge badge-green">${doneCnt}/${ws.length} sections set up</span></div>
                     <div class="card-subtitle">Interactive walkthrough: pick which sections you want, region &amp; units, global look, reminders, and per-section layouts &amp; accent colors.</div>
                   </div>
                   <button type="button" class="btn btn-primary" id="btn-launch-full-studio">✨ Launch Full Setup Tour</button>
@@ -8648,10 +8741,12 @@ window.PulseViews = (function () {
                 </form>
               </div>
 
+              ${ssClose}
+              ${ssOpen("region_setup", rsSubs, "look")}
               <div class="card">
                 <div class="card-header">
                   <div>
-                    <div class="card-title">🎛 Independent Per-Section Setup Hub (${ws.length} features)</div>
+                    <div class="card-title">🎛 Look &amp; Layout per Section (${ws.length} features)</div>
                     <div class="card-subtitle">Each feature has its own multi-step wizard (Enable/Mode → Layout &amp; Colors → Features → Reminders → Integrations)</div>
                   </div>
                 </div>
@@ -8679,6 +8774,7 @@ window.PulseViews = (function () {
                   }).join("")}
                 </div>
               </div>
+              ${ssClose}
             `;
           })()
           : tab === "privacy"
@@ -8956,7 +9052,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.1.4",
+                  appVersion: diag.app_version || "11.2.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17478,7 +17574,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.1.4";
+    const appVer = meta.app_version || "11.2.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -19963,6 +20059,8 @@ window.PulseViews = (function () {
     renderInvestOverview,
     investHubTotals,
     renderSettings,
+    renderSetupHub,
+    setupMerged,
     renderNotes,
     renderVehicles,
     renderSchedule,

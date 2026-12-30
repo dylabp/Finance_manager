@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "13.2.0",
+        "date": "2026-12-29",
+        "channel": "release",
+        "title": "Release v13.2.0 — Setup Hub: one place to set up and check every feature (desktop)",
+        "highlights": [
+            "New Settings → Setup Hub: every wizard, import, sync and module in one list with live status (Configured, Not set up, Needs attention, Turned off) read from real app and server state",
+            "One-click buttons reuse the existing wizards and settings pages; nothing is changed or enabled by the hub itself",
+            "Dismissible, optional 'Finish setup' reminder on Home (toggle in the hub); Region & Units and per-section look moved into hub sub-tabs",
+        ],
+    },
+    {
         "version": "13.1.4",
         "date": "2026-12-29",
         "channel": "release",

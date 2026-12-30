@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.1.4"
+APP_VERSION = "13.2.0"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -392,6 +392,8 @@ DEFAULT_SETTINGS = {
     "cabinet_layout": "drawers",
     "cabinet_depth": "basic",
     "cabinet_wizard_done": "false",
+    "setup_banner_enabled": "true",     # Setup Hub: small "Finish setup" reminder on Home until the recommended items are done
+    "setup_banner_dismissed": "false",
     "cabinet_double_enc_enabled": "false",
     "feature_joint_enabled": "false",
     "household_mode": "local",

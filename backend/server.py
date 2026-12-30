@@ -1221,6 +1221,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json(compute_tax_center(conn, yr))
                     return
 
+                if path == "/api/setup/status":
+                    # Setup Hub: read-only, live status per setup item (see backend/setup_status.py)
+                    from .setup_status import compute_setup_status
+                    self._send_json(compute_setup_status(conn))
+                    return
+
                 if path == "/api/lockdown/status":
                     self._send_json(get_lockdown_status())
                     return

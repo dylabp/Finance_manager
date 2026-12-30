@@ -218,7 +218,7 @@
     trends: ["Trends", () => "How things are changing over time across the parts of LifeLedger you use"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.1.4"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.2.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -3237,6 +3237,7 @@
     }
     if (typeof updateSidebarMailBadge === "function") updateSidebarMailBadge();
     if (typeof updateSyncQuotaBanner === "function") updateSyncQuotaBanner();
+    updateSetupBanner();
   }
 
   async function loadMeta() {
@@ -11722,7 +11723,7 @@
       await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
       state.meta.settings = { ...(state.meta.settings || {}), ...patch };
       document.querySelectorAll(`[data-fw-banner-host="${featureId}"]`).forEach((n) => n.remove());
-      toast(`${w.title} skipped — defaults kept. Re-run anytime in Settings → Region & Setup Studio.`);
+      toast(`${w.title} skipped — defaults kept. Re-run anytime in Settings → Setup Hub.`);
     } catch (err) { toast(err.message, true); }
   }
 
@@ -11982,8 +11983,247 @@
     renderTour();
   }
 
+  // ===== Setup Hub (Settings → Setup Hub) =====
+  // Status: GET /api/setup/status (real settings/tables/helpers) + the sync server through the blind relay for the
+  // items only it can answer (2FA, iPhone Shortcut links, relays). Launchers only call existing wizards/pages.
+  const SETUP_REFRESH_MS = 30000;
+
+  function setupHubState() {
+    if (!state.setupHub) state.setupHub = { filter: "all", status: null, relay: {}, loading: false, busy: false, error: "", at: 0 };
+    return state.setupHub;
+  }
+
+  function refreshSetupHubDom() {
+    const root = document.getElementById("setup-hub-root");
+    if (!root) return;
+    root.innerHTML = V.renderSetupHub(state.meta.settings || {}, state);
+    bindSetupHubEvents();
+  }
+
+  async function loadSetupHub({ force = false } = {}) {
+    const h = setupHubState();
+    if (h.busy) return;
+    if (!force && h.status && Date.now() - h.at < SETUP_REFRESH_MS) return;
+    h.busy = true;
+    h.loading = true;
+    h.error = "";
+    if (!h.status) refreshSetupHubDom();
+    try {
+      h.status = await api("/api/setup/status");
+    } catch (err) {
+      h.error = "Could not read setup status: " + ((err && err.message) || "unknown error");
+    }
+    const relay = {};
+    let cfg = state.sync.config || {};
+    try { cfg = await api("/api/sync/config"); state.sync.config = cfg; } catch (_) {}
+    const signedIn = Boolean(cfg.has_token && cfg.server_url);
+    if (!signedIn) {
+      const need = { state: "todo", detail: "Sign in to your online account first" };
+      relay.twofa = need;
+      relay.shortcuts = need;
+      relay.social = need;
+    } else {
+      const down = { state: "attention", detail: "Could not reach your sync server" };
+      const [me, tok, health] = await Promise.all([
+        syncRelay("GET", "/sync/v1/me").catch(() => null),
+        syncRelay("GET", "/sync/v1/shortcuts/tokens").catch(() => null),
+        syncRelay("GET", "/sync/v1/health").catch(() => null),
+      ]);
+      if (me && me.ok && me.data) {
+        state.sync.me = me.data;
+        state.sync.config.user_role = me.data.role || state.sync.config.user_role;
+        const on = Boolean(me.data.totp_enabled || me.data.email_otp_enabled);
+        relay.twofa = on ? { state: "ok", detail: "Two-step sign-in is on" } : { state: "todo", detail: "Add an authenticator app (recommended)" };
+        relay.social = { state: "optional", detail: "Private by default. Choose what friends can see" };
+      } else {
+        relay.twofa = down;
+        relay.social = down;
+      }
+      if (tok && tok.ok && tok.data) {
+        const n = (tok.data.tokens || []).length;
+        const waiting = Number(tok.data.inbox_count || 0);
+        const used = (tok.data.tokens || []).map((x) => x.last_used_at).filter(Boolean).sort().pop();
+        if (!n) relay.shortcuts = { state: "todo", detail: "Create your private link, then follow the guided steps" };
+        else if (waiting > 0) relay.shortcuts = { state: "attention", detail: `${waiting} item${waiting === 1 ? "" : "s"} waiting from your iPhone, ready to import` };
+        else relay.shortcuts = { state: "ok", detail: `${n} private link${n === 1 ? "" : "s"}` + (used ? ` · last used ${String(used).slice(0, 10)}` : " · not used yet") };
+      } else {
+        relay.shortcuts = down;
+      }
+      if (health && health.ok && health.data) {
+        const d = health.data;
+        const plaidOn = Boolean(d.plaid_proxy && d.plaid_proxy.enabled && d.plaid_proxy.configured);
+        const mailOn = Boolean(d.mail_proxy && d.mail_proxy.enabled);
+        const smtpOn = Boolean(d.smtp_enabled);
+        const bits = [`Plaid relay ${plaidOn ? "on" : "off"}`, `mail relay ${mailOn ? "on" : "off"}`, `email sending ${smtpOn ? "on" : "off"}`, `${Number(d.user_count || 0)} user${Number(d.user_count) === 1 ? "" : "s"}`];
+        relay.server_admin = { state: plaidOn || mailOn ? "ok" : "todo", detail: bits.join(" · ") };
+      } else {
+        relay.server_admin = down;
+      }
+    }
+    h.relay = relay;
+    h.loading = false;
+    h.busy = false;
+    h.at = Date.now();
+    if (state.view === "settings" && state.settingsTab === "region_setup") refreshSetupHubDom();
+    updateSetupBanner();
+  }
+
+  // ---- "Finish setup" reminder on Home (dismissible, toggleable, never blocks anything) ----
+  let _setupBaseAt = 0;
+  let _setupBaseBusy = false;
+  async function ensureSetupStatusForBanner() {
+    const h = setupHubState();
+    if (_setupBaseBusy || (h.status && Date.now() - _setupBaseAt < 300000)) return;
+    _setupBaseBusy = true;
+    try { h.status = await api("/api/setup/status"); _setupBaseAt = Date.now(); } catch (_) { /* banner just stays hidden */ }
+    _setupBaseBusy = false;
+    updateSetupBanner();
+  }
+
+  function updateSetupBanner() {
+    const host = document.getElementById("setup-banner");
+    if (!host) return;
+    const L = window.LL_SETUP;
+    const s = (state.meta && state.meta.settings) || {};
+    const layout = s.layout_mode || "simple";
+    const onHome = (["simple", "simple_sidebar"].includes(layout) && state.simpleHome) || state.view === "my_day";
+    const sampleUp = (() => { const sb = document.getElementById("sample-data-banner"); return Boolean(sb && !sb.classList.contains("hidden")); })();
+    const wanted = Boolean(L && V.setupMerged) && onHome && !sampleUp && s.setup_banner_enabled !== "false" && s.setup_banner_dismissed !== "true";
+    if (!wanted) { host.classList.add("hidden"); return; }
+    const h = setupHubState();
+    if (!h.status) { host.classList.add("hidden"); ensureSetupStatusForBanner(); return; }
+    const prog = L.progress("desktop", V.setupMerged(state));
+    if (!prog.total || prog.done >= prog.total) { host.classList.add("hidden"); return; }
+    if (!host._bound) {
+      host._bound = true;
+      host.addEventListener("click", async (e) => {
+        const b = e.target.closest("[data-setup-banner]");
+        if (!b) return;
+        if (b.dataset.setupBanner === "open") {
+          setupHubStale();
+          state.simpleHome = false;
+          state.view = "settings";
+          state.settingsTab = "region_setup";
+          state.settingsSub = Object.assign({}, state.settingsSub || {}, { region_setup: "hub" });
+          await renderCurrentView();
+        } else {
+          const patch = { setup_banner_dismissed: "true" };
+          try {
+            await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+            state.meta.settings = { ...(state.meta.settings || {}), ...patch };
+            host.classList.add("hidden");
+            toast("Okay. You can bring this reminder back in Settings → Setup Hub.");
+          } catch (err) { toast(err.message, true); }
+        }
+      });
+    }
+    host.innerHTML = `<span class="sample-banner-text">🧭 <strong>Finish setting up LifeLedger.</strong> ${prog.done} of ${prog.total} recommended items are done. It only takes a few minutes, and you can skip anything.</span>
+      <span class="sample-banner-actions"><button type="button" class="btn btn-primary btn-sm" data-setup-banner="open">Open Setup Hub</button><button type="button" class="btn btn-ghost btn-sm" data-setup-banner="dismiss" aria-label="Dismiss this reminder">Not now</button></span>`;
+    host.classList.remove("hidden");
+  }
+
+  /** Mark the hub's data stale so the next visit (or the end of a launched wizard) re-reads real state. */
+  function setupHubStale() { setupHubState().at = 0; }
+
+  async function gotoSetupView(view, tab) {
+    state.simpleHome = false;
+    state.view = view;
+    applyViewSubtab(view, tab);
+    const sb = document.getElementById("sidebar");
+    if (sb) sb.classList.remove("open");
+    await renderCurrentView();
+  }
+
+  const SETUP_FNS = {
+    studio: () => openFullSetupStudioModal(),
+    easySync: () => openEasySyncWizardModal(() => { setupHubStale(); rerenderSettingsCached(); }),
+    totp: () => {
+      const cfg = state.sync.config || {};
+      if (!(cfg.has_token && cfg.server_url)) { state.view = "settings"; state.settingsTab = "online_account"; return renderCurrentView(); }
+      return openTotpSetupModal(() => { setupHubStale(); rerenderSettingsCached(); });
+    },
+    semester: () => {
+      const SW = window.LifeLedgerSchoolWizard;
+      if (!SW) { toast("School setup is still loading. Try again in a moment.", true); return; }
+      return SW.openSemesterWizard({ api, toast, openModal, closeModal, state, onDone: async () => { setupHubStale(); await renderCurrentView(); } });
+    },
+    cabinet: async () => {
+      await gotoSetupView("file_cabinet");
+      const b = ["btn-cab-wizard-empty", "btn-cab-wizard-banner", "btn-cab-wizard"].map((id) => document.getElementById(id)).find(Boolean);
+      if (b) b.click();
+    },
+  };
+
+  async function launchSetupItem(id) {
+    const L = window.LL_SETUP;
+    const it = L && L.getItem(id);
+    if (!it) return;
+    const st = ((V.setupMerged(state) || {})[id] || {}).state || "pending";
+    const spec = L.launchFor(it, st, "desktop");
+    if (!spec) return;
+    setupHubStale();
+    const [kind, a, b] = spec.split(":");
+    try {
+      if (kind === "tab") {
+        state.simpleHome = false;
+        state.view = "settings";
+        state.settingsTab = a;
+        if (b) state.settingsSub = Object.assign({}, state.settingsSub || {}, { [a]: b });
+        await renderCurrentView();
+      } else if (kind === "view") {
+        await gotoSetupView(a, b);
+      } else if (kind === "wizard") {
+        openFeatureWizardModal(a);
+      } else if (kind === "fn") {
+        const fn = SETUP_FNS[a];
+        if (!fn) { toast("That setup is not available yet.", true); return; }
+        await fn();
+      } else if (kind === "external") {
+        const cfg = state.sync.config || {};
+        if (!cfg.server_url) { toast("Sign in to your sync server first.", true); return; }
+        window.open(cfg.server_url, "_blank", "noopener");
+      }
+    } catch (err) {
+      toast((err && err.message) || "Could not open that setup.", true);
+    }
+  }
+
+  function bindSetupHubEvents() {
+    const root = document.getElementById("setup-hub-root");
+    if (!root || root._shBound) return;
+    root._shBound = true;
+    root.addEventListener("click", (e) => {
+      const go = e.target.closest("[data-setup-launch]");
+      if (go) { e.preventDefault(); launchSetupItem(go.dataset.setupLaunch); return; }
+      const f = e.target.closest("[data-setup-filter]");
+      if (f) { setupHubState().filter = f.dataset.setupFilter; refreshSetupHubDom(); return; }
+      if (e.target.closest("#btn-setup-refresh")) { loadSetupHub({ force: true }).catch(() => {}); return; }
+      if (e.target.closest("#btn-launch-full-studio-hub")) { openFullSetupStudioModal(); return; }
+    });
+    root.addEventListener("change", async (e) => {
+      if (e.target.id !== "chk-setup-banner") return;
+      const patch = { setup_banner_enabled: e.target.checked ? "true" : "false" };
+      if (e.target.checked) patch.setup_banner_dismissed = "false";
+      try {
+        await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+        state.meta.settings = { ...(state.meta.settings || {}), ...patch };
+        if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = { ...(state.lastData.settingsBundle.settings || {}), ...patch };
+        updateSetupBanner();
+        toast(e.target.checked ? "The Finish setup reminder will show on Home." : "Finish setup reminder turned off.");
+      } catch (err) { toast(err.message, true); }
+    });
+  }
+
+  /** Called from bindSettingsEvents: wire the hub and (re)load its data when it is on screen. */
+  function initSetupHubPage() {
+    if (!document.getElementById("setup-hub-root")) return;
+    bindSetupHubEvents();
+    loadSetupHub().catch(() => {});
+  }
+
   function bindSettingsEvents() {
     bindCiFieldToggles(document);
+    initSetupHubPage();
     const toggleAdvBtn = document.getElementById("btn-toggle-adv-settings");
     if (toggleAdvBtn) {
       toggleAdvBtn.onclick = () => {
@@ -25414,7 +25654,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.1.4";
+      s.src = "/ai_assistant.js?v=13.2.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
