@@ -618,10 +618,18 @@ window.PulseViews = (function () {
                 ${dupCnt ? ` • <span style="color:#f5b942"><strong>${dupCnt}</strong> duplicate${dupCnt === 1 ? "" : "s"}</span>` : ""}
                 ${preview.filtered_out ? ` • <span class="muted">${preview.filtered_out} filtered out</span>` : ""}
                 ${cleanCnt ? ` • <span class="badge badge-blue" style="font-size:10px">${cleanCnt} cleaned</span>` : ""}
+                ${preview.profile === "apple_card" ? ` • <span class="badge badge-green" style="font-size:10px" title="Signs, merchant names and payments are read the way Apple exports them. No need to flip signs.">Apple Card statement detected</span>` : ""}
                 ${preview.header_row && preview.header_row > 1 ? ` • <span class="badge badge-green" style="font-size:10px">Header Row #${preview.header_row} (${preamble.length} preamble skipped)</span>` : ""}
               </div>
               <button class="btn btn-ghost btn-sm" id="import-clear-preview">Clear</button>
             </div>
+
+            ${(() => {
+              const rc = preview.reconcile || {};
+              const n = (rc.exact || 0) + (rc.likely || 0);
+              if (!n) return "";
+              return `<div class="alert-banner mb-16" style="font-size:12.5px">📲 <strong>${n}</strong> purchase${n === 1 ? "" : "s"} you already logged with your iPhone ${n === 1 ? "is" : "are"} on this statement. ${n === 1 ? "It" : "They"} will be <strong>confirmed, not added twice</strong> (your category and notes are kept). ${rc.likely ? `<span class="muted">${rc.likely} look${rc.likely === 1 ? "s" : ""} slightly different (a tip or a gas hold); untick any that are not the same purchase.</span>` : ""}</div>`;
+            })()}
 
             ${preamble.length ? `
               <details class="mb-16" style="font-size:11.5px">
@@ -766,6 +774,8 @@ window.PulseViews = (function () {
                             ? `<input class="imp-merch-inp" data-row-idx="${idx}" value="${esc(r.merchant)}" style="width:100%;padding:4px 6px;font-size:12.5px;font-weight:600" />`
                             : `<strong>${esc(r.merchant)}</strong>`}
                           ${diff ? `<div class="muted" style="font-size:10.5px;margin-top:2px;font-family:var(--mono)">Raw: ${esc(r.raw_description)}</div>` : ""}
+                          ${r.confirm_tx_id && r.confirm_tier === "exact" ? `<div style="margin-top:3px"><span class="badge badge-green" style="font-size:10px" title="Matches a purchase your iPhone logged. The statement line replaces it.">✓ Confirms your Wallet tap</span></div>` : ""}
+                          ${r.confirm_tx_id && r.confirm_tier === "likely" ? `<label class="checkbox-row" style="margin-top:3px;font-size:11px"><input type="checkbox" class="imp-confirm-cb" data-row-idx="${idx}" ${r.confirm !== false ? "checked" : ""} /> Same purchase as your tap (${money(r.confirm_tap_amount)} → ${money(r.amount)}${r.confirm_note ? `, ${esc(r.confirm_note)}` : ""})</label>` : ""}
                         </td>
                         <td>
                           ${isAdv
@@ -3011,7 +3021,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.3.2")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.3.3")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8295,7 +8305,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.3.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.3.3")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8409,7 +8419,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.3.2")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.3.3")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9069,7 +9079,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.3.2",
+                  appVersion: diag.app_version || "11.3.3",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17584,7 +17594,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.3.2";
+    const appVer = meta.app_version || "11.3.3";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

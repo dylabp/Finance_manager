@@ -201,7 +201,9 @@ from .importer import (
     delete_import_batch,
     preview_delete_import_batch,
     preview_import,
+    tap_already_recorded,
 )
+from .statement_reconcile import tap_hash as _sr_tap_hash
 from .auto_backup import delete_backup_file, list_backups, read_backup_payload, resolve_backup_file, run_auto_backup
 from .autostart import get_autostart_status, set_autostart, set_autostart_mode
 from .app_icons import apply_app_icon, get_active_icon_paths, get_icon_library
@@ -5017,11 +5019,21 @@ class PulseHandler(BaseHTTPRequestHandler):
                     amt = round(abs(_to_float(body.get("amount"))), 2)
                     acc_id = _to_int(body.get("account_id"))
                     to_acc_id = _to_int(body.get("to_account_id"))
+                    tap_hash = ""
+                    if body.get("source") == "ios_shortcut":
+                        # iPhone Shortcut taps: skip one a statement/bank feed already lists, or the same tap logged twice.
+                        probe = {"date": tx_date, "account_id": acc_id, "merchant": body.get("merchant") or desc,
+                                 "description": desc, "amount": amt, "type": tx_type, "time": body.get("tap_time")}
+                        why = tap_already_recorded(conn, probe)
+                        if why:
+                            self._send_json({"ok": True, "duplicate": True, "reason": why})
+                            return
+                        tap_hash = _sr_tap_hash(acc_id, body.get("tap_time"), amt, body.get("merchant") or desc)
                     cur = conn.execute(
                         """INSERT INTO transactions (
                             date, account_id, to_account_id, description, merchant, category,
-                            type, amount, source, status, tags, notes, is_tax_deductible, tax_category, is_demo
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                            type, amount, source, status, tags, notes, is_tax_deductible, tax_category, import_hash, is_demo
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                         (
                             tx_date,
                             acc_id,
@@ -5037,6 +5049,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                             (body.get("notes") or "").strip(),
                             1 if body.get("is_tax_deductible") else 0,
                             (body.get("tax_category") or "").strip(),
+                            tap_hash or None,
                         ),
                     )
                     if body.get("update_balance", True):

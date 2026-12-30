@@ -17,6 +17,7 @@ import sqlite3
 from typing import Any
 
 from .db import compute_import_hash
+from . import statement_reconcile as _sr
 
 DATE_HEADERS = {
     "date", "transaction date", "trans date", "trans. date", "posting date",
@@ -584,6 +585,7 @@ def suggest_account_for_import(
     sample_low = (content or "")[:2500].lower()
 
     best: tuple[int, dict[str, Any] | None, str] = (0, None, "")
+    apple_file = _sr.detect_profile_text(content) == "apple_card"
     for a in accs:
         score = 0
         reasons: list[str] = []
@@ -611,6 +613,9 @@ def suggest_account_for_import(
             if matched_tok:
                 score += 35
                 reasons.append(f"filename matches '{matched_tok[0]}'")
+        if apple_file and ("apple" in inst_low or "apple" in name_low):
+            score += 60
+            reasons.append("Apple Card statement")
         # Known institution header fingerprints
         if ("bhfcu" in inst_low or "black hills" in inst_low) and ("effective date" in sample_low and ("extended description" in sample_low or "transaction number" in sample_low)):
             score += 45
@@ -674,6 +679,121 @@ def _occurrence_hash(base: str, seen: dict[str, int]) -> str:
     return base if n == 1 else f"{base}#{n}"
 
 
+def _reconcile_enabled(conn: sqlite3.Connection) -> bool:
+    """Setting `import_reconcile_shortcuts` (default on). Off = statements never touch tapped purchases."""
+    try:
+        r = conn.execute("SELECT value FROM settings WHERE key = 'import_reconcile_shortcuts'").fetchone()
+    except sqlite3.OperationalError:
+        return True
+    return str(r[0] if r else "true").strip().lower() != "false"
+
+
+def _tap_candidates(conn: sqlite3.Connection, account_id: int | None, date_lo: str, date_hi: str) -> list[dict[str, Any]]:
+    """Tapped purchases (iPhone Shortcut rows) in one account that a statement could confirm. Locked rows are skipped."""
+    from .locks import get_lock_info
+
+    if not account_id or not date_lo or not date_hi:
+        return []
+    lo = _shift_day(date_lo, -_sr.EXACT_DAYS)
+    hi = _shift_day(date_hi, _sr.EXACT_DAYS)
+    rows = conn.execute(
+        """SELECT id, date, merchant, description, amount, type, account_id FROM transactions
+           WHERE source = ? AND account_id = ? AND COALESCE(is_transfer, 0) = 0 AND date >= ? AND date <= ?
+           ORDER BY date, id""",
+        (_sr.SHORTCUT_SOURCE, int(account_id), lo, hi),
+    ).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        if get_lock_info(conn, "transactions", record_id=int(d["id"]), lock_date=str(d.get("date") or "")):
+            continue
+        out.append(d)
+    return out
+
+
+def _shift_day(iso: str, days: int) -> str:
+    try:
+        return (dt.date.fromisoformat(str(iso)[:10]) + dt.timedelta(days=days)).isoformat()
+    except ValueError:
+        return str(iso)[:10]
+
+
+def _preview_reconcile(conn: sqlite3.Connection, parsed_rows: list[dict[str, Any]], account_id: int | None) -> dict[str, Any]:
+    """Mark preview rows that confirm an already-tapped purchase (adds confirm_tx_id/tier/note to those rows)."""
+    info = {"enabled": _reconcile_enabled(conn), "exact": 0, "likely": 0, "candidates": 0}
+    if not info["enabled"] or not parsed_rows:
+        return info
+    dates = [r["date"] for r in parsed_rows if r.get("date")]
+    cands = _tap_candidates(conn, account_id, min(dates) if dates else "", max(dates) if dates else "")
+    info["candidates"] = len(cands)
+    if not cands:
+        return info
+    for p in _sr.reconcile(parsed_rows, cands):
+        row = parsed_rows[p["row_index"]]
+        row["confirm_tx_id"] = p["tx_id"]
+        row["confirm"] = True
+        row["confirm_tier"] = p["tier"]
+        row["confirm_tap_amount"] = p["tx_amount"]
+        row["confirm_note"] = p["note"]
+        info[p["tier"]] += 1
+    return info
+
+
+def tap_already_recorded(conn: sqlite3.Connection, item: dict[str, Any]) -> str:
+    """Why a tapped purchase from the iPhone Shortcut inbox should NOT be added, or "".
+
+    "same_tap"     : the Shortcut sent a time and the same tap (account, minute, amount, shop) is already stored.
+    "on_statement" : a statement import or bank feed already lists it (exact match, one to one, never a row that already
+                     confirmed another tap). Typed-in rows never count. Off when `import_reconcile_shortcuts` is false.
+    item = {date, account_id, merchant, description, amount, type, time}."""
+    h = _sr.tap_hash(item.get("account_id"), item.get("time"), item.get("amount"), item.get("merchant") or item.get("description"))
+    if h and conn.execute("SELECT 1 FROM transactions WHERE import_hash = ?", (h,)).fetchone():
+        return "same_tap"
+    acc = item.get("account_id")
+    if not acc or not _reconcile_enabled(conn):
+        return ""
+    day = str(item.get("date") or "")[:10]
+    lo, hi = _shift_day(day, -_sr.EXACT_DAYS), _shift_day(day, _sr.EXACT_DAYS)
+    marks = ",".join("?" for _ in _sr.COMPLETE_SOURCES)
+    rows = [dict(r) for r in conn.execute(
+        f"""SELECT id, date, merchant, description, amount, type, source FROM transactions
+            WHERE account_id = ? AND date >= ? AND date <= ? AND LOWER(source) IN ({marks})""",
+        (int(acc), lo, hi, *sorted(_sr.COMPLETE_SOURCES)),
+    ).fetchall()]
+    if not rows:
+        return ""
+    try:
+        claimed = {int(r[0]) for r in conn.execute("SELECT kept_id FROM transaction_merge_log WHERE reason = ?", (_sr.REASON_CONFIRMS,)).fetchall()}
+    except sqlite3.OperationalError:
+        claimed = set()
+    return "on_statement" if _sr.already_recorded([item], rows, claimed) else ""
+
+
+def _signed_effect(tx_type: str, amount: float) -> float:
+    t = str(tx_type or "expense").lower()
+    a = abs(float(amount or 0))
+    return a if t in ("income", "deposit", "refund") else (-a if t in ("expense", "payment") else 0.0)
+
+
+def _batch_merges(conn: sqlite3.Connection, log_id: int) -> list[dict[str, Any]]:
+    """Tap rows a statement import absorbed (transaction_merge_log rows tagged run_id = import:<log id>)."""
+    try:
+        rows = conn.execute(
+            "SELECT id, kept_id, removed_json FROM transaction_merge_log WHERE run_id = ? AND reason = ?",
+            (f"import:{int(log_id)}", _sr.REASON_CONFIRMS),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    out = []
+    for r in rows:
+        try:
+            removed = json.loads(r["removed_json"] or "{}")
+        except ValueError:
+            removed = {}
+        out.append({"log_id": int(r["id"]), "kept_id": int(r["kept_id"]), "removed": removed})
+    return out
+
+
 def preview_import(
     content: str,
     filename: str,
@@ -708,6 +828,7 @@ def preview_import(
     used_delimiter = ","
     fmt = "csv"
     skipped_invalid = 0
+    profile = ""
 
     if ext in ("ofx", "qfx"):
         fmt = "ofx"
@@ -766,6 +887,9 @@ def preview_import(
                 h_idx, headers, auto_map, preamble_lines = detect_header_row(all_rows)
                 mapping = custom_mapping or auto_map
             detected_header_row = h_idx + 1  # 1-based for display
+            profile = _sr.detect_profile(headers)
+            _hn = {_norm_header(h): h for h in headers}
+            _merchant_hdr, _type_hdr = _hn.get("merchant", ""), _hn.get("type", "")
 
             data_rows = all_rows[h_idx + 1:]
             for cols in data_rows:
@@ -798,6 +922,13 @@ def preview_import(
                 elif mapping.get("amount"):
                     signed = parse_amount_flex(row.get(mapping.get("amount", ""), ""))
 
+                type_hint = ""
+                if profile == "apple_card":
+                    # Apple Card's file is positive for charges and negative for payments/credits: the opposite of our
+                    # signed convention, so no "invert" tick is needed.
+                    type_hint = _sr.apple_card_type_hint(row.get(_type_hdr, ""), signed)
+                    signed = -signed
+
                 if not full_desc and not signed:
                     continue
                 parsed_d = strict_parse_date(d_val)
@@ -812,6 +943,8 @@ def preview_import(
                     merch_candidate = memo_val
                 else:
                     merch_candidate = desc_val or full_desc or ""
+                if profile == "apple_card" and _merchant_hdr and row.get(_merchant_hdr, "").strip():
+                    merch_candidate = row[_merchant_hdr].strip()  # Apple already gives a clean shop name
 
                 # Ignore bank transaction-type noise strings like "Withdrawal PAYPAL" if mapped to category
                 raw_cat_clean = (cat_val or "").strip()
@@ -827,6 +960,7 @@ def preview_import(
                         "direction": dir_val,
                         "raw_category": raw_cat_clean,
                         "status": "pending" if "pend" in (stat_val or "").lower() else "cleared",
+                        "type_hint": type_hint,
                     }
                 )
 
@@ -881,6 +1015,8 @@ def preview_import(
         cat, tx_type, is_ded = apply_rules(rule_hay, rules, fallback, default_type)
         if tx_type not in ("transfer", "payment", "investment"):
             tx_type = default_type
+            if r.get("type_hint"):
+                tx_type = r["type_hint"]
 
         ihash = _occurrence_hash(compute_import_hash(r_date, round(abs(signed), 2), raw_desc, check_acc_id), seen_in_file)
         is_dup = ihash in existing_hashes
@@ -904,9 +1040,12 @@ def preview_import(
             }
         )
 
+    rec = _preview_reconcile(conn, parsed_rows, check_acc_id)
     return {
         "filename": filename,
         "format": fmt,
+        "profile": profile or _sr.detect_profile_text(content),
+        "reconcile": rec,
         "headers": headers,
         "mapping": mapping,
         "header_row": detected_header_row,
@@ -935,6 +1074,26 @@ def preview_import(
     }
 
 
+def _confirmed_tap(conn: sqlite3.Connection, row: dict[str, Any], account_id: int | None, claimed: set[int]) -> dict[str, Any] | None:
+    """The tapped purchase a preview row says it confirms, if it is still valid at commit time (never trust the client)."""
+    from .locks import get_lock_info
+
+    try:
+        tid = int(row.get("confirm_tx_id") or 0)
+    except (TypeError, ValueError):
+        return None
+    if not tid or not account_id or tid in claimed:
+        return None
+    r = conn.execute(
+        "SELECT id, date, account_id, type, amount, source, is_transfer FROM transactions WHERE id = ?", (tid,)
+    ).fetchone()
+    if not r or r["source"] != _sr.SHORTCUT_SOURCE or int(r["account_id"] or 0) != int(account_id) or int(r["is_transfer"] or 0):
+        return None
+    if get_lock_info(conn, "transactions", record_id=tid, lock_date=str(r["date"] or "")):
+        return None
+    return dict(r)
+
+
 def commit_import(
     conn: sqlite3.Connection,
     rows: list[dict[str, Any]],
@@ -960,6 +1119,9 @@ def commit_import(
 
     imported = 0
     imported_ids: list[int] = []
+    pending_merges: list[tuple[int, dict[str, Any]]] = []  # (new statement row id, tapped row it confirms)
+    reconcile_on = _reconcile_enabled(conn)
+    claimed_taps: set[int] = set()
     seen_in_file: dict[str, int] = {}
     skipped = 0
     skipped_protected = 0
@@ -1000,6 +1162,7 @@ def commit_import(
         else:
             ihash = f"{ihash}_{imported}_{skipped}"
 
+        tap = _confirmed_tap(conn, r, account_id, claimed_taps) if (reconcile_on and r.get("confirm") is not False) else None
         cur = conn.execute(
             """INSERT INTO transactions (
                 date, account_id, description, merchant, category, type, amount,
@@ -1009,6 +1172,11 @@ def commit_import(
         )
         if cur.lastrowid:
             imported_ids.append(int(cur.lastrowid))
+            if tap:
+                claimed_taps.add(int(tap["id"]))
+                pending_merges.append((int(cur.lastrowid), tap))
+                # The tap already moved the balance, so only the difference (tip, hold) is new.
+                net_delta -= _signed_effect(tap["type"], tap["amount"])
         if do_lock and cur.lastrowid:
             lock_record(
                 conn,
@@ -1025,6 +1193,18 @@ def commit_import(
             net_delta += amount
         elif tx_type in ("expense", "payment"):
             net_delta -= amount
+
+    confirmed = 0
+    if pending_merges:
+        from .smart_detectors import merge_transactions
+
+        for new_id, tap in pending_merges:
+            try:
+                merge_transactions(conn, new_id, int(tap["id"]), auto=True, run_id=f"import:{import_log_id}", reason=_sr.REASON_CONFIRMS)
+                confirmed += 1
+            except ValueError:
+                # The tap vanished meanwhile: keep the statement row and give the tap's balance effect back.
+                net_delta += _signed_effect(tap["type"], tap["amount"])
 
     if update_balance and account_id and abs(net_delta) > 0:
         acc = conn.execute("SELECT type, balance FROM accounts WHERE id=?", (account_id,)).fetchone()
@@ -1068,6 +1248,7 @@ def commit_import(
     return {
         "import_log_id": import_log_id,
         "imported": imported,
+        "confirmed_taps": confirmed,
         "skipped_duplicates": skipped,
         "skipped_protected": skipped_protected,
         "locked_created": locked_created,
@@ -1125,6 +1306,18 @@ def _find_import_batch_rows(conn: sqlite3.Connection, log_row: sqlite3.Row) -> t
     return "none", []
 
 
+def _tap_restore_rows(merges: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Pseudo rows with the OPPOSITE effect of each absorbed tap, so reverting an import counts a confirmed line as
+    (statement - tap), which is all the import added to the balance."""
+    out = []
+    for m in merges:
+        rem = m.get("removed") or {}
+        t = str(rem.get("type") or "expense").lower()
+        flipped = "income" if t in ("expense", "payment") else "expense"
+        out.append({"amount": rem.get("amount") or 0, "type": flipped})
+    return out
+
+
 def _net_delta_for_rows(rows: list[dict[str, Any]]) -> float:
     net = 0.0
     for r in rows:
@@ -1147,7 +1340,8 @@ def preview_delete_import_batch(conn: sqlite3.Connection, log_id: int) -> dict[s
     if not log_row:
         return {"ok": False, "error": "Import log entry not found."}
     mode, matched = _find_import_batch_rows(conn, log_row)
-    net_delta = _net_delta_for_rows(matched)
+    merges = [m for m in _batch_merges(conn, log_id) if m["kept_id"] in {int(r["id"]) for r in matched}]
+    net_delta = _net_delta_for_rows(matched + _tap_restore_rows(merges))
     samples = [
         {
             "id": r["id"],
@@ -1163,6 +1357,7 @@ def preview_delete_import_batch(conn: sqlite3.Connection, log_id: int) -> dict[s
         "log": dict(log_row),
         "match_mode": mode,
         "match_count": len(matched),
+        "restores_taps": len(merges),
         "account_name": log_row["account_name"] or "",
         "net_balance_delta": net_delta,
         "can_revert_balance": bool(log_row["account_id"] and abs(net_delta) > 0.005),
@@ -1193,6 +1388,20 @@ def delete_import_batch(
         deleted_ids.append(int(r["id"]))
         reverted_rows.append(r)
 
+    # Statement lines that confirmed a tapped purchase: bring the tap back (its balance effect was never undone).
+    restored_taps = 0
+    batch_merges = [m for m in _batch_merges(conn, log_id) if m["kept_id"] in set(deleted_ids)]
+    if batch_merges:
+        from .smart_detectors import undo_merge
+
+        for m in batch_merges:
+            try:
+                undo_merge(conn, m["log_id"])
+                restored_taps += 1
+            except ValueError:
+                pass  # already back, or its row is gone: nothing more to restore
+        reverted_rows = reverted_rows + _tap_restore_rows(batch_merges)
+
     balance_reverted = 0.0
     if revert_balance and log_row["account_id"] and reverted_rows:
         net_delta = _net_delta_for_rows(reverted_rows)
@@ -1221,6 +1430,7 @@ def delete_import_batch(
         "deleted_count": len(deleted_ids),
         "skipped_locked": skipped_locked,
         "balance_reverted": balance_reverted,
+        "restored_taps": restored_taps,
         "log_removed": log_removed,
     }
 

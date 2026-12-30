@@ -218,7 +218,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.3.2"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.3.3"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -11242,6 +11242,12 @@
         }
       };
     });
+    document.querySelectorAll(".imp-confirm-cb").forEach((cb) => {
+      cb.onchange = () => {
+        const idx = Number(cb.dataset.rowIdx);
+        if (state.importPreview && state.importPreview.rows[idx]) state.importPreview.rows[idx].confirm = cb.checked;
+      };
+    });
     document.querySelectorAll(".imp-merch-inp").forEach((inp) => {
       inp.onchange = () => {
         const idx = Number(inp.dataset.rowIdx);
@@ -11277,7 +11283,7 @@
               update_balance: updateBal,
             }),
           });
-          toast(`Imported ${res.imported} transactions (${res.skipped_duplicates} dup skipped${res.excluded ? `, ${res.excluded} excluded` : ""})`);
+          toast(`Imported ${res.imported} transactions (${res.skipped_duplicates} dup skipped${res.excluded ? `, ${res.excluded} excluded` : ""}${res.confirmed_taps ? `, ${res.confirmed_taps} confirmed from your iPhone` : ""})`);
           state.importPreview = null;
           state.importAccountId = "";
           state.txTab = "ledger";
@@ -12156,6 +12162,7 @@
   }
 
   const SETUP_FNS = {
+    appleCard: () => openAppleCardSetup(),
     studio: () => openFullSetupStudioModal(),
     easySync: () => openEasySyncWizardModal(() => { setupHubStale(); rerenderSettingsCached(); }),
     totp: () => {
@@ -12174,6 +12181,48 @@
       if (b) b.click();
     },
   };
+
+  /** Apple Card setup: Wallet taps + statement import, with the two toggles that keep them from duplicating. */
+  function openAppleCardSetup() {
+    const R = window.LL_STMTREC;
+    const G = (R && R.APPLE_CARD_GUIDE) || {};
+    const s = (state.meta && state.meta.settings) || {};
+    const on = (k, def) => (s[k] == null ? def : ["true", "1", "yes", "on"].includes(String(s[k]).toLowerCase()));
+    const hasAcc = (state.accounts || []).some((a) => /apple/i.test(`${a.name || ""} ${a.institution || ""}`));
+    const html = `<div style="display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.5">
+      <div class="muted">${V.esc(G.intro || "")}</div>
+      ${hasAcc ? "" : `<div class="alert-banner">Add an account named <strong>Apple Card</strong> first (Accounts &rarr; Add Account, type Credit Card). Taps and statements are matched to it.</div>`}
+      <div class="card" style="padding:12px"><strong>${V.esc(G.tapTitle || "")}</strong><div class="muted" style="margin:4px 0 8px">${V.esc(G.tapBody || "")}</div>
+        <button type="button" class="btn btn-primary btn-sm" id="apc-taps">📲 Set up the Wallet automation</button></div>
+      <div class="card" style="padding:12px"><strong>${V.esc(G.statementTitle || "")}</strong>
+        <ol style="margin:6px 0 6px 18px;padding:0">${(G.statementSteps || []).map((t) => `<li>${V.esc(t)}</li>`).join("")}</ol>
+        <div class="muted" style="margin-bottom:8px">${V.esc(G.statementBody || "")}</div>
+        <button type="button" class="btn btn-primary btn-sm" id="apc-import">⇪ Open Import files</button></div>
+      <label class="checkbox-row" style="justify-content:space-between;gap:12px"><div><strong>${V.esc(G.reconcileLabel || "")}</strong><div class="muted" style="font-size:11.5px">${V.esc(G.reconcileHelp || "")}</div></div><input type="checkbox" id="apc-reconcile" ${on("import_reconcile_shortcuts", true) ? "checked" : ""} /></label>
+      <label class="checkbox-row" style="justify-content:space-between;gap:12px"><div><strong>${V.esc(G.autoPullLabel || "")}</strong><div class="muted" style="font-size:11.5px">${V.esc(G.autoPullHelp || "")}</div></div><input type="checkbox" id="apc-autopull" ${on("shortcut_inbox_auto_pull", false) ? "checked" : ""} /></label>
+    </div>`;
+    openModal("🍎 Apple Card", html, false, { skipAutoMode: true });
+    const save = async (key, el) => {
+      try {
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ [key]: el.checked ? "true" : "false" }) });
+        setupHubStale();
+        toast("Saved.");
+      } catch (err) { el.checked = !el.checked; toast(err.message, true); }
+    };
+    document.getElementById("apc-reconcile").onchange = (e) => save("import_reconcile_shortcuts", e.target);
+    document.getElementById("apc-autopull").onchange = (e) => save("shortcut_inbox_auto_pull", e.target);
+    document.getElementById("apc-taps").onclick = async () => {
+      closeModal();
+      if (window.LifeLedgerIosHub) window.LifeLedgerIosHub.preselect("apple_pay");
+      state.simpleHome = false; state.view = "settings"; state.settingsTab = "iphone";
+      await renderCurrentView();
+    };
+    document.getElementById("apc-import").onclick = async () => {
+      closeModal();
+      state.simpleHome = false; state.view = "transactions"; state.txTab = "import";
+      await renderCurrentView();
+    };
+  }
 
   async function launchSetupItem(id) {
     const L = window.LL_SETUP;
@@ -22101,7 +22150,7 @@ Script.complete();`;
           const modeLabel = prev.match_mode === "exact"
             ? "Exact import batch match"
             : "Legacy timestamp-window match (imported before batch tagging)";
-          details = `Delete ${prev.match_count} transaction(s) from "${fname}"?\n(${modeLabel})\n\nSample:\n${sampleLines}${prev.match_count > 5 ? `\n  …and ${prev.match_count - 5} more` : ""}`;
+          details = `Delete ${prev.match_count} transaction(s) from "${fname}"?\n(${modeLabel})\n\nSample:\n${sampleLines}${prev.match_count > 5 ? `\n  …and ${prev.match_count - 5} more` : ""}${prev.restores_taps ? `\n\n${prev.restores_taps} purchase(s) this statement confirmed (logged from your iPhone) will come back.` : ""}`;
         } else {
           details = `No matching transactions remain for "${fname}".\nRemove this import log entry?`;
         }
@@ -22116,6 +22165,7 @@ Script.complete();`;
         const res = await api(`/api/import/logs/${lid}?revert_balance=${revertBal ? "1" : "0"}`, { method: "DELETE" });
         const parts = [`Deleted ${res.deleted_count || 0} transaction(s) from "${fname}"`];
         if (res.skipped_locked) parts.push(`${res.skipped_locked} locked row(s) kept`);
+        if (res.restored_taps) parts.push(`${res.restored_taps} iPhone-logged purchase(s) restored`);
         if (res.balance_reverted) parts.push(`balance adjusted ${res.balance_reverted >= 0 ? "+" : ""}$${Number(res.balance_reverted).toFixed(2)}`);
         toast(parts.join(" • "));
         await renderCurrentView();
@@ -24540,11 +24590,12 @@ Script.complete();`;
   }
 
   // Pull queued iPhone Shortcut items into this device, then purge them from the server (used by Sync tab + iPhone & Automations tab).
-  async function pullShortcutInbox() {
+  async function pullShortcutInbox(opts) {
+    const silent = Boolean(opts && opts.silent === true); // background pulls only speak up when they import something
     const r = await syncRelay("GET", "/sync/v1/shortcuts/inbox");
-    if (!r || !r.ok) { const m = (r && r.error) || "Could not load Shortcut inbox."; toast(m, true); return m; }
+    if (!r || !r.ok) { const m = (r && r.error) || "Could not load Shortcut inbox."; if (!silent) toast(m, true); return m; }
     const items = (r.data && r.data.items) || [];
-    if (!items.length) { toast("Shortcut inbox is empty."); return "Inbox is empty — nothing queued."; }
+    if (!items.length) { if (!silent) toast("Shortcut inbox is empty."); return "Inbox is empty — nothing queued."; }
     const ackIds = [];
     const scMatchAcc = (label) => {
       const raw = String(label || "").trim().toLowerCase();
@@ -24608,7 +24659,8 @@ Script.complete();`;
           const desc = String(p.description || merch).trim();
           const noteParts = [p.notes || "iPhone Shortcut"];
           if (p.card && !matchedAcc) noteParts.push(`Card: ${p.card}`);
-          await api("/api/transactions", {
+          // The backend skips a tap that a statement/bank feed already lists, or the same tap sent twice (when the Shortcut sends `time`).
+          const txRes = await api("/api/transactions", {
             method: "POST",
             body: JSON.stringify({
               date: dt,
@@ -24619,11 +24671,12 @@ Script.complete();`;
               type,
               category: p.category || "Uncategorized",
               source: "ios_shortcut",
+              tap_time: String(p.time || p.tap_time || ""),
               update_balance: true,
               notes: noteParts.join(" • "),
             }),
           });
-          txAdded++;
+          if (txRes && txRes.duplicate) dupSkipped++; else txAdded++;
         } else if (k === "balance") {
           const matchedAcc = scMatchAcc(p.card || p.account || p.account_name || p.name);
           const nextBal = Number(String(p.balance ?? p.amount ?? "").replace(/[^0-9.-]/g, ""));
@@ -24665,9 +24718,24 @@ Script.complete();`;
       return msg;
     }
     const failMsg = "Could not import the queued items. Open the browser console for details.";
-    toast(failMsg, true);
+    if (!silent) toast(failMsg, true);
     return failMsg;
   }
+
+  // Opt-in (Settings > Shortcuts, `shortcut_inbox_auto_pull`): pull the Shortcut inbox on launch, every 15 minutes and when the window regains focus.
+  // It also keeps purchases from sitting on the sync server (as plain text, since a Shortcut cannot encrypt) any longer than needed.
+  async function autoPullShortcutInbox() {
+    try {
+      const s = (state.meta && state.meta.settings) || {};
+      if (String(s.shortcut_inbox_auto_pull || "false").toLowerCase() !== "true") return;
+      if (state._scAutoPulling || !(state.sync && state.sync.config && state.sync.config.has_token)) return;
+      state._scAutoPulling = true;
+      await pullShortcutInbox({ silent: true });
+    } catch (_) { /* never bother the user from a background pull */ } finally { state._scAutoPulling = false; }
+  }
+  setTimeout(() => autoPullShortcutInbox(), 9000);
+  setInterval(() => autoPullShortcutInbox(), 15 * 60 * 1000);
+  window.addEventListener("focus", () => { const n = Date.now(); if (n - (state._lastScPull || 0) > 120000) { state._lastScPull = n; autoPullShortcutInbox(); } });
 
   function bindSyncSettingsEvents(rerenderSettingsCached) {
     const easyWizBtn = document.getElementById("btn-sync-easy-wizard");
@@ -24884,6 +24952,13 @@ Script.complete();`;
         getCfg: () => (state.sync && state.sync.config) || {},
         mode: () => state.mode || "basic",
         pull: pullShortcutInbox,
+        getAutoPull: () => String((state.meta && state.meta.settings && state.meta.settings.shortcut_inbox_auto_pull) || "false").toLowerCase() === "true",
+        setAutoPull: async (on) => {
+          try {
+            state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ shortcut_inbox_auto_pull: on ? "true" : "false" }) });
+            toast(on ? "Auto-pull is on." : "Auto-pull is off.");
+          } catch (err) { toast(err.message, true); }
+        },
         getLinks: () => (state.meta && state.meta.settings && state.meta.settings.shortcuts_icloud_links_json) || "{}",
         saveLinks: async (json) => {
           await api("/api/settings", { method: "PUT", body: JSON.stringify({ shortcuts_icloud_links_json: json }) });
@@ -25600,7 +25675,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.3.2";
+      s.src = "/ai_assistant.js?v=13.3.3";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

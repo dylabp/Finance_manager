@@ -174,6 +174,23 @@ def compute_setup_status(conn: sqlite3.Connection) -> dict[str, Any]:
     imp = _count(conn, "import_logs")
     items["imports"] = _st("ok", f"{_plural(imp, 'file')} imported so far") if imp else _st("todo", "No files imported yet")
 
+    # Apple Card: no bank feed exists, so it is "set up" once Wallet taps or a statement file have landed in an Apple Card account.
+    ap_ids = [int(r[0]) for r in conn.execute(
+        "SELECT id FROM accounts WHERE COALESCE(is_active, 1) = 1 AND (LOWER(name) LIKE '%apple%' OR LOWER(COALESCE(institution, '')) LIKE '%apple%')"
+    ).fetchall()] if _count(conn, "accounts") else []
+    if not ap_ids:
+        items["apple_card"] = _st("todo", "Add an account called Apple Card, then log taps or import a statement")
+    else:
+        marks = ",".join(str(i) for i in ap_ids)
+        taps = _count(conn, "transactions", f"source = 'ios_shortcut' AND account_id IN ({marks})")
+        stmts = _count(conn, "transactions", f"source IN ('csv_import','ofx_import','tsv_import','json_import','mobile_csv') AND account_id IN ({marks})")
+        confirmed = _count(conn, "transaction_merge_log", "reason = 'statement_confirms_shortcut'")
+        if taps or stmts:
+            bits = [b for b in (_plural(taps, "Wallet tap") if taps else "", f"{_plural(stmts, 'statement line')} imported" if stmts else "", f"{confirmed} confirmed" if confirmed else "") if b]
+            items["apple_card"] = _st("ok", " · ".join(bits))
+        else:
+            items["apple_card"] = _st("todo", "Account ready. Set up Wallet taps or import a statement")
+
     mail_n = _count(conn, "email_accounts", "is_enabled = 1")
     if not _is_true(s, "feature_mail_enabled"):
         items["mail"] = _st("off", "Mail is turned off")

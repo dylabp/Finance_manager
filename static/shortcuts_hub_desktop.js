@@ -67,7 +67,8 @@ window.LifeLedgerIosHub = (function () {
     if (!si) status = `<div class="card mb-16"><div class="card-header"><div><div class="card-title">⚡ iPhone Shortcuts <span class="badge">Not connected</span></div><div class="card-subtitle">Shortcuts send data from your iPhone to your own LifeLedger sync server, so you need to be signed in. <button type="button" class="link-btn" data-settings-tab="online_account">Open Online Account →</button></div></div></div></div>`;
     else status = `<div class="card mb-16"><div class="card-header" style="flex-wrap:wrap;gap:8px"><div><div class="card-title">⚡ iPhone Shortcuts <span class="badge ${hasTok ? "badge-green" : "badge-amber"}">${hasTok ? "Private link ready ✓" : "Not set up yet"}</span></div>
       <div class="card-subtitle">${S.err ? esc(S.err) : (S.inbox > 0 ? `<strong>${S.inbox} item${S.inbox === 1 ? "" : "s"} waiting</strong> from your iPhone, ready to import.` : (hasTok ? "Nothing waiting. New data from your Shortcuts shows up here." : "Pick a goal below. We'll walk you through it one step at a time."))}</div>${S.pullMsg ? `<div class="muted" style="font-size:12px;margin-top:4px">${esc(S.pullMsg)}</div>` : ""}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">${S.inbox > 0 ? `<button type="button" class="btn btn-primary btn-sm" id="ios-pull">⬇ Pull now (${S.inbox})</button>` : ""}<button type="button" class="btn btn-ghost btn-sm" id="ios-refresh">↻ Refresh</button></div></div></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${S.inbox > 0 ? `<button type="button" class="btn btn-primary btn-sm" id="ios-pull">⬇ Pull now (${S.inbox})</button>` : ""}<button type="button" class="btn btn-ghost btn-sm" id="ios-refresh">↻ Refresh</button></div></div>
+      ${ctx.setAutoPull ? `<label class="checkbox-row" style="margin-top:8px;font-size:12.5px"><input type="checkbox" id="ios-autopull" ${ctx.getAutoPull && ctx.getAutoPull() ? "checked" : ""} /> Pull my iPhone inbox automatically <span class="muted" style="font-size:11.5px">(on launch and every 15 minutes. Purchases wait on your server as plain text until pulled.)</span></label>` : ""}</div>`;
     let main;
     if (w) {
       const n = w.steps.length, i = Math.max(0, Math.min(n - 1, S.step)), st = w.steps[i];
@@ -195,10 +196,16 @@ window.LifeLedgerIosHub = (function () {
           draw(ctx, root); return;
         }
       });
-      root.addEventListener("change", (e) => { if (e.target && e.target.id === "ios-guide-sel") { S.guide = e.target.value; draw(ctx, root); } });
+      root.addEventListener("change", (e) => {
+        if (e.target && e.target.id === "ios-guide-sel") { S.guide = e.target.value; draw(ctx, root); }
+        if (e.target && e.target.id === "ios-autopull" && ctx.setAutoPull) ctx.setAutoPull(e.target.checked);
+      });
     }
     if (!S.loaded || !S.tokens.length) load(ctx, root);
   }
 
-  return { mount };
+  /** Open the guided setup on a goal (used by the Setup Hub). */
+  function preselect(goal) { S.goal = goal || ""; S.step = 0; S.testMsg = ""; S.testOk = false; }
+
+  return { mount, preselect };
 })();
