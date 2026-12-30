@@ -2,6 +2,20 @@
 
 CHANGELOG = [
     {
+        "version": "13.5.0",
+        "date": "2026-12-30",
+        "channel": "release",
+        "title": "Release v13.5.0 — Global Search overhaul: ranked results and category tabs",
+        "highlights": [
+            "Global search now ranks results by relevance (title matches, recency, open vs done) instead of table order, and word order no longer matters",
+            "New category tabs under the search box: All, Transactions, Discs, Assignments, Vehicles, Notes and more, with counts; click a tab to see that category's matches, Top hits + sections on All",
+            "Search more of the app: workouts and plans, food, supplements, files, holdings, plans, routines, paystubs, gigs, vehicle service records",
+            "New Global Search settings card (Settings > Customize UI): choose which apps and categories are searched, plus tabs, finished items and Advanced options",
+            "Search skips apps you have turned off, opens the right sub-tab and bag filter, and shows disc bag status",
+            "Desktop only in this release; the phone search follows",
+        ],
+    },
+    {
         "version": "13.4.0",
         "date": "2026-12-30",
         "channel": "release",

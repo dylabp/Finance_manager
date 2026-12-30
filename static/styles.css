@@ -5550,7 +5550,7 @@ html[data-custom-cols="4"] .grid.g-3 { grid-template-columns: repeat(4, minmax(0
 }
 
 /* =====================================================================
- * v11.4.0 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
+ * v11.5.0 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
  * (Windows 11, 10, 8, 7, Vista, XP, 98 — each with Light & Dark modes)
  * ===================================================================== */
 
@@ -6391,7 +6391,7 @@ html[data-sidebar-side="right"] .sidebar {
   transform: rotate(90deg);
 }
 
-/* ---- v11.4.0: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
+/* ---- v11.5.0: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
 html[data-card-style="elevated"] .card {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
   border-color: transparent;
@@ -6436,7 +6436,7 @@ html[data-bg-pattern="aurora_mesh"] body {
     radial-gradient(at 55% 95%, color-mix(in srgb, var(--purple, #a855f7) 11%, transparent) 0, transparent 50%);
 }
 
-/* 4 New Dual-Mode v11.4.0 Themes */
+/* 4 New Dual-Mode v11.5.0 Themes */
 [data-theme="emerald_ledger"][data-polarity="dark"] {
   --bg: #07120e; --surface: #0e1f18; --surface-2: #142c22; --sidebar-bg: #091712;
   --border: #1e4234; --border-subtle: #153126; --text: #ebf9f2; --text-secondary: #9ac9b4;
@@ -6480,7 +6480,7 @@ html[data-bg-pattern="aurora_mesh"] body {
   --accent-fg: #ffffff;
 }
 
-/* ---- v11.4.0: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
+/* ---- v11.5.0: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
 .ll-sim-exit-bar {
   position: fixed;
   top: 10px;
@@ -7195,6 +7195,79 @@ html[data-layout="paper_ledger"] .table th { padding: 6px 8px; }
   font-size: 11px;
   color: var(--text-muted);
   text-align: center;
+}
+
+/* Category tabs under the search box (All + one chip per app with hits) */
+.gs-tabs {
+  position: sticky;
+  top: -6px;
+  z-index: 2;
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: -6px -6px 4px;
+  padding: 8px 8px 6px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.gs-tabs::-webkit-scrollbar { display: none; }
+.gs-chip {
+  flex-shrink: 0;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gs-chip:hover { color: var(--text); }
+.gs-chip.active {
+  background: var(--accent, var(--green));
+  border-color: var(--accent, var(--green));
+  color: var(--on-accent, #fff);
+}
+.gs-chip-n {
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.75;
+}
+.gs-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.gs-seeall,
+.gs-more,
+.gs-gear {
+  border: none;
+  background: transparent;
+  color: var(--accent, var(--green));
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 6px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.gs-more { display: block; width: 100%; padding: 8px; }
+.gs-gear { color: var(--text-muted); font-weight: 600; }
+.gs-gear:hover, .gs-seeall:hover, .gs-more:hover { text-decoration: underline; }
+.gs-foot-links { padding-top: 2px; }
+.gs-item.gs-done { opacity: 0.6; }
+.gs-badge {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 /* Topbar search button: hidden on full sidebar layout, shown on all other layouts */

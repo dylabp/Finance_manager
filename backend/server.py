@@ -1347,7 +1347,12 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/search":
                     q = str(qs.get("q") or "").strip()
-                    self._send_json(search_everything(conn, q))
+                    try:
+                        s_limit = int(qs.get("limit") or 50)
+                        s_offset = int(qs.get("offset") or 0)
+                    except (TypeError, ValueError):
+                        s_limit, s_offset = 50, 0
+                    self._send_json(search_everything(conn, q, settings=get_settings(conn), cat=str(qs.get("cat") or "").strip(), limit=s_limit, offset=s_offset))
                     return
 
                 if path == "/api/app-icon/library":

@@ -218,7 +218,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.4.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.5.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -15898,6 +15898,28 @@ Script.complete();`;
       };
     });
 
+    const gsCard = document.getElementById("gs-settings-card");
+    if (gsCard && window.LifeLedgerGlobalSearch) {
+      const GS = window.LifeLedgerGlobalSearch;
+      const gsSave = async (mutate) => {
+        const c = GS.cfg();
+        mutate(c);
+        await saveThemePrefs({ global_search_json: JSON.stringify(c) });
+        rerenderSettingsCached();
+      };
+      gsCard.querySelectorAll("[data-gs-cat]").forEach((chk) => { chk.onchange = () => gsSave((c) => { c.cats[chk.dataset.gsCat] = chk.checked; }); });
+      gsCard.querySelectorAll("[data-gs-opt]").forEach((chk) => { chk.onchange = () => gsSave((c) => { c[chk.dataset.gsOpt] = chk.checked; }); });
+      gsCard.querySelectorAll("[data-gs-num]").forEach((sel) => { sel.onchange = () => gsSave((c) => { c[sel.dataset.gsNum] = parseInt(sel.value, 10) || 3; }); });
+      gsCard.querySelectorAll("[data-gs-preset]").forEach((btn) => {
+        btn.onclick = () => gsSave((c) => {
+          const all = GS.categories(state.meta.settings);
+          if (btn.dataset.gsPreset === "all") { c.cats = {}; all.forEach((k) => { c.cats[k.key] = true; }); }
+          else if (btn.dataset.gsPreset === "used") { c.cats = {}; all.forEach((k) => { c.cats[k.key] = !k.app_off; }); }
+          else { Object.assign(c, GS.defaults, { cats: {} }); }
+        });
+      });
+    }
+
     const custForm = document.getElementById("customize-ui-form");
     if (custForm) {
       custForm.querySelectorAll('input[type="checkbox"]').forEach((chk) => {
@@ -22336,6 +22358,7 @@ Script.complete();`;
     window.LifeLedgerGlobalSearch.init({
       api,
       isEnabled: () => !(state.meta && state.meta.settings && state.meta.settings.ui_show_global_search === "false"),
+      getSettings: () => (state.meta && state.meta.settings) || {},
       onNavigate: (it) => {
         if (!it || !it.view) return;
         state.simpleHome = false;
@@ -22361,6 +22384,8 @@ Script.complete();`;
         }
         if (targetView === "disc_golf" && it.subtab) {
           state.dgTab = it.subtab;
+          // The bag only lists one status at a time: show the one this disc is in so the hit is on screen.
+          if (it.subtab === "bag" && it.cat === "discs") state.dgBagFilter = ["in_bag", "backup", "lost"].includes(it.status) ? it.status : "all";
         }
         if (targetView === "running" && it.subtab) {
           state.runTab = it.subtab;
@@ -22380,10 +22405,13 @@ Script.complete();`;
         if (targetView === "notes" && it.id != null) {
           state.activeNoteId = it.id;
         }
-        if (targetView === "vehicles" && it.id != null) {
+        if (targetView === "schedule" && it.subtab) {
+          state.scheduleTab = it.subtab;
+        }
+        if (targetView === "vehicles" && it.id != null && it.subtab === "garage") {
           state.activeVehicleId = it.id;
         }
-        if (it.group === "Transactions" && it.title) {
+        if (it.cat === "transactions" && it.title) {
           state.txSearch = it.title;
         }
         const sb = document.getElementById("sidebar");
@@ -22411,7 +22439,7 @@ Script.complete();`;
                 card.style.outlineOffset = "2px";
                 setTimeout(() => { card.style.outline = ""; card.style.outlineOffset = ""; }, 2600);
               }
-            } else if (it.group === "People" && it.title) {
+            } else if (it.cat === "people" && it.title) {
               const inp = document.getElementById("dg-people-search") || document.querySelector("[data-dg-people-search]");
               if (inp) { inp.value = it.title; inp.dispatchEvent(new Event("input", { bubbles: true })); }
             }
@@ -25780,7 +25808,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.4.0";
+      s.src = "/ai_assistant.js?v=13.5.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

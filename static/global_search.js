@@ -1,6 +1,8 @@
 /* LifeLedger Global Search (Sidebar + Topbar + Ctrl+K Palette).
  * Searches pages, deep Settings options, AND live records inside every module via /api/search.
- * Toggleable in Settings -> Themes & Layouts (`ui_show_global_search`).
+ * Results are ranked (static/search_rank.js = backend/search_rank.py) and grouped into category tabs
+ * (All + one per app, from static/search_catalog.json). What is searched: Settings -> Customize UI & Modes
+ * (`global_search_json`). The bar itself is toggleable (`ui_show_global_search`).
  */
 (function () {
   "use strict";
@@ -73,7 +75,7 @@
     // Deep Settings tabs
     { group: "Settings", icon: "🎨", title: "Settings → Themes & Layouts", subtitle: "Themes, colors, fonts & theme sync", view: "settings", settingsTab: "themes", kw: "themes layouts sidebar topbar dock colors font sync theme" },
     { group: "Settings", icon: "📐", title: "Settings → App Layouts", subtitle: "Sidebar, topbar, dock, Zen Focus & Simple Home Hub", view: "settings", settingsTab: "layouts", kw: "app layouts sidebar topbar dock zen focus floating dock simple home hub app launcher reorder menu" },
-    { group: "Settings", icon: "🎛", title: "Settings → Customize UI & Modes", subtitle: "Enable/disable Simple, Basic, Advanced & Analyst modes + search bar", view: "settings", settingsTab: "customize", kw: "simple basic advanced analyst mode toggle mode switcher show mode hide mode enable analyst disable analyst visible depth modes data depth detail depth complexity 4 modes beginner expert power user global search search bar hide search ctrl+k clutter accessible ultra clean text size font scale reduce motion high contrast" },
+    { group: "Settings", icon: "🎛", title: "Settings → Customize UI & Modes", subtitle: "Enable/disable Simple, Basic, Advanced & Analyst modes + search bar", view: "settings", settingsTab: "customize", kw: "search categories tabs what is searched search settings simple basic advanced analyst mode toggle mode switcher show mode hide mode enable analyst disable analyst visible depth modes data depth detail depth complexity 4 modes beginner expert power user global search search bar hide search ctrl+k clutter accessible ultra clean text size font scale reduce motion high contrast" },
     { group: "Settings", icon: "🖼", title: "Settings → App Icons", subtitle: "Custom taskbar, dock, PWA & server icons", view: "settings", settingsTab: "icons", kw: "app icon custom icon upload icon taskbar favicon logo pwa icon server icon" },
     { group: "Settings", icon: "⚙", title: "Settings → General & Features", subtitle: "Currency, cycle/diet trackers, supplements, hydration & saved suggestions", view: "settings", settingsTab: "general", kw: "general currency date format cycle tracker diet tracker supplements hydration water bottle saved suggestions autocomplete titration dose change" },
     { group: "Settings", icon: "◫", title: "Settings → Sections & Modules", subtitle: "Enable/disable modules & customize sidebar", view: "settings", settingsTab: "sections", kw: "sections modules hide sidebar customize" },
@@ -96,97 +98,235 @@
     { group: "Settings", icon: "ℹ", title: "Settings → About & Guided Setup", subtitle: "Full feature catalog & setup wizards", view: "settings", settingsTab: "about", kw: "about catalog help wizard setup" },
   ];
 
+  /* ---------- Search engine glue: categories, settings, ranking of Pages/Settings ---------- */
+
+  const VIRTUAL_CATS = [
+    { key: "pages", label: "Pages", icon: "✦", group: "app", default_on: true, order: 1 },
+    { key: "settings", label: "Settings", icon: "⚙", group: "app", default_on: true, order: 2 },
+  ];
+  const ALIASES = { tx: "transactions", txn: "transactions", acct: "accounts", hw: "assignments", homework: "assignments", med: "meds", todo: "reminders", task: "reminders", disc: "discs", dg: "discs", page: "pages", set: "settings", note: "notes", car: "vehicles", job: "work", food: "diet" };
+  const TOP_N = 6;
+  const PAGE_N = 50;
+  const CFG_DEFAULTS = { cats: {}, tabs: true, include_done: true, per_section: 3, remember_tab: false, scope_prefix: true };
+
+  let getSettingsCb = () => ({});
   let activeIdx = 0;
   let currentItems = [];
   let fetchTimer = null;
   let abortCtrl = null;
   let onNavigateCb = null;
   let isEnabledCb = () => true;
+  let activeEl = null;
+  let activeApi = null;
+  const S = { q: "", tab: "all", seq: 0, statics: { pages: [], settings: [] }, server: null, catData: {}, forced: false };
 
-  function normSearch(s) {
-    return String(s || "").toLowerCase().replace(/[^a-z0-9+]+/g, " ").trim();
+  const rank = () => window.LL_SEARCHRANK;
+  const catalog = () => (window.LL_SEARCHCAT && window.LL_SEARCHCAT.categories) || [];
+  const isoToday = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
+  /** The user's search settings (global_search_json) with defaults filled in. */
+  function cfg() {
+    const out = Object.assign({}, CFG_DEFAULTS, { cats: {} });
+    try {
+      const raw = JSON.parse((getSettingsCb() || {}).global_search_json || "{}");
+      if (raw && typeof raw === "object") {
+        if (raw.cats && typeof raw.cats === "object") Object.keys(raw.cats).forEach((k) => { out.cats[k] = Boolean(raw.cats[k]); });
+        ["tabs", "include_done", "remember_tab", "scope_prefix"].forEach((k) => { if (k in raw) out[k] = Boolean(raw[k]); });
+        const ps = parseInt(raw.per_section, 10);
+        if (Number.isFinite(ps)) out.per_section = Math.max(1, Math.min(10, ps));
+      }
+    } catch {}
+    return out;
   }
 
-  function withinEditDist1(a, b) {
-    if (a === b) return true;
-    if (Math.abs(a.length - b.length) > 1) return false;
-    let i = 0, j = 0, diff = 0;
-    while (i < a.length && j < b.length) {
-      if (a[i] === b[j]) { i++; j++; continue; }
-      if (++diff > 1) return false;
-      if (a.length === b.length && a[i] === b[j + 1] && a[i + 1] === b[j]) { i += 2; j += 2; }
-      else if (a.length > b.length) i++;
-      else if (b.length > a.length) j++;
-      else { i++; j++; }
-    }
-    return diff + (a.length - i) + (b.length - j) <= 1;
+  function disabledSet(st) {
+    return new Set(String((st || {}).disabled_sections || "").split(",").map((s) => s.trim()).filter(Boolean));
   }
 
+  /** Same rule as backend/search.py gate_open: any listed section on, and the feature flag true. */
+  function gateOpen(gate, st, dis) {
+    if (!gate) return true;
+    if (gate.sec && gate.sec.length && gate.sec.every((s) => dis.has(s))) return false;
+    if (gate.feat && String((st || {})[gate.feat] || "false").toLowerCase() !== "true") return false;
+    return true;
+  }
+
+  /** Every category for the Settings card: on/off from the user's choice, app_off when its app is switched off. */
+  function categories(st) {
+    const c = cfg();
+    const dis = disabledSet(st || getSettingsCb());
+    const groups = {};
+    ((window.LL_SEARCHCAT && window.LL_SEARCHCAT.groups) || []).forEach((g) => { groups[g.key] = g.label; });
+    groups.app = "Pages & Settings";
+    const all = VIRTUAL_CATS.concat(catalog().slice().sort((a, b) => (a.order || 0) - (b.order || 0)));
+    return all.map((k) => ({
+      key: k.key, label: k.label, icon: k.icon, group: k.group, group_label: groups[k.group] || "",
+      default_on: k.default_on !== false,
+      on: k.key in c.cats ? c.cats[k.key] : k.default_on !== false,
+      app_off: Boolean(k.sources) && !(gateOpen(k.gate, st || getSettingsCb(), dis) && k.sources.some((s) => gateOpen(s.gate, st || getSettingsCb(), dis))),
+    }));
+  }
+
+  function catOn(key) {
+    const c = cfg();
+    if (key in c.cats) return c.cats[key];
+    const v = VIRTUAL_CATS.find((k) => k.key === key) || catalog().find((k) => k.key === key);
+    return !v || v.default_on !== false;
+  }
+
+  function catMeta(key) {
+    return VIRTUAL_CATS.find((k) => k.key === key) || catalog().find((k) => k.key === key) || { key, label: key, icon: "•" };
+  }
+
+  /** Pages and Settings are matched in the browser with the same scorer the server uses. */
   function matchStatic(q) {
-    const low = normSearch(q);
-    const tokens = low.split(/\s+/).filter(Boolean);
-    if (!tokens.length) return [];
-    const scored = [];
+    const R = rank();
+    const out = { pages: [], settings: [] };
+    if (!R) return out;
+    const today = isoToday();
     for (const it of STATIC_ITEMS) {
-      const hayNorm = normSearch(`${it.title} ${it.subtitle} ${it.kw || ""} ${it.group}`);
-      const hayWords = hayNorm.split(/\s+/).filter(Boolean);
-      const tLow = normSearch(it.title);
-      let allMatch = true;
-      let fuzzyPenalty = 0;
-      for (const t of tokens) {
-        if (hayNorm.includes(t)) continue;
-        if (t.length >= 5 && hayWords.some((w) => w.length >= 4 && withinEditDist1(t, w))) {
-          fuzzyPenalty += 6;
-          continue;
-        }
-        allMatch = false;
-        break;
-      }
-      if (!allMatch) continue;
-      let sc = 0;
-      if (tLow === low) sc += 100;
-      else if (tLow.startsWith(low)) sc += 55;
-      else if (tLow.includes(low)) sc += 32;
-      else if (tokens.every((t) => tLow.includes(t))) sc += 26;
-      else sc += 12;
-      if (it.group === "Pages") sc += 4;
-      sc -= fuzzyPenalty;
-      scored.push({ sc, it });
+      const key = it.group === "Settings" ? "settings" : "pages";
+      if (!catOn(key)) continue;
+      const sc = R.score(q, it.title, [[it.subtitle || "", 2], [it.kw || "", 2]], null, today, it.group === "Pages" ? 4 : 0);
+      if (sc == null) continue;
+      out[key].push(Object.assign({}, it, { cat: key, score: sc, id: null }));
     }
-    scored.sort((a, b) => b.sc - a.sc);
-    return scored.slice(0, 12).map((x) => x.it);
+    out.pages.sort((a, b) => b.score - a.score);
+    out.settings.sort((a, b) => b.score - a.score);
+    return out;
   }
 
-  function renderResultsHtml(items, query, loading) {
-    if (!query) {
-      return `<div class="gs-empty">Type to search pages, settings, transactions, bills, notes, meds, discs, courses, reminders &amp; more…<br/><span class="muted">Tip: press <kbd>Ctrl</kbd>+<kbd>K</kbd> anytime • <kbd>Esc</kbd> to close</span></div>`;
+  /** Tabs in best-match order: server categories + Pages/Settings with hits. */
+  function buildTabs() {
+    const tabs = [];
+    const seen = new Set();
+    const srv = (S.server && S.server.categories) || [];
+    srv.forEach((c) => { tabs.push({ key: c.key, label: c.label, icon: c.icon, count: c.count, best: c.best }); seen.add(c.key); });
+    ["pages", "settings"].forEach((k) => {
+      const rows = S.statics[k];
+      if (rows.length) { const m = catMeta(k); tabs.push({ key: k, label: m.label, icon: m.icon, count: rows.length, best: rows[0].score }); seen.add(k); }
+    });
+    tabs.sort((a, b) => b.best - a.best);
+    if (S.tab !== "all" && !seen.has(S.tab)) {
+      const m = catMeta(S.tab);
+      tabs.push({ key: S.tab, label: m.label, icon: m.icon, count: 0, best: 0 });
     }
-    if (!items.length && loading) {
-      return `<div class="gs-empty">Searching everything for “${esc(query)}”…</div>`;
-    }
-    if (!items.length) {
-      return `<div class="gs-empty">No matches for “${esc(query)}”.</div>`;
-    }
-    let lastGrp = "";
-    let html = "";
-    items.forEach((it, idx) => {
-      if (it.group !== lastGrp) {
-        lastGrp = it.group;
-        html += `<div class="gs-group">${esc(it.group)}</div>`;
-      }
-      html += `<button type="button" class="gs-item${idx === activeIdx ? " active" : ""}" data-gs-idx="${idx}">
+    return tabs;
+  }
+
+  function rowKey(r) { return `${r.cat}:${r.id == null ? r.title : r.id}:${r.subtab || ""}`; }
+
+  function topHits() {
+    const pool = [];
+    if (S.server && S.server.top) pool.push(...S.server.top);
+    pool.push(...S.statics.pages.slice(0, 3), ...S.statics.settings.slice(0, 2));
+    pool.sort((a, b) => b.score - a.score);
+    return pool.slice(0, TOP_N);
+  }
+
+  function sectionRows(key, per) {
+    if (key === "pages" || key === "settings") return S.statics[key].slice(0, per);
+    const sec = S.server && S.server.sections ? S.server.sections.find((s) => s.key === key) : null;
+    return sec ? sec.rows.slice(0, per) : [];
+  }
+
+  /* ---------- Rendering ---------- */
+
+  function chipsHtml(tabs) {
+    const chip = (key, label, count) => `<button type="button" class="gs-chip${S.tab === key ? " active" : ""}" data-gs-tab="${esc(key)}">${esc(label)}${count != null ? ` <span class="gs-chip-n">${count}</span>` : ""}</button>`;
+    const total = (S.server ? S.server.total : 0) + S.statics.pages.length + S.statics.settings.length;
+    return `<div class="gs-tabs" role="tablist">${chip("all", "All", total || null)}${tabs.map((t) => chip(t.key, `${t.icon} ${t.label}`, t.count)).join("")}</div>`;
+  }
+
+  function itemHtml(it, idx) {
+    const badge = it.done
+      ? `<span class="gs-badge">${esc(String(it.status || "done").replace(/_/g, " "))}</span>`
+      : it.cat === "discs" && it.status === "in_bag"
+        ? `<span class="gs-badge">in bag</span>`
+        : it.badge ? `<span class="gs-badge">${esc(it.badge)}</span>` : "";
+    return `<button type="button" class="gs-item${idx === activeIdx ? " active" : ""}${it.done ? " gs-done" : ""}" data-gs-idx="${idx}">
         <span class="gs-ico">${esc(it.icon || "•")}</span>
         <span class="gs-text">
           <span class="gs-title">${esc(it.title)}</span>
           ${it.subtitle ? `<span class="gs-sub">${esc(it.subtitle)}</span>` : ""}
         </span>
-        ${it.badge ? `<span class="badge badge-neutral" style="font-size:9.5px">${esc(it.badge)}</span>` : ""}
+        ${badge}
       </button>`;
-    });
-    if (loading) {
-      html += `<div class="gs-foot">Scanning live records…</div>`;
+  }
+
+  function emptyHtml() {
+    return `<div class="gs-empty">Search everything you've added: money, tasks, notes, discs, classes, vehicles &amp; more.<br/>Pick a tab to narrow it${cfg().scope_prefix ? " (or type <kbd>discs:</kbd> first)" : ""}.<br/><span class="muted">Tip: <kbd>Ctrl</kbd>+<kbd>K</kbd> anytime • <kbd>Tab</kbd> switches tabs • <kbd>Esc</kbd> closes</span><br/><button type="button" class="gs-gear" data-gs-gear="1">⚙ Choose what's searched</button></div>`;
+  }
+
+  function footHtml(loading) {
+    return `${loading ? `<div class="gs-foot">Scanning live records…</div>` : ""}<div class="gs-foot gs-foot-links"><button type="button" class="gs-gear" data-gs-gear="1">⚙ Search settings</button></div>`;
+  }
+
+  function render(el, loading) {
+    if (!el) return;
+    const c = cfg();
+    const prevScroll = el.dataset.gsTab === S.tab ? el.scrollTop : 0;
+    if (!S.q) {
+      currentItems = [];
+      el.innerHTML = emptyHtml();
+      el.dataset.gsTab = S.tab;
+      bindResultClicks(el);
+      return;
     }
-    return html;
+    const tabs = buildTabs();
+    const showTabs = c.tabs;
+    const tab = showTabs ? S.tab : "all";
+    let html = showTabs ? chipsHtml(tabs) : "";
+    const items = [];
+    const add = (it) => { items.push(it); return itemHtml(it, items.length - 1); };
+
+    if (tab === "all") {
+      const tops = topHits();
+      const seen = new Set(tops.map(rowKey));
+      if (tops.length) {
+        html += `<div class="gs-group">Top hits</div>`;
+        tops.forEach((r) => { html += add(r); });
+      }
+      tabs.forEach((t) => {
+        const rows = sectionRows(t.key, c.per_section).filter((r) => !seen.has(rowKey(r)));
+        const inTop = tops.filter((r) => r.cat === t.key).length;
+        if (!rows.length && t.count <= inTop) return; // everything from this tab is already in Top hits
+        const more = t.count > rows.length + inTop;
+        html += `<div class="gs-group gs-group-row"><span>${esc(t.icon)} ${esc(t.label)} <span class="gs-chip-n">${t.count}</span></span>${more ? `<button type="button" class="gs-seeall" data-gs-tab="${esc(t.key)}">See all ${t.count} →</button>` : ""}</div>`;
+        rows.forEach((r) => { html += add(r); });
+      });
+      if (!items.length && !loading) html += `<div class="gs-empty">No matches for “${esc(S.q)}”.</div>`;
+      if (!items.length && loading) html += `<div class="gs-empty">Searching everything for “${esc(S.q)}”…</div>`;
+    } else {
+      const meta = catMeta(tab);
+      let rows;
+      let total;
+      let hasMore = false;
+      if (tab === "pages" || tab === "settings") {
+        rows = S.statics[tab].slice(0, PAGE_N);
+        total = S.statics[tab].length;
+      } else {
+        const cd = S.catData[tab];
+        const t = tabs.find((x) => x.key === tab);
+        rows = cd ? cd.rows : sectionRows(tab, c.per_section);
+        total = cd ? cd.count : t ? t.count : 0;
+        hasMore = cd ? cd.hasMore : false;
+      }
+      html += `<div class="gs-group">${esc(meta.icon)} ${esc(meta.label)}${total ? ` · ${total}` : ""}</div>`;
+      rows.forEach((r) => { html += add(r); });
+      if (!rows.length) html += `<div class="gs-empty">${loading ? "Searching…" : `No ${esc(meta.label)} match “${esc(S.q)}”. <button type="button" class="gs-seeall" data-gs-tab="all">Search all →</button>`}</div>`;
+      if (hasMore) html += `<button type="button" class="gs-more" data-gs-more="${esc(tab)}">Load more (${total - rows.length} left)</button>`;
+    }
+    html += footHtml(loading);
+    currentItems = items;
+    if (activeIdx >= items.length) activeIdx = 0;
+    el.innerHTML = html;
+    el.dataset.gsTab = S.tab;
+    el.scrollTop = prevScroll;
+    bindResultClicks(el);
   }
 
   function openItem(it) {
@@ -201,55 +341,98 @@
     if (modal) modal.classList.add("hidden");
   }
 
-  function runSearch(q, targetEl, apiFn) {
-    const trimmed = String(q || "").trim();
-    if (fetchTimer) clearTimeout(fetchTimer);
-    if (abortCtrl) {
-      try { abortCtrl.abort(); } catch {}
-      abortCtrl = null;
-    }
-
-    const staticHits = trimmed ? matchStatic(trimmed) : [];
+  function setTab(key) {
+    S.tab = key;
     activeIdx = 0;
-    currentItems = staticHits;
-    targetEl.innerHTML = renderResultsHtml(currentItems, trimmed, Boolean(trimmed));
-    targetEl.classList.remove("hidden");
-    bindResultClicks(targetEl);
+    if (cfg().remember_tab) { try { localStorage.setItem("ll_gs_tab", key); } catch {} }
+    if (key !== "all" && key !== "pages" && key !== "settings" && S.q && !S.catData[key]) fetchCat(key, 0);
+    render(activeEl, false);
+  }
 
-    if (!trimmed || trimmed.length < 2 || typeof apiFn !== "function") return;
-
-    fetchTimer = setTimeout(async () => {
-      try {
-        abortCtrl = new AbortController();
-        const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, { signal: abortCtrl.signal });
-        if (!res.ok) return;
-        const data = await res.json();
-        const merged = [...staticHits, ...(data.results || [])];
-        currentItems = merged;
-        if (activeIdx >= currentItems.length) activeIdx = 0;
-        targetEl.innerHTML = renderResultsHtml(currentItems, trimmed, false);
-        bindResultClicks(targetEl);
-      } catch (err) {
-        if (err && err.name === "AbortError") return;
-        targetEl.innerHTML = renderResultsHtml(currentItems, trimmed, false);
-        bindResultClicks(targetEl);
-      }
-    }, 140);
+  function openSettings() {
+    closeAll();
+    if (typeof onNavigateCb === "function") onNavigateCb({ view: "settings", settingsTab: "customize", title: "Search settings", cat: "settings", group: "Settings" });
   }
 
   function bindResultClicks(container) {
-    container.querySelectorAll("[data-gs-idx]").forEach((btn) => {
+    const press = (btn, fn) => {
       let handled = false;
       const fire = (e) => {
         if (handled) return;
         handled = true;
-        if (e) e.preventDefault();
-        openItem(currentItems[Number(btn.dataset.gsIdx)]);
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        fn();
         setTimeout(() => { handled = false; }, 300);
       };
-      btn.onmousedown = fire;
+      btn.onmousedown = fire; // mousedown + preventDefault keeps the input focused (the dropdown closes on blur)
       btn.onclick = fire;
-    });
+    };
+    container.querySelectorAll("[data-gs-idx]").forEach((btn) => press(btn, () => openItem(currentItems[Number(btn.dataset.gsIdx)])));
+    container.querySelectorAll("[data-gs-tab]").forEach((btn) => press(btn, () => setTab(btn.dataset.gsTab)));
+    container.querySelectorAll("[data-gs-more]").forEach((btn) => press(btn, () => fetchCat(btn.dataset.gsMore, (S.catData[btn.dataset.gsMore] || { rows: [] }).rows.length)));
+    container.querySelectorAll("[data-gs-gear]").forEach((btn) => press(btn, openSettings));
+  }
+
+  /* ---------- Fetching ---------- */
+
+  async function fetchCat(key, offset) {
+    const seq = S.seq;
+    const q = S.q;
+    try {
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&cat=${encodeURIComponent(key)}&limit=${PAGE_N}&offset=${offset}`);
+      if (!res.ok || seq !== S.seq) return;
+      const data = await res.json();
+      const prev = offset > 0 && S.catData[key] ? S.catData[key].rows : [];
+      S.catData[key] = { rows: prev.concat(data.results || []), count: data.count || 0, hasMore: Boolean(data.has_more) };
+      render(activeEl, false);
+    } catch {}
+  }
+
+  /** `discs: starfire` jumps straight to that tab (Advanced; can be turned off). */
+  function parseScope(raw) {
+    const c = cfg();
+    const m = /^([a-z]{2,12}):\s*(.*)$/i.exec(raw);
+    if (!m || !c.scope_prefix) return { q: raw, tab: null };
+    const p = m[1].toLowerCase();
+    const all = VIRTUAL_CATS.concat(catalog());
+    const hit = ALIASES[p] || (all.find((k) => k.key === p) || all.find((k) => k.label.toLowerCase().split(/[ &]/)[0] === p) || {}).key;
+    return hit && all.some((k) => k.key === hit) ? { q: m[2], tab: hit } : { q: raw, tab: null };
+  }
+
+  function runSearch(raw, targetEl, apiFn) {
+    const trimmed = String(raw || "").trim();
+    if (fetchTimer) clearTimeout(fetchTimer);
+    if (abortCtrl) { try { abortCtrl.abort(); } catch {} abortCtrl = null; }
+    activeEl = targetEl;
+    activeApi = apiFn;
+    const scope = parseScope(trimmed);
+    S.seq += 1;
+    S.q = scope.q.trim();
+    S.server = null;
+    S.catData = {};
+    if (scope.tab) S.tab = scope.tab;
+    else if (S.forced) S.tab = "all"; // a typed scope ended
+    S.forced = Boolean(scope.tab);
+    activeIdx = 0;
+    S.statics = S.q ? matchStatic(S.q) : { pages: [], settings: [] };
+    render(targetEl, Boolean(S.q));
+    targetEl.classList.remove("hidden");
+    if (!S.q || S.q.length < 2) { if (S.q) render(targetEl, false); return; }
+
+    const seq = S.seq;
+    fetchTimer = setTimeout(async () => {
+      try {
+        abortCtrl = new AbortController();
+        const res = await fetch(`/api/search?q=${encodeURIComponent(S.q)}`, { signal: abortCtrl.signal });
+        if (!res.ok || seq !== S.seq) return;
+        S.server = await res.json();
+        if (S.tab !== "all" && S.tab !== "pages" && S.tab !== "settings") fetchCat(S.tab, 0);
+        render(targetEl, false);
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        render(targetEl, false);
+      }
+    }, 140);
   }
 
   function handleKey(e, inputEl, resultsEl) {
@@ -259,26 +442,37 @@
       inputEl.blur();
       return;
     }
+    if (e.key === "Tab" && S.q && cfg().tabs) {
+      const keys = ["all"].concat(buildTabs().map((t) => t.key));
+      const at = Math.max(0, keys.indexOf(S.tab));
+      const next = keys[(at + (e.shiftKey ? -1 : 1) + keys.length) % keys.length];
+      e.preventDefault();
+      setTab(next);
+      return;
+    }
     if (!currentItems.length) return;
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      activeIdx = (activeIdx + 1) % currentItems.length;
+    const move = (to) => {
+      activeIdx = to;
       resultsEl.querySelectorAll(".gs-item").forEach((el, i) => {
         el.classList.toggle("active", i === activeIdx);
         if (i === activeIdx) el.scrollIntoView({ block: "nearest" });
       });
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      activeIdx = (activeIdx - 1 + currentItems.length) % currentItems.length;
-      resultsEl.querySelectorAll(".gs-item").forEach((el, i) => {
-        el.classList.toggle("active", i === activeIdx);
-        if (i === activeIdx) el.scrollIntoView({ block: "nearest" });
-      });
-    } else if (e.key === "Enter") {
+    };
+    if (e.key === "ArrowDown") { e.preventDefault(); move((activeIdx + 1) % currentItems.length); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); move((activeIdx - 1 + currentItems.length) % currentItems.length); }
+    else if (e.key === "Enter") {
       e.preventDefault();
       openItem(currentItems[activeIdx]);
       inputEl.blur();
     }
+  }
+
+  /** Start a fresh search session: All tab, or the remembered one if the user asked for that. */
+  function resetTab() {
+    S.forced = false;
+    let t = "all";
+    if (cfg().remember_tab) { try { t = localStorage.getItem("ll_gs_tab") || "all"; } catch {} }
+    S.tab = t;
   }
 
   function openModalPalette(apiFn) {
@@ -291,7 +485,7 @@
       bd.innerHTML = `<div class="gs-modal">
         <div class="gs-modal-head">
           <span class="gs-search-ico">🔍</span>
-          <input type="search" id="gs-modal-input" placeholder="Search everything — pages, settings, transactions, bills, notes, meds…" autocomplete="off" />
+          <input type="search" id="gs-modal-input" placeholder="Search everything: money, tasks, notes, discs, classes…" autocomplete="off" />
           <button type="button" class="icon-btn" id="gs-modal-close" aria-label="Close">✕</button>
         </div>
         <div class="gs-results gs-modal-results" id="gs-modal-results"></div>
@@ -308,6 +502,7 @@
     const mi = bd.querySelector("#gs-modal-input");
     const mr = bd.querySelector("#gs-modal-results");
     mi.value = "";
+    resetTab();
     runSearch("", mr, apiFn);
     requestAnimationFrame(() => mi.focus());
   }
@@ -315,6 +510,7 @@
   function init(opts) {
     onNavigateCb = opts && opts.onNavigate;
     isEnabledCb = (opts && opts.isEnabled) || (() => true);
+    getSettingsCb = (opts && opts.getSettings) || (() => ({}));
     const apiFn = opts && opts.api;
 
     const sbInp = document.getElementById("global-search-input");
@@ -322,6 +518,7 @@
     if (sbInp && sbRes) {
       sbInp.onfocus = () => {
         if (!isEnabledCb()) return;
+        if (!sbInp.value) resetTab();
         runSearch(sbInp.value, sbRes, apiFn);
       };
       sbInp.oninput = () => runSearch(sbInp.value, sbRes, apiFn);
@@ -350,5 +547,5 @@
     });
   }
 
-  window.LifeLedgerGlobalSearch = { init, openPalette: openModalPalette, close: closeAll };
+  window.LifeLedgerGlobalSearch = { init, openPalette: openModalPalette, close: closeAll, categories, cfg, defaults: CFG_DEFAULTS };
 })();

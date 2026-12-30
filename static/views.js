@@ -2863,7 +2863,7 @@ window.PulseViews = (function () {
     const SETTINGS_SEARCH_INDEX = {
       themes: ["dark", "light", "obsidian", "robinhood", "catppuccin", "tokyo night", "dracula", "gruvbox", "apple", "vista", "paper sepia", "ocean breeze", "midnight", "accent", "color", "palette", "border", "radius", "blur", "font", "button shape", "density", "custom css", "theme editor", "wallpaper", "gradient", "sync theme", "theme sync"],
       layouts: ["sidebar", "top bar", "topbar", "bottom bar", "compact", "split", "cards", "reorder", "tab order", "group order", "menu order", "layout preset", "mode", "simple", "basic", "advanced", "analyst", "simple mode home", "home icon hub", "app launcher", "zen focus", "floating dock", "data depth", "depth mode"],
-      customize: ["header buttons", "mode toggle", "mode switcher", "show mode", "hide mode", "enable analyst", "disable analyst", "simple", "basic", "advanced", "analyst", "simple mode", "basic mode", "advanced mode", "analyst mode", "visible depth modes", "data depth", "detail depth", "complexity", "4 modes", "beginner", "expert", "power user", "global search", "search bar", "ctrl+k", "clutter preset", "accessible", "ultra clean", "theme button", "import button", "add button", "show", "hide", "ui", "clutter", "toolbar", "widgets", "badges", "density", "labels", "font scale", "text size", "high contrast", "reduce motion", "simple hints", "hide charts"],
+      customize: ["header buttons", "mode toggle", "mode switcher", "show mode", "hide mode", "enable analyst", "disable analyst", "simple", "basic", "advanced", "analyst", "simple mode", "basic mode", "advanced mode", "analyst mode", "visible depth modes", "data depth", "detail depth", "complexity", "4 modes", "beginner", "expert", "power user", "global search", "search bar", "search categories", "search tabs", "what is searched", "ctrl+k", "clutter preset", "accessible", "ultra clean", "theme button", "import button", "add button", "show", "hide", "ui", "clutter", "toolbar", "widgets", "badges", "density", "labels", "font scale", "text size", "high contrast", "reduce motion", "simple hints", "hide charts"],
       sidebar_style: ["sidebar color", "rename", "nav color", "icon color", "custom names", "menu names", "accent dot"],
       icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png", "pwa icon", "server icon", "sync theme"],
       general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "pizzahouse", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches", "cycle tracker", "period tracker", "diet tracker", "nutrition", "wrapped", "year in review", "smart forms", "form fields", "protect manual", "sync overwrite", "saved suggestions", "autocomplete", "smart detector", "recurring", "auto recognize", "loan payment", "medications", "titration", "dose change", "glp-1", "taper", "supplements", "hydration", "water bottle"],
@@ -3021,7 +3021,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.4.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.5.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -3538,6 +3538,8 @@ window.PulseViews = (function () {
             </button>
           </div>
         </div>
+
+        ${renderGlobalSearchCard(state, settings)}
 
         <form id="customize-ui-form">
           <div class="card mb-16">
@@ -8305,7 +8307,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.4.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.5.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8419,7 +8421,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.4.0")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.5.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9079,7 +9081,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.4.0",
+                  appVersion: diag.app_version || "11.5.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -12416,6 +12418,53 @@ window.PulseViews = (function () {
 
   /** Health & Wellness tab bar: every sub-tab that is on (Overview ... Workouts, Supplements, Meds, Cycle, Diet).
    *  Sub-tabs on the Health page switch in place (data-well-tab); Meds / Cycle / Diet keep their own views (data-nav). */
+  /** Settings → Customize UI: choose which apps and categories global search covers (setting `global_search_json`). */
+  function renderGlobalSearchCard(state, settings) {
+    const GS = window.LifeLedgerGlobalSearch;
+    if (!GS || !GS.categories) return "";
+    const cfg = GS.cfg();
+    const adv = state.mode === "advanced" || state.mode === "analyst";
+    const cats = GS.categories(settings);
+    const groups = [];
+    cats.forEach((c) => {
+      let g = groups.find((x) => x.label === c.group_label);
+      if (!g) { g = { label: c.group_label, rows: [] }; groups.push(g); }
+      g.rows.push(c);
+    });
+    const opt = (key, label, hint) => `<label class="checkbox-row"><input type="checkbox" data-gs-opt="${key}" ${cfg[key] ? "checked" : ""} /> <span>${esc(label)}${hint ? ` <span class="muted" style="font-size:11.5px">${esc(hint)}</span>` : ""}</span></label>`;
+    return `
+        <div class="card mb-16" id="gs-settings-card" style="border-left:4px solid var(--blue)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🔍 Global Search</div>
+              <div class="card-subtitle">Pick which apps and categories the search bar (Ctrl+K) looks through. Results are grouped into tabs, so you can also narrow down while searching. Turning one off only hides it from search; nothing is deleted.</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost btn-sm" data-gs-preset="all">All on</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-gs-preset="used">Only apps I use</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-gs-preset="reset">↺ Defaults</button>
+            </div>
+          </div>
+          <div class="grid g-2" style="gap:6px 18px">
+            ${groups.map((g) => `
+              <div>
+                <div class="muted" style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;margin:8px 0 4px">${esc(g.label)}</div>
+                ${g.rows.map((c) => `<label class="checkbox-row" style="${c.app_off ? "opacity:.55" : ""}"><input type="checkbox" data-gs-cat="${esc(c.key)}" ${c.on ? "checked" : ""} /> <span>${esc(c.icon)} ${esc(c.label)}${c.app_off ? ` <span class="muted" style="font-size:11px">(app is off)</span>` : ""}</span></label>`).join("")}
+              </div>`).join("")}
+          </div>
+          <div style="display:grid;gap:8px;margin-top:12px;border-top:1px solid var(--border-subtle);padding-top:10px">
+            ${opt("tabs", "Show category tabs in results", "All · Transactions · Discs · …")}
+            ${opt("include_done", "Include finished items", "done tasks, retired discs and similar rank lower")}
+            ${adv ? `
+              ${opt("remember_tab", "Remember the last tab across sessions")}
+              ${opt("scope_prefix", "Allow scope prefixes", "type discs: or tx: to jump to a tab")}
+              <label class="checkbox-row"><span>Rows per category on the All tab</span>
+                <select data-gs-num="per_section" style="width:auto">${[1, 2, 3, 4, 5, 6, 8, 10].map((n) => `<option value="${n}" ${cfg.per_section === n ? "selected" : ""}>${n}</option>`).join("")}</select>
+              </label>` : `<div class="muted" style="font-size:11.5px">More options (tab memory, prefixes, rows per category) appear in Advanced and Analyst modes.</div>`}
+          </div>
+        </div>`;
+  }
+
   function renderHealthTabs(state, activeKey, counts) {
     const M = window.LL_MODULES;
     if (!M) return "";
@@ -17614,7 +17663,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.4.0";
+    const appVer = meta.app_version || "11.5.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

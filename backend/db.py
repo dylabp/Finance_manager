@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.4.0"
+APP_VERSION = "13.5.0"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -281,6 +281,7 @@ DEFAULT_SETTINGS = {
     "mode_show_analyst": "true",
     "ui_show_mode_toggle": "true",
     "ui_show_global_search": "true",
+    "global_search_json": "{}",  # which categories global search covers + tab options; see static/search_catalog.json
     "ui_show_category_bar": "true",
     "bug_reporter_enabled": "false",
     "bug_reporter_fab_enabled": "false",
