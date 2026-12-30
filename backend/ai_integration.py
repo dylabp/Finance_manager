@@ -1830,19 +1830,20 @@ def _build_data_glossary_and_digest(conn: sqlite3.Connection, enabled: set[str])
 
     if "transactions" in enabled:
         try:
+            from .analytics import NOT_INVESTMENT_FLOW_SQL as _NIF  # brokerage-internal activity is not income/spending
             for lbl, start_d in (("Last 30d", d30), ("Last 90d", d90), (f"YTD {yr}", yr_start)):
                 inc = float(conn.execute(
-                    "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE date >= ? AND date <= ? AND type IN ('income','deposit','dividend','interest') AND to_account_id IS NULL",
+                    "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE date >= ? AND date <= ? AND type IN ('income','deposit','dividend','interest') AND to_account_id IS NULL AND " + _NIF + "",
                     (start_d, today_s),
                 ).fetchone()[0] or 0)
                 spd = float(conn.execute(
-                    "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE date >= ? AND date <= ? AND type IN ('expense','payment','withdrawal','fee') AND to_account_id IS NULL",
+                    "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE date >= ? AND date <= ? AND type IN ('expense','payment','withdrawal','fee') AND to_account_id IS NULL AND " + _NIF + "",
                     (start_d, today_s),
                 ).fetchone()[0] or 0)
                 cnt = int(conn.execute("SELECT COUNT(*) FROM transactions WHERE date >= ? AND date <= ?", (start_d, today_s)).fetchone()[0] or 0)
                 digest.append(f"- Cashflow ({lbl}, {cnt} tx): Income=${inc:,.2f} | Spending=${spd:,.2f} | Net=${inc - spd:,.2f}")
             top_cats = conn.execute(
-                "SELECT category, COALESCE(SUM(amount), 0) AS s, COUNT(*) AS c FROM transactions WHERE date >= ? AND date <= ? AND type IN ('expense','payment','withdrawal','fee') AND to_account_id IS NULL GROUP BY category ORDER BY s DESC LIMIT 8",
+                "SELECT category, COALESCE(SUM(amount), 0) AS s, COUNT(*) AS c FROM transactions WHERE date >= ? AND date <= ? AND type IN ('expense','payment','withdrawal','fee') AND to_account_id IS NULL AND " + _NIF + " GROUP BY category ORDER BY s DESC LIMIT 8",
                 (d30, today_s),
             ).fetchall()
             if top_cats:

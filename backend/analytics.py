@@ -70,6 +70,50 @@ STANDARD_DEDUCTION_2026: dict[str, float] = {
 SPENDING_TYPES = {"expense", "payment"}
 INCOME_TYPES = {"income", "deposit", "refund"}
 
+# Categories the investment rules (category_packs / db DEFAULT rules) file under type "investment".
+INVESTMENT_CATEGORIES = ("Investment", "401(k) & Retirement", "Crypto")
+
+# SQL twin of cashflow_bucket()'s "ignore" cases, for the few queries that sum in SQL.
+# It leaves a transaction out of income/spending totals when it is brokerage-internal or a
+# bank-side investment contribution (see cashflow_bucket). Keep the two in step (tests/test_spending_breakdown.py).
+_INV_CATS_SQL = ", ".join("'" + c.replace("'", "''") + "'" for c in INVESTMENT_CATEGORIES)
+NOT_INVESTMENT_FLOW_SQL = (
+    "NOT (COALESCE(source, '') = 'plaid_inv' AND category = 'Investment') "
+    f"AND NOT (COALESCE(source, '') = 'plaid' AND type = 'expense' AND COALESCE(manual_override, 0) = 0 AND category IN ({_INV_CATS_SQL}))"
+)
+
+
+def cashflow_bucket(t: dict[str, Any]) -> str:
+    """Which cash-flow total a transaction belongs to: income | spending | invested | transfer | internal.
+
+    Only real income and real spending reach the Spending Breakdown and savings rate:
+    - is_transfer rows (matched account-to-account moves, card payments) are never counted.
+    - type "investment" is money put into investments: counted as "invested", never as spending.
+    - Plaid brokerage activity (source "plaid_inv", category "Investment": buys, sells, rebalances,
+      reinvested dividends, cash moved in/out of the brokerage) is the same money changing form inside
+      the brokerage, so it is "internal" (not income, not spending). Dividends, interest and fees on those
+      accounts keep their own categories and still count.
+    - A Plaid bank-side outflow that an investment rule categorised (e.g. a deposit to a brokerage) was
+      stored as type "expense" because the rule's type was dropped on import; treat it as "invested".
+      Rows the user edited by hand (manual_override) are respected as they are.
+    """
+    if int(_safe_float(t.get("is_transfer"))) == 1:
+        return "transfer"
+    tp = str(t.get("type") or "").lower()
+    src = str(t.get("source") or "").lower()
+    cat = str(t.get("category") or "")
+    if src == "plaid_inv" and cat == "Investment":
+        return "internal"
+    if tp == "investment":
+        return "invested"
+    if tp == "expense" and src == "plaid" and not int(_safe_float(t.get("manual_override"))) and cat in INVESTMENT_CATEGORIES:
+        return "invested"
+    if tp in INCOME_TYPES:
+        return "income"
+    if tp in SPENDING_TYPES:
+        return "spending"
+    return "transfer"
+
 
 def _parse_date(s: str | None) -> dt.date:
     if not s:
@@ -368,7 +412,7 @@ def build_net_worth_series(conn: sqlite3.Connection, range_key: str = "3M") -> l
 
     # Load transactions to reconstruct historical balances when snapshots are sparse & populate income/spending
     tx_rows = conn.execute(
-        "SELECT date, account_id, type, amount, COALESCE(is_transfer, 0) AS is_transfer "
+        "SELECT date, account_id, type, amount, category, source, manual_override, COALESCE(is_transfer, 0) AS is_transfer "
         "FROM transactions WHERE date >= ? AND date <= ? ORDER BY date DESC, id DESC",
         (start.isoformat(), today.isoformat()),
     ).fetchall()
@@ -381,12 +425,11 @@ def build_net_worth_series(conn: sqlite3.Connection, range_key: str = "3M") -> l
             continue
         amt = abs(_safe_float(r["amount"]))
         typ = str(r["type"] or "").lower()
-        is_tr = int(r["is_transfer"] or 0) == 1
-        if not is_tr:
-            if typ in INCOME_TYPES:
-                inc_by_date[ds] += amt
-            elif typ in SPENDING_TYPES:
-                spd_by_date[ds] += amt
+        kind = cashflow_bucket(dict(r))
+        if kind == "income":
+            inc_by_date[ds] += amt
+        elif kind == "spending":
+            spd_by_date[ds] += amt
         aid = int(r["account_id"]) if r["account_id"] is not None else -1
         if aid in acc_rows:
             is_liab = is_liability_type(acc_rows[aid]["type"])
@@ -1439,7 +1482,7 @@ def compute_personalized_insights(conn: sqlite3.Connection, settings: dict[str, 
     # 4. Week-over-week spending check
     def _spend_between(d1: dt.date, d2: dt.date) -> float:
         r = conn.execute(
-            "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE COALESCE(is_transfer, 0) = 0 AND type IN ('expense','payment') AND date BETWEEN ? AND ?",
+            "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE COALESCE(is_transfer, 0) = 0 AND type IN ('expense','payment') AND " + NOT_INVESTMENT_FLOW_SQL + " AND date BETWEEN ? AND ?",
             (d1.isoformat(), d2.isoformat()),
         ).fetchone()
         return _safe_float(r[0] if r else 0.0)
@@ -1483,13 +1526,13 @@ def compute_dashboard(conn: sqlite3.Connection, range_key: str = "3M") -> dict[s
         we = ws + dt.timedelta(days=6)
         inc = _safe_float(
             conn.execute(
-                "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE COALESCE(is_transfer, 0) = 0 AND type IN ('income','deposit','refund') AND date BETWEEN ? AND ?",
+                "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE COALESCE(is_transfer, 0) = 0 AND type IN ('income','deposit','refund') AND " + NOT_INVESTMENT_FLOW_SQL + " AND date BETWEEN ? AND ?",
                 (ws.isoformat(), we.isoformat()),
             ).fetchone()[0]
         )
         spd = _safe_float(
             conn.execute(
-                "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE COALESCE(is_transfer, 0) = 0 AND type IN ('expense','payment') AND date BETWEEN ? AND ?",
+                "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE COALESCE(is_transfer, 0) = 0 AND type IN ('expense','payment') AND " + NOT_INVESTMENT_FLOW_SQL + " AND date BETWEEN ? AND ?",
                 (ws.isoformat(), we.isoformat()),
             ).fetchone()[0]
         )
@@ -1518,7 +1561,7 @@ def compute_dashboard(conn: sqlite3.Connection, range_key: str = "3M") -> dict[s
     # Current week spending by category + budget progress
     cat_spend = conn.execute(
         "SELECT category, SUM(amount) AS total FROM transactions "
-        "WHERE COALESCE(is_transfer, 0) = 0 AND type IN ('expense','payment') AND date BETWEEN ? AND ? "
+        "WHERE COALESCE(is_transfer, 0) = 0 AND type IN ('expense','payment') AND " + NOT_INVESTMENT_FLOW_SQL + " AND date BETWEEN ? AND ? "
         "GROUP BY category ORDER BY total DESC",
         (this_monday.isoformat(), this_sunday.isoformat()),
     ).fetchall()
@@ -1684,23 +1727,21 @@ def compute_metrics(conn: sqlite3.Connection, range_key: str = "3M") -> dict[str
         d = _parse_date(t["date"])
         key = _monday_of(d).isoformat() if use_weekly else d.strftime("%Y-%m-01")
         amt = _safe_float(t["amount"])
-        tp = t["type"]
-        if t.get("is_transfer"):
-            buckets[key]["transfers"] += amt
-        elif tp in INCOME_TYPES:
+        kind = cashflow_bucket(t)
+        if kind == "income":
             buckets[key]["income"] += amt
             total_income += amt
             income_sources[t["category"] or "Other Income"] += amt
-        elif tp in SPENDING_TYPES:
+        elif kind == "spending":
             buckets[key]["spending"] += amt
             total_spending += amt
             cat_spend[t["category"] or "Other"] += amt
             merch = (t.get("merchant") or t.get("description") or "Other").strip()
             merchant_spend[merch] += amt
-        elif tp == "investment":
+        elif kind == "invested":
             buckets[key]["invested"] += amt
             total_invested += amt
-        else:
+        else:  # transfer | internal brokerage activity: in no total
             buckets[key]["transfers"] += amt
 
     trend_series = []
@@ -5840,8 +5881,8 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
             (today_s,),
         ).fetchall()
     ]
-    tx_in = sum(_safe_float(t["amount"]) for t in tx_today if not t.get("is_transfer") and t["type"] in INCOME_TYPES)
-    tx_out = sum(_safe_float(t["amount"]) for t in tx_today if not t.get("is_transfer") and t["type"] in SPENDING_TYPES)
+    tx_in = sum(_safe_float(t["amount"]) for t in tx_today if cashflow_bucket(t) == "income")
+    tx_out = sum(_safe_float(t["amount"]) for t in tx_today if cashflow_bucket(t) == "spending")
 
     # Today's workouts, runs, wellness
     workouts_today = [dict(r) for r in conn.execute("SELECT * FROM wellness_workouts WHERE substr(date, 1, 10) = ? ORDER BY id DESC", (today_s,)).fetchall()] if "wellness" not in disabled else []
@@ -6078,8 +6119,8 @@ def compute_analyst_report(conn: sqlite3.Connection, range_key: str = "3M") -> d
             (start_s, today.isoformat()),
         ).fetchall()
     ]
-    spend_txs = [t for t in txs if not t.get("is_transfer") and t["type"] in SPENDING_TYPES and _safe_float(t["amount"]) > 0]
-    inc_txs = [t for t in txs if not t.get("is_transfer") and t["type"] in INCOME_TYPES and _safe_float(t["amount"]) > 0]
+    spend_txs = [t for t in txs if cashflow_bucket(t) == "spending" and _safe_float(t["amount"]) > 0]
+    inc_txs = [t for t in txs if cashflow_bucket(t) == "income" and _safe_float(t["amount"]) > 0]
 
     spend_vals = sorted(_safe_float(t["amount"]) for t in spend_txs)
     total_spend = sum(spend_vals)
@@ -6147,8 +6188,9 @@ def compute_analyst_report(conn: sqlite3.Connection, range_key: str = "3M") -> d
     for i in range(5, -1, -1):
         ms = _add_months(dt.date(today.year, today.month, 1), -i)
         me = _add_months(ms, 1) - dt.timedelta(days=1)
-        m_inc = sum(_safe_float(r["amount"]) for r in conn.execute("SELECT type, amount FROM transactions WHERE COALESCE(is_transfer, 0) = 0 AND date BETWEEN ? AND ?", (ms.isoformat(), me.isoformat())).fetchall() if r["type"] in INCOME_TYPES)
-        m_spd = sum(_safe_float(r["amount"]) for r in conn.execute("SELECT type, amount FROM transactions WHERE COALESCE(is_transfer, 0) = 0 AND date BETWEEN ? AND ?", (ms.isoformat(), me.isoformat())).fetchall() if r["type"] in SPENDING_TYPES)
+        m_rows = [dict(r) for r in conn.execute("SELECT type, amount, category, source, manual_override, is_transfer FROM transactions WHERE date BETWEEN ? AND ?", (ms.isoformat(), me.isoformat())).fetchall()]
+        m_inc = sum(_safe_float(r["amount"]) for r in m_rows if cashflow_bucket(r) == "income")
+        m_spd = sum(_safe_float(r["amount"]) for r in m_rows if cashflow_bucket(r) == "spending")
         m_net = m_inc - m_spd
         sr = round((m_net / m_inc) * 100.0, 1) if m_inc > 0 else 0.0
         mo_incomes.append(m_inc)

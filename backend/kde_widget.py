@@ -489,12 +489,14 @@ def compute_widget_summary(conn: sqlite3.Connection) -> dict[str, Any]:
     total_debt = round(float(totals.get("debt") or 0), 2)
     net_worth = round(float(totals.get("net_worth") or 0), 2)
 
+    from .analytics import NOT_INVESTMENT_FLOW_SQL  # same totals as the app: no transfers, no brokerage-internal activity
     month_row = conn.execute(
         """SELECT
              COALESCE(SUM(CASE WHEN type IN ('income', 'deposit', 'refund') THEN ABS(amount) ELSE 0 END), 0) AS inc,
              COALESCE(SUM(CASE WHEN type IN ('expense', 'payment') THEN ABS(amount) ELSE 0 END), 0) AS exp
            FROM transactions
-           WHERE date >= ? AND date <= ?""",
+           WHERE COALESCE(is_transfer, 0) = 0 AND """ + NOT_INVESTMENT_FLOW_SQL + """
+             AND date >= ? AND date <= ?""",
         (month_start_iso, today_iso),
     ).fetchone()
     monthly_income = round(float((month_row["inc"] if month_row else 0) or 0), 2)
