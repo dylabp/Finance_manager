@@ -165,6 +165,22 @@ class SearchTests(unittest.TestCase):
                 for col in search._source_columns(s):
                     self.assertIn(col, have, f"{s['table']}.{col}")
 
+    def test_phone_blocks_point_at_real_tabs(self):
+        """Every source says where it lands on the phone, and the tab keys exist in mobile/app.js."""
+        import re
+        app = (ROOT / "mobile" / "app.js").read_text(encoding="utf-8")
+        tabs = set(re.findall(r'^\s*\["([a-z_]+)", "[^"]*", "[^"]*"\],?$', app[app.index("const ALL_MOBILE_TABS"):app.index("const MOBILE_CORE_TABS")], re.M))
+        tabs |= {"plans", "workouts", "more"}
+        for c in search.load_catalog()["categories"]:
+            for s in c["sources"]:
+                m = s.get("m")
+                self.assertTrue(m, f"{c['key']}/{s['table']} has no phone block")
+                if m.get("skip"):
+                    continue
+                self.assertIn(m["nav"]["tab"], tabs, f"{s['table']} nav tab")
+                if m.get("tab"):
+                    self.assertIn(m["tab"], tabs, f"{s['table']} gate tab")
+
     def test_empty_and_injection_like_queries(self):
         self.assertEqual(self.q("")["results"], [])
         self.assertEqual(self.q("'; DROP TABLE notes; --")["results"], [])
