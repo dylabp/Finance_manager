@@ -1,9 +1,9 @@
-# LifeLedger (`v13.8.3`)
+# LifeLedger (`v13.8.4`)
 
 > **Disclaimer:** A personal project built for fun and everyday use by me and my friends. AI was used during development. It is free, local-first and open source (GPL-3.0). Your data stays on your own computer unless you choose self-hosted, end-to-end-encrypted sync.
 
-**Current Version:** `v13.8.3` (SQLite schema `v37`)  
-**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.8.3`, bundles Mobile PWA `v13.8.3` at `/m/`)  
+**Current Version:** `v13.8.4` (SQLite schema `v37`)  
+**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.8.4`, bundles Mobile PWA `v13.8.4` at `/m/`)  
 **Full history:** [CHANGELOG.md](CHANGELOG.md) (or the **Changelog** tab inside the app)
 
 ---
@@ -139,7 +139,8 @@ Each connection is labelled *Working · keep*, *Needs reconnect* or *Extra · sa
 
 Newest first. The full grouped history is in [CHANGELOG.md](CHANGELOG.md).
 
-- **`v13.8.3` (Current)** — Pins and tees you mark during a live round stay in that round; at the finish you choose whether they go on the course (Ask / Always / Never setting), so another player's round on the same course never changes; Collab rooms: anyone can add a pin or tee, only the room leader moves them or picks which is in play; offline finishes are kept and sent when you reconnect; Course sync fixes: two pushes at once no longer lose a pin, admin-decided moves settle instead of re-sending, edits made during a sync are kept, no-op pushes no longer bump the version (`Life_Ledger_Server v11.8.3`).
+- **`v13.8.4` (Current)** — Phone: in-app tabs are now an underlined bar pinned under the header instead of bubble chips (Disc Golf, School, Vehicles, Health, Running, Money, Investments, Work, Metrics, Reminders, Social, Setup Hub, Server Admin); Filters and quick actions keep the chip style, so navigation and page content look different (`Life_Ledger_Server v11.8.4`).
+- **`v13.8.3`** — Pins and tees you mark during a live round stay in that round; at the finish you choose whether they go on the course (Ask / Always / Never setting), so another player's round on the same course never changes; Collab rooms: anyone can add a pin or tee, only the room leader moves them or picks which is in play; offline finishes are kept and sent when you reconnect; Course sync fixes: two pushes at once no longer lose a pin, admin-decided moves settle instead of re-sending, edits made during a sync are kept, no-op pushes no longer bump the version (`Life_Ledger_Server v11.8.3`).
 - **`v13.8.2`** — Phone buttons, chips, header icons, sheets and inputs are at least 44px tall; the Personal Hub no longer ships with a preset website; the Settings audit script checks 44px phone targets (`Life_Ledger_Server v11.8.2`).
 - **`v13.8.1`** — Settings works on narrow windows and phones: the page list folds behind one button, grids no longer overflow, dialogs fit as bottom sheets, and a new "Set up on your computer" list appears on the phone.
 - **`v13.8.0`** — Settings reorganised into six sections (Online & Social, Appearance, Layout & Navigation, Sync & Data, App & System, Apps & Features) with new gathered pages.

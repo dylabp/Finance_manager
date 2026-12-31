@@ -2,6 +2,16 @@
 
 CHANGELOG = [
     {
+        "version": "13.8.4",
+        "date": "2026-12-30",
+        "channel": "release",
+        "title": "Release v13.8.4 — Clear phone subtab bar",
+        "highlights": [
+            "Phone: in-app tabs are now an underlined bar pinned under the header instead of bubble chips (Disc Golf, School, Vehicles, Health, Running, Money, Investments, Work, Metrics, Reminders, Social, Setup Hub, Server Admin)",
+            "Filters and quick actions keep the chip style, so navigation and page content look different",
+        ],
+    },
+    {
         "version": "13.8.3",
         "date": "2026-12-30",
         "channel": "release",
