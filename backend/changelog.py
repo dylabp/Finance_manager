@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "13.6.1",
+        "date": "2026-12-30",
+        "channel": "release",
+        "title": "Release v13.6.1 — AI Assistant looks things up: exact answers from your data",
+        "highlights": [
+            "The AI can now look things up instead of guessing: exact spending and income maths for any date range, the app's own analytics for every module, keyword search, and raw record lookups",
+            "Answers match the app's own screens (transfers and investment moves are excluded from spending exactly like the charts)",
+            "Smaller, smarter briefing that now covers goals, credit, investments, school, vehicles, health, running and today; changes still only go through the Review Queue",
+            "Models that cannot use tools automatically get a bigger briefing with the obvious lookups done up front; lookups show live in the chat and can be switched off in AI tuning",
+        ],
+    },
+    {
         "version": "13.6.0",
         "date": "2026-12-30",
         "channel": "release",

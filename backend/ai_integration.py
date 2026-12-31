@@ -116,6 +116,8 @@ AI_CONFIG_SETTING_KEYS = (
     "ai_keep_alive",
     "ai_history_limit",
     "ai_timeout_sec",
+    "ai_tools_enabled",
+    "ai_tool_rounds",
     "ai_first_token_sec",
     "ai_idle_sec",
     "ai_total_sec",
@@ -1852,6 +1854,12 @@ def _build_data_glossary_and_digest(conn: sqlite3.Connection, enabled: set[str])
         except Exception:
             pass
 
+    try:
+        from . import ai_tools
+
+        digest += ai_tools.headline_lines(conn, get_settings(conn), enabled)
+    except Exception:
+        pass
     return "\n".join(out + (digest if len(digest) > 1 else []))
 
 
@@ -1860,6 +1868,7 @@ def build_context(
     settings: dict[str, str],
     user_prompt: str = "",
     budget_chars: int | None = None,
+    digest_only: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     """`budget_chars` is the room the model's context window leaves for data; it can only lower the budget."""
     depth_key = str(settings.get("ai_context_depth") or "balanced").strip().lower()
@@ -1926,7 +1935,8 @@ def build_context(
         DATA_DOMAINS,
         key=lambda d: (-_score_domain_relevance(d, prompt_lower), d["sensitive"], d["key"]),
     )
-    active_domains = [d for d in ordered if d["key"] in enabled]
+    # digest_only: the model has data tools, so send just the briefing and let it look the rest up.
+    active_domains = [] if digest_only else [d for d in ordered if d["key"] in enabled]
     for d in DATA_DOMAINS:
         if d["sensitive"] and d["key"] not in enabled:
             blocked_sensitive.append(d["key"])
@@ -2087,13 +2097,35 @@ ACTION_SPECS: dict[str, dict[str, Any]] = {
 }
 
 
-def build_system_prompt(context_text: str, settings: dict[str, str] | None = None) -> str:
+def build_system_prompt(context_text: str, settings: dict[str, str] | None = None, tools: bool = False) -> str:
     s = settings or {}
     action_names = ", ".join(sorted(ACTION_SPECS.keys()))
     style_key = str(s.get("ai_response_style") or "balanced").strip().lower()
     style_info = RESPONSE_STYLES.get(style_key) or RESPONSE_STYLES["balanced"]
     custom_inst = str(s.get("ai_custom_instructions") or "").strip()[:1200]
     safe_keys = ", ".join(sorted(SAFE_AI_MUTABLE_SETTINGS))
+    if tools:
+        today = dt.date.today()
+        return (
+            f"You are LifeLedger AI, a personal life & finance assistant inside LifeLedger Desktop. Today is {today.strftime('%A')} {today.isoformat()}."
+            + (f" Currency: {s.get('currency')}." if s.get("currency") else "") + "\n"
+            "HOW TO ANSWER:\n"
+            "- The BRIEFING below has headline numbers. For anything else (a date range, category, merchant, list, trend, record) CALL A TOOL. Never guess or estimate a number you can look up.\n"
+            "- query_transactions = exact spending/income maths. get_module = the app's own analytics (same numbers as its screens). search = find things by keyword. get_records = raw rows. describe_data = what exists.\n"
+            "- Say briefly what you looked at (e.g. \"from your transactions, Mar 1-31\"). If a tool errors or returns nothing, say so; if an area is switched off or blocked, say you can't see it.\n"
+            "- Be specific: exact names, dollar amounts, dates, percentages. Answer as shortly as the question allows.\n"
+            "- You are NOT a licensed financial advisor, tax professional, or doctor.\n"
+            f"RESPONSE STYLE ({style_info[0]}): {style_info[2]}\n"
+            + (f"USER CUSTOM INSTRUCTIONS: {custom_inst}\n" if custom_inst else "")
+            + "CHANGING DATA: only through the propose_actions tool; every proposal waits in the user's Review Queue (with a backup) until they approve. "
+            "Propose only what was asked, or safe additive items (notes, reminders, goals, budgets, shopping items, tasks) for planning requests. "
+            "NEVER propose changing loan/bill payment amounts, balances, APRs, credit limits, due days, medication dosages, or deleting anything unless the user explicitly asked for that exact change. "
+            f"Allowed action_type values: {action_names}. For update_setting the safe keys are: {safe_keys}. "
+            "Updates/deletes need `target_id` from a tool result. set_budget payload: {\"category\": \"Groceries\", \"weekly_limit\": 125}.\n\n"
+            "=== BRIEFING ===\n"
+            f"{context_text}\n"
+            "=== END BRIEFING ==="
+        )
     return (
         "You are LifeLedger AI, a sharp, specific personal life & finance assistant running inside LifeLedger Desktop.\n"
         "You answer accurately using the LIVE ANALYTICS DIGEST, DATA GUIDE, and LifeLedger records below. Never invent numbers, dates, or transactions.\n"
@@ -2584,7 +2616,7 @@ def save_ai_config(body: dict[str, Any]) -> dict[str, Any]:
         if k not in body:
             continue
         v = body[k]
-        if k in ("ai_disclaimer_accepted", "ai_sensitive_disclaimer_accepted", "dev_ai_allow_sensitive_access", "ai_show_thinking", "ai_show_telemetry"):
+        if k in ("ai_disclaimer_accepted", "ai_sensitive_disclaimer_accepted", "dev_ai_allow_sensitive_access", "ai_show_thinking", "ai_show_telemetry", "ai_tools_enabled"):
             updates[k] = "true" if v in (True, 1, "1", "true", "on") else "false"
         elif k == "dev_ai_auto_commit_mode":
             m = str(v or "review_all").strip()
@@ -2644,6 +2676,11 @@ def save_ai_config(body: dict[str, Any]) -> dict[str, Any]:
         elif k == "ai_timeout_sec":
             try:
                 updates[k] = str(max(30, min(240, int(v))))
+            except (TypeError, ValueError):
+                pass
+        elif k == "ai_tool_rounds":
+            try:
+                updates[k] = str(max(1, min(12, int(float(v)))))
             except (TypeError, ValueError):
                 pass
         elif k in ("ai_first_token_sec", "ai_idle_sec", "ai_total_sec"):
@@ -2826,17 +2863,55 @@ def _fit_history(history: list[dict[str, str]], max_tokens: int, cpt: float = _p
     return kept
 
 
+_NO_TOOLS: set[tuple[str, str, str]] = set()  # (provider, base, model) combos that rejected tools this session
+_TOOL_BRIEFING_CHARS = 9000
+
+
+def _msgs_tokens(msgs: list[dict[str, Any]], tools: list[dict[str, Any]] | None, cpt: float) -> int:
+    n = 0
+    for m in msgs:
+        n += _prv.estimate_tokens(str(m.get("content") or ""), cpt) + 6
+        for tc in m.get("tool_calls") or []:
+            n += _prv.estimate_tokens(json.dumps(tc.get("arguments") or {}), cpt) + 12
+    if tools:
+        n += _prv.estimate_tokens(json.dumps(tools), cpt)
+    return n
+
+
+_MONEY_WORDS = re.compile(r"\b(spen[dt]|spending|cost|expens\w*|income|earn\w*|paid|pay|bought|buy|groceries|grocery|restaurant\w*|gas|bills?|budget)\b", re.I)
+
+
+def _retrieval_preface(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], prompt: str, cap: int) -> str:
+    """For models without tool support: run the obvious lookups up front and hand over the results."""
+    from . import ai_tools
+
+    parts: list[str] = []
+    if "transactions" in enabled and _MONEY_WORDS.search(prompt):
+        start = (dt.date.today() - dt.timedelta(days=90)).isoformat()
+        r = ai_tools.run_tool(conn, settings, enabled, "query_transactions", {"start": start, "group_by": "category", "limit": 8}, cap)
+        parts.append(f"[query_transactions since {start}, by category]\n{r['text']}")
+    kws = _extract_keywords(prompt)[:3]
+    if kws:
+        r = ai_tools.run_tool(conn, settings, enabled, "search", {"query": " ".join(kws), "limit": 10}, cap)
+        if r["ok"] and not r["text"].startswith("Nothing found"):
+            parts.append(f"[search “{' '.join(kws)}”]\n{r['text']}")
+    return "\n\n".join(parts)
+
+
 def run_chat_stream(
     conn: sqlite3.Connection,
     body: dict[str, Any],
     cancel: Any = None,
 ) -> Any:
-    """One chat turn as an event stream (see ai_providers for the token/thinking/done shapes).
+    """One chat turn as an event stream.
 
-    Validation problems raise ValueError before the first event. Provider problems are
-    yielded as {"type": "error"} after the user's message is saved. Closing the generator
-    (the client pressed Stop) saves whatever was written so far, marked 'stopped'.
+    Events: start, phase, context, notice, token, thinking, tool_call, tool_result, error, done.
+    Validation problems raise ValueError before the first event. Provider problems are yielded as
+    {"type": "error"} after the user's message is saved. Closing the generator (the client pressed
+    Stop) saves whatever was written so far, marked 'stopped'.
     """
+    from . import ai_tools
+
     ensure_ai_tables(conn)
     settings = get_settings(conn)
     if settings.get("ai_disclaimer_accepted") != "true":
@@ -2863,6 +2938,8 @@ def run_chat_stream(
 
     text_parts: list[str] = []
     think_parts: list[str] = []
+    tool_trace: list[dict[str, Any]] = []
+    proposals: list[dict[str, Any]] = []
     manifest: dict[str, Any] = {}
     window = 0
     saved = False
@@ -2874,29 +2951,36 @@ def run_chat_stream(
         thinking = "".join(think_parts).strip()
         if not text and status == "ok":
             text = "(The model produced no answer. If it spent its whole reply budget thinking, raise “Reply length” in AI settings.)"
-        if not text and not thinking:
+        if not text and not thinking and not tool_trace:
             return 0
         tel = {"provider": prov, "model": mdl, "latency_ms": int((time.monotonic() - t_start) * 1000), "context_window": window}
         cur_m = conn.execute(
-            """INSERT INTO ai_messages (conversation_id, role, content, provider, model, context_manifest_json, thinking_text, telemetry_json, status)
-               VALUES (?, 'assistant', ?, ?, ?, ?, ?, ?, ?)""",
-            (conv_id, text or "(stopped before any text)", prov, mdl, json.dumps(manifest), thinking, json.dumps(tel), status),
+            """INSERT INTO ai_messages (conversation_id, role, content, provider, model, context_manifest_json, thinking_text, telemetry_json, status, tool_trace_json)
+               VALUES (?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (conv_id, text or "(stopped before any text)", prov, mdl, json.dumps(manifest), thinking, json.dumps(tel), status, json.dumps(tool_trace)),
         )
         conn.execute("UPDATE ai_conversations SET provider = ?, model = ?, updated_at = datetime('now') WHERE id = ?", (prov, mdl, conv_id))
         conn.commit()
         return int(cur_m.lastrowid)
 
     inner = None
+    done: dict[str, Any] = {}
+    comp_total = 0
+    prompt_tok_last = 0
+    history: list[dict[str, str]] = []
+    prompt_chars = 0
     try:
         _set_runtime_phase("building_context", busy=True, provider=prov, model=mdl)
         yield {"type": "phase", "phase": "building_context"}
         window, window_src = resolve_window(cfg)
         cfg["num_ctx"] = window
-        reserve = min(int(cfg["max_tokens"]), max(512, window // 2))
+        enabled = get_enabled_domains(settings)
+        key = (prov, cfg["base"], mdl)
+        tools: list[dict[str, Any]] | None = None
+        if str(settings.get("ai_tools_enabled") or "true").lower() != "false" and key not in _NO_TOOLS:
+            tools = ai_tools.tool_specs(enabled) or None
         cpt = _cpt(prov, mdl)
-        base_tokens = _prv.estimate_tokens(build_system_prompt("", settings), cpt) + 120
-        avail = max(600, window - reserve - base_tokens)
-
+        reserve = min(int(cfg["max_tokens"]), max(512, window // 2))
         try:
             hist_lim = max(2, min(40, int(settings.get("ai_history_limit") or 12)))
         except (TypeError, ValueError):
@@ -2906,45 +2990,107 @@ def run_chat_stream(
             "AND COALESCE(status, 'ok') != 'error' ORDER BY id DESC LIMIT ?",
             (conv_id, hist_lim),
         ).fetchall()
-        history = _fit_history([{"role": r["role"], "content": r["content"]} for r in reversed(hist_rows)], int(avail * 0.4), cpt)
-        hist_tokens = sum(_prv.estimate_tokens(m["content"], cpt) + 4 for m in history)
-        ctx_chars = max(2500, int((avail - hist_tokens) * cpt))
-        context_text, manifest = build_context(conn, settings, user_prompt=prompt, budget_chars=ctx_chars)
-        if len(context_text) > ctx_chars * 1.15:
-            context_text = context_text[:ctx_chars] + "\n…(trimmed to fit this model's context window)"
-        manifest.update({
-            "context_window": window,
-            "context_window_source": window_src,
-            "reply_reserve_tokens": reserve,
-            "history_tokens": hist_tokens,
-            "est_tokens": _prv.estimate_tokens(context_text, cpt),
-            "char_count": len(context_text),
-        })
-        sys_prompt = build_system_prompt(context_text, settings)
-        used_tokens = _prv.estimate_tokens(sys_prompt, cpt) + hist_tokens
-        prompt_chars = len(sys_prompt) + sum(len(m["content"]) for m in history)
-        yield {"type": "context", "window": window, "window_source": window_src, "used_tokens": used_tokens, "reserve_tokens": reserve,
-               "domains": len(manifest.get("included_domains") or [])}
+        raw_history = [{"role": r["role"], "content": r["content"]} for r in reversed(hist_rows)]
 
+        def plan(use_tools: bool) -> tuple[str, dict[str, Any], list[dict[str, str]], int, int]:
+            """(system prompt, manifest, history, history tokens, used tokens) sized to the window."""
+            tool_tokens = _prv.estimate_tokens(json.dumps(tools), cpt) if (use_tools and tools) else 0
+            base_tokens = _prv.estimate_tokens(build_system_prompt("", settings, use_tools), cpt) + 120 + tool_tokens
+            avail = max(600, window - reserve - base_tokens)
+            hist = _fit_history(raw_history, int(avail * 0.4), cpt)
+            hist_tokens = sum(_prv.estimate_tokens(m["content"], cpt) + 4 for m in hist)
+            ctx_chars = max(2500, int((avail - hist_tokens) * cpt))
+            if use_tools:
+                ctx_text, man = build_context(conn, settings, user_prompt=prompt, budget_chars=min(ctx_chars, _TOOL_BRIEFING_CHARS), digest_only=True)
+                ctx_chars = min(ctx_chars, _TOOL_BRIEFING_CHARS)
+            else:
+                ctx_text, man = build_context(conn, settings, user_prompt=prompt, budget_chars=ctx_chars)
+            if len(ctx_text) > ctx_chars * 1.15:
+                ctx_text = ctx_text[:ctx_chars] + "\n…(trimmed to fit this model's context window)"
+            man.update({
+                "context_window": window, "context_window_source": window_src, "reply_reserve_tokens": reserve,
+                "history_tokens": hist_tokens, "est_tokens": _prv.estimate_tokens(ctx_text, cpt), "char_count": len(ctx_text),
+                "tools": [t["name"] for t in tools] if (use_tools and tools) else [],
+            })
+            sp = build_system_prompt(ctx_text, settings, use_tools)
+            return sp, man, hist, hist_tokens, _prv.estimate_tokens(sp, cpt) + tool_tokens + hist_tokens
+
+        sys_prompt, manifest, history, hist_tokens, used_tokens = plan(bool(tools))
+        yield {"type": "context", "window": window, "window_source": window_src, "used_tokens": used_tokens, "reserve_tokens": reserve,
+               "domains": len(manifest.get("included_domains") or []), "tools": len(tools or [])}
+        msgs: list[dict[str, Any]] = [{"role": "system", "content": sys_prompt}] + history
+        max_rounds = max(1, min(12, int(float(settings.get("ai_tool_rounds") or 6))))
+        rounds = 0
         _set_runtime_phase("thinking", busy=True, provider=prov, model=mdl)
         yield {"type": "phase", "phase": "waiting_for_model"}
-        msgs = [{"role": "system", "content": sys_prompt}] + history
-        inner = _prv.stream_chat(cfg, msgs, None, cancel)
-        done: dict[str, Any] = {}
-        first = True
-        for ev in inner:
-            et = ev["type"]
-            if et == "token":
-                if first:
-                    first = False
-                    _set_runtime_phase("writing", busy=True, provider=prov, model=mdl)
-                text_parts.append(ev["text"])
-                yield {"type": "token", "text": ev["text"]}
-            elif et == "thinking":
-                think_parts.append(ev["text"])
-                yield {"type": "thinking", "text": ev["text"]}
-            elif et == "done":
-                done = ev
+
+        while True:
+            calls: list[dict[str, Any]] = []
+            round_text: list[str] = []
+            inner = _prv.stream_chat(cfg, msgs, tools, cancel)
+            try:
+                for ev in inner:
+                    et = ev["type"]
+                    if et == "token":
+                        if not round_text and text_parts and not "".join(text_parts[-2:]).endswith("\n"):
+                            text_parts.append("\n\n")
+                            yield {"type": "token", "text": "\n\n"}
+                        if not round_text:
+                            _set_runtime_phase("writing", busy=True, provider=prov, model=mdl)
+                        round_text.append(ev["text"])
+                        text_parts.append(ev["text"])
+                        yield {"type": "token", "text": ev["text"]}
+                    elif et == "thinking":
+                        think_parts.append(ev["text"])
+                        yield {"type": "thinking", "text": ev["text"]}
+                    elif et == "tool_call":
+                        calls.append(ev)
+                    elif et == "done":
+                        done = ev
+            except AIError as exc:
+                if exc.code == "no_tools" and tools and not text_parts and rounds == 0:
+                    # This model can't call tools: fall back to a bigger briefing + lookups run up front.
+                    _NO_TOOLS.add(key)
+                    tools = None
+                    sys_prompt, manifest, history, hist_tokens, used_tokens = plan(False)
+                    pre = _retrieval_preface(conn, settings, enabled, prompt, 2500)
+                    if pre:
+                        sys_prompt += "\n\n=== LOOKUPS ALREADY DONE FOR THIS QUESTION ===\n" + pre
+                    msgs = [{"role": "system", "content": sys_prompt}] + history
+                    yield {"type": "notice", "message": "This model can't use tools, so I'm sending a larger data briefing with the obvious lookups already done."}
+                    yield {"type": "context", "window": window, "window_source": window_src, "used_tokens": used_tokens, "reserve_tokens": reserve,
+                           "domains": len(manifest.get("included_domains") or []), "tools": 0}
+                    continue
+                raise
+            finally:
+                if inner is not None:
+                    inner.close()
+            u = done.get("usage") or {}
+            comp_total += int(u.get("completion_tokens") or 0)
+            prompt_tok_last = int(u.get("prompt_tokens") or prompt_tok_last)
+            if not calls or not tools:
+                break
+            rounds += 1
+            msgs.append({"role": "assistant", "content": "".join(round_text), "tool_calls": [
+                {"id": c["id"], "name": c["name"], "arguments": c["arguments"]} for c in calls]})
+            for c in calls:
+                yield {"type": "tool_call", "id": c["id"], "name": c["name"], "arguments": c["arguments"]}
+                _set_runtime_phase("tool", busy=True, provider=prov, model=mdl)
+                left = window - reserve - _msgs_tokens(msgs, tools, cpt)
+                cap_chars = max(800, min(ai_tools.RESULT_CAP, int(left * cpt * 0.45)))
+                res = ai_tools.run_tool(conn, settings, enabled, c["name"], c["arguments"], cap_chars)
+                proposals.extend(res.get("actions") or [])
+                tool_trace.append({"name": c["name"], "arguments": c["arguments"], "summary": res["summary"], "ok": bool(res["ok"])})
+                yield {"type": "tool_result", "id": c["id"], "name": c["name"], "summary": res["summary"], "ok": bool(res["ok"])}
+                msgs.append({"role": "tool", "tool_call_id": c["id"], "name": c["name"], "content": res["text"]})
+            room_left = window - reserve - _msgs_tokens(msgs, tools, cpt)
+            if rounds >= max_rounds or room_left < 700:
+                # Out of tool budget or window: make the model answer with what it has.
+                tools = None
+                msgs.append({"role": "user", "content": "(System note: no more lookups are available. Answer now with what you have found.)"})
+            _set_runtime_phase("thinking", busy=True, provider=prov, model=mdl)
+            yield {"type": "phase", "phase": "waiting_for_model"}
+        prompt_chars = sum(len(str(m.get("content") or "")) for m in msgs if m["role"] in ("system", "user", "assistant"))
     except GeneratorExit:
         # The client pressed Stop / closed the tab: keep what was written.
         try:
@@ -2961,7 +3107,8 @@ def run_chat_stream(
             _set_runtime_phase("idle", busy=False, provider=prov, model=mdl)
             yield {"type": "error", "code": "cancelled", "message": "Stopped.", "conversation_id": conv_id}
             return
-        _save("error") if (text_parts or think_parts) else None
+        if text_parts or think_parts or tool_trace:
+            _save("error")
         _set_runtime_phase("error", busy=False, provider=prov, model=mdl, error=str(exc)[:240])
         yield {"type": "error", "code": exc.code, "message": str(exc), "conversation_id": conv_id}
         return
@@ -2974,8 +3121,8 @@ def run_chat_stream(
             inner.close()
 
     u = done.get("usage") or {}
-    p_tok = int(u.get("prompt_tokens") or 0)
-    c_tok = int(u.get("completion_tokens") or 0)
+    p_tok = prompt_tok_last
+    c_tok = comp_total
     latency_ms = int((time.monotonic() - t_start) * 1000)
     telemetry = {
         "provider": prov,
@@ -2997,6 +3144,7 @@ def run_chat_stream(
         "context_est_tokens": int(manifest.get("est_tokens") or 0),
         "context_domains": len(manifest.get("included_domains") or []),
         "history_messages": len(history),
+        "tool_calls": len(tool_trace),
         "timestamp": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
     _learn_cpt(prov, mdl, prompt_chars, p_tok)
@@ -3010,7 +3158,8 @@ def run_chat_stream(
     msg_id = _save("ok")
     conn.execute("UPDATE ai_messages SET telemetry_json = ? WHERE id = ?", (json.dumps(telemetry), msg_id))
     conn.commit()
-    actions = parse_and_queue_actions(conn, settings, text, conv_id, msg_id)
+    queue_text = text + (("\n```lifeledger_actions\n" + json.dumps(proposals) + "\n```") if proposals else "")
+    actions = parse_and_queue_actions(conn, settings, queue_text, conv_id, msg_id)
     pending_count = int(conn.execute("SELECT COUNT(*) FROM ai_pending_actions WHERE status = 'pending'").fetchone()[0])
     _set_runtime_phase("idle", busy=False, provider=prov, model=mdl)
     yield {
@@ -3027,6 +3176,7 @@ def run_chat_stream(
             "model": mdl,
             "latency_ms": latency_ms,
             "context_manifest": manifest,
+            "tool_trace": tool_trace,
         },
         "proposed_actions": actions,
         "pending_count": pending_count,

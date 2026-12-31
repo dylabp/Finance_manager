@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -21,6 +22,45 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from backend import ai_integration as ai, db  # noqa: E402
 
 db.init_db(False)
+
+
+def _snap(conn):
+    """Row high-water marks + settings, so this module can leave the shared test DB exactly as it found it."""
+    names = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+    snap = {n: conn.execute(f"SELECT COALESCE(MAX(rowid), 0) FROM {n}").fetchone()[0] for n in names}
+    snap["__settings__"] = {r[0]: r[1] for r in conn.execute("SELECT key, value FROM settings")}
+    return snap
+
+
+def _restore(conn, snap):
+    for n, mx in snap.items():
+        if n != "__settings__":
+            try:
+                conn.execute(f"DELETE FROM {n} WHERE rowid > ?", (mx,))
+            except sqlite3.Error:
+                pass
+    conn.execute("DELETE FROM settings")
+    conn.executemany("INSERT INTO settings (key, value) VALUES (?, ?)", list(snap["__settings__"].items()))
+    conn.commit()
+
+
+_SNAPSHOT: dict = {}
+
+
+def tearDownModule():
+    conn = db.get_conn()
+    try:
+        _restore(conn, _SNAPSHOT)
+    finally:
+        conn.close()
+
+
+def setUpModule():
+    conn = db.get_conn()
+    try:
+        _SNAPSHOT.update(_snap(conn))
+    finally:
+        conn.close()
 
 
 def _ins(conn, table, **cols):

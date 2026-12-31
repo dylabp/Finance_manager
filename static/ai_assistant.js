@@ -102,6 +102,7 @@ window.LifeLedgerAI = (function () {
     if (phase === "thinking") return "🧠 Thinking…";
     if (phase === "waiting_for_model") return "⏳ Waiting for the model…";
     if (phase === "writing") return "✍ Writing…";
+    if (phase === "tool") return "🔎 Looking up your data…";
     if (phase === "queuing_actions") return "⚡ Parsing actions…";
     if (phase === "error") return "⚠ Last call errored";
     return "● Idle";
@@ -323,11 +324,39 @@ window.LifeLedgerAI = (function () {
         </div>` : ""}`;
   }
 
+  const TOOL_ICON = { search: "🔎", query_transactions: "💳", get_accounts: "🏦", get_bills: "🗓", get_budget_status: "📊", get_module: "📈", get_records: "🗂", describe_data: "🧭", propose_actions: "✍" };
+
+  function toolArgsShort(a) {
+    try {
+      const parts = Object.entries(a || {}).filter(([, v]) => v !== "" && v != null).slice(0, 3).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v).slice(0, 24) : String(v).slice(0, 24)}`);
+      return parts.join(", ");
+    } catch { return ""; }
+  }
+
+  function renderToolSteps(steps) {
+    if (!steps || !steps.length) return "";
+    return steps.map((t) => {
+      const icon = TOOL_ICON[t.name] || "🔧";
+      const body = t.state === "running" ? `${esc(t.name)}(${esc(toolArgsShort(t.arguments))})…` : esc(t.summary || t.name);
+      const color = t.ok === false ? "#f59e0b" : "var(--text-secondary)";
+      return `<div style="font-size:11.5px;color:${color};padding:2px 0">${icon} ${body}${t.ok === false ? " ⚠" : ""}</div>`;
+    }).join("");
+  }
+
+  function renderSavedToolTrace(trace) {
+    if (!Array.isArray(trace) || !trace.length) return "";
+    return `<details style="margin:4px 0 8px;background:rgba(59,130,246,0.07);border:1px solid rgba(59,130,246,0.25);border-radius:8px;padding:6px 9px;font-size:11.5px">
+      <summary style="cursor:pointer;font-weight:700;color:#93c5fd">🔎 Looked up ${trace.length} thing${trace.length === 1 ? "" : "s"} in your data</summary>
+      <div style="margin-top:5px">${renderToolSteps(trace.map((t) => ({ ...t, state: "done" })))}</div></details>`;
+  }
+
   function renderLiveBubble() {
     return `
       <div style="display:flex;flex-direction:column;align-items:flex-start;margin-bottom:12px">
         <div style="max-width:86%;min-width:240px;background:var(--surface-2);border:1px dashed rgba(245,158,11,0.55);border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.5">
           <div class="muted" style="font-size:10.5px;margin-bottom:4px"><strong id="ai-live-thinking-bubble">🧠 Thinking…</strong></div>
+          <div id="ai-live-notice" class="muted" style="font-size:11px;margin-bottom:4px"></div>
+          <div id="ai-live-tools"></div>
           <details id="ai-live-think-wrap" style="display:none;margin:4px 0 8px;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.28);border-radius:8px;padding:6px 9px;font-size:11.5px">
             <summary style="cursor:pointer;font-weight:700;color:#c4b5fd">🧠 Thinking process (<span id="ai-live-think-n">0</span> chars)</summary>
             <pre id="ai-live-think" style="margin:6px 0 0;white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto;color:var(--text-secondary)"></pre>
@@ -347,6 +376,10 @@ window.LifeLedgerAI = (function () {
       if (!L) return;
       const txt = document.getElementById("ai-live-text");
       if (txt) txt.innerHTML = L.text ? renderMarkdownLite(stripActionBlocks(L.text)) : "";
+      const tl = document.getElementById("ai-live-tools");
+      if (tl) tl.innerHTML = renderToolSteps(L.tools);
+      const nt = document.getElementById("ai-live-notice");
+      if (nt) nt.textContent = L.notice || "";
       const wrap = document.getElementById("ai-live-think-wrap");
       const s = (_st.boot && _st.boot.settings) || {};
       if (wrap && L.thinking && s.ai_show_thinking !== "false") {
@@ -369,7 +402,7 @@ window.LifeLedgerAI = (function () {
     if (!c) return "";
     const pct = Math.min(100, Math.round((c.used_tokens / Math.max(1, c.window)) * 100));
     return `<div id="ai-ctx-meter" class="muted" style="font-size:10.5px;display:flex;align-items:center;gap:8px" title="Tokens in this request (data briefing + chat history) compared with the model's context window. Room is kept free for the reply.">
-      <span>🧮 Context ~${fmtK(c.used_tokens)} of ${fmtK(c.window)} tokens (${esc(c.window_source)})${c.domains ? ` • ${c.domains} data areas` : ""}</span>
+      <span>🧮 Context ~${fmtK(c.used_tokens)} of ${fmtK(c.window)} tokens (${esc(c.window_source)})${c.tools ? ` • ${c.tools} data tools` : (c.domains ? ` • ${c.domains} data areas` : "")}</span>
       <span style="flex:0 0 90px;height:5px;background:var(--surface-2);border-radius:3px;overflow:hidden"><span style="display:block;height:100%;width:${pct}%;background:${pct > 85 ? "#f59e0b" : "#22c55e"}"></span></span></div>`;
   }
 
@@ -395,6 +428,7 @@ window.LifeLedgerAI = (function () {
                   ${!isUser && m.status === "stopped" ? `<span class="badge badge-yellow">⏹ stopped</span>` : ""}${!isUser && m.status === "error" ? `<span class="badge badge-red">⚠ cut off</span>` : ""}
                   ${!isUser && mf.included_domains ? `<button type="button" class="link-btn" style="font-size:10.5px" data-ai-show-mf="${m.id}">📄 Context: ${mf.included_domains.length} domains (~${mf.est_tokens || 0} tok)</button>` : ""}
                 </div>
+                ${!isUser ? renderSavedToolTrace(m.tool_trace) : ""}
                 ${!isUser && showThink && thinkTxt ? `<details style="margin:4px 0 8px;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.28);border-radius:8px;padding:6px 9px;font-size:11.5px"><summary style="cursor:pointer;font-weight:700;color:#c4b5fd">🧠 Thinking Process (${thinkTxt.length} chars)</summary><pre style="margin:6px 0 0;white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto;color:var(--text-secondary)">${esc(thinkTxt)}</pre></details>` : ""}
                 <div>${renderMarkdownLite(m.content)}</div>
                 ${!isUser && showTel ? fmtTelemetryStrip(tel) : ""}
@@ -886,6 +920,9 @@ window.LifeLedgerAI = (function () {
               ${[["0", "0 (unload immediately)"], ["5m", "5m (default)"], ["15m", "15m"], ["30m", "30m"], ["1h", "1h"]].map(([v, l]) => `<option value="${v}" ${(s.ai_keep_alive || "5m") === v ? "selected" : ""}>${l}</option>`).join("")}
             </select>
           </div>
+          <div class="form-field"><label>Let the AI look things up (data tools)</label>
+            <select id="ai-a-tools"><option value="true" ${s.ai_tools_enabled !== "false" ? "selected" : ""}>On — it fetches exact numbers (recommended)</option><option value="false" ${s.ai_tools_enabled === "false" ? "selected" : ""}>Off — send a bigger briefing instead</option></select></div>
+          <div class="form-field"><label>Max lookups per question (1–12)</label><input type="number" id="ai-a-rounds" min="1" max="12" step="1" value="${esc(s.ai_tool_rounds || "6")}" /></div>
           <div class="form-field"><label>History Messages (2–40)</label><input type="number" id="ai-a-hist" min="2" max="40" step="1" value="${esc(s.ai_history_limit || "12")}" /></div>
           <div class="form-field"><label>Wait for first reply (s, blank = auto)</label><input type="number" id="ai-a-t-first" min="10" max="1800" step="10" placeholder="local 180 / cloud 60" value="${esc(s.ai_first_token_sec || "")}" /></div>
           <div class="form-field"><label>Stop if silent for (s)</label><input type="number" id="ai-a-t-idle" min="10" max="600" step="10" placeholder="60" value="${esc(s.ai_idle_sec || "")}" /></div>
@@ -1255,6 +1292,8 @@ window.LifeLedgerAI = (function () {
           ai_repeat_penalty: Number(document.getElementById("ai-a-rep").value || 1.1),
           ai_keep_alive: document.getElementById("ai-a-keep").value || "5m",
           ai_history_limit: Number(document.getElementById("ai-a-hist").value || 12),
+          ai_tools_enabled: document.getElementById("ai-a-tools").value === "true",
+          ai_tool_rounds: Number(document.getElementById("ai-a-rounds").value || 6),
           ai_first_token_sec: document.getElementById("ai-a-t-first").value,
           ai_idle_sec: document.getElementById("ai-a-t-idle").value,
           ai_total_sec: document.getElementById("ai-a-t-total").value,
@@ -1346,7 +1385,7 @@ window.LifeLedgerAI = (function () {
         _st.sending = true;
         _st.sendStartedAt = Date.now();
         _st.chatError = "";
-        _st.live = { text: "", thinking: "", phase: "building_context" };
+        _st.live = { text: "", thinking: "", phase: "building_context", tools: [], notice: "" };
         _st.abort = new AbortController();
         _st.messages.push({ id: `tmp-${Date.now()}`, role: "user", content: txt });
         repaint(container);
@@ -1365,6 +1404,13 @@ window.LifeLedgerAI = (function () {
             if (m) m.outerHTML = renderCtxMeter();
           }
           else if (e.type === "token") { L.phase = "writing"; L.text += e.text; paintLive(); }
+          else if (e.type === "tool_call") { L.phase = "tool"; L.tools.push({ id: e.id, name: e.name, arguments: e.arguments, state: "running" }); paintLive(); }
+          else if (e.type === "tool_result") {
+            const t = L.tools.find((x) => x.id === e.id && x.state === "running");
+            if (t) { t.state = "done"; t.summary = e.summary; t.ok = e.ok; }
+            L.phase = "waiting_for_model"; paintLive();
+          }
+          else if (e.type === "notice") { L.notice = e.message || ""; paintLive(); }
           else if (e.type === "thinking") { L.thinking += e.text; if (!L.text) L.phase = "thinking"; paintLive(); }
           else if (e.type === "done") finalEv = e;
           else if (e.type === "error") { if (e.code === "cancelled") stopped = true; else _st.chatError = e.message || "Unknown error."; }

@@ -1240,6 +1240,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                                 md["telemetry"] = json.loads(md.pop("telemetry_json", "{}") or "{}")
                             except Exception:
                                 md["telemetry"] = {}
+                            try:
+                                md["tool_trace"] = json.loads(md.pop("tool_trace_json", "[]") or "[]")
+                            except Exception:
+                                md["tool_trace"] = []
                             msgs.append(md)
                         acts = [dict(r) for r in conn.execute("SELECT * FROM ai_pending_actions WHERE conversation_id = ? ORDER BY id ASC", (cid,)).fetchall()]
                         self._send_json({"ok": True, "conversation": dict(c_row), "messages": msgs, "actions": acts})
