@@ -438,6 +438,11 @@ def _trends_net_worth(conn):
     except Exception:
         return []
 
+def _ai_enabled(settings: dict) -> bool:
+    """AI is a regular feature now; the old Developer Mode key still counts (kept in `ai_integration.ai_enabled`)."""
+    return settings.get("feature_ai_assistant_enabled") == "true" or settings.get("dev_ai_integration_enabled") == "true"
+
+
 class PulseHandler(BaseHTTPRequestHandler):
     server_version = "PulseFinance/1.0"
 
@@ -545,11 +550,11 @@ class PulseHandler(BaseHTTPRequestHandler):
         if rel == "ai_assistant.js":
             try:
                 with get_conn() as _ai_conn:
-                    _ai_on = get_settings(_ai_conn).get("dev_ai_integration_enabled") == "true"
+                    _ai_on = _ai_enabled(get_settings(_ai_conn))
             except Exception:
                 _ai_on = False
             if not _ai_on:
-                self._send_error("AI module is disabled. Opt in under Settings -> Developer Mode.", 403)
+                self._send_error("The AI Assistant is turned off. Turn it on in Settings → General & Hub.", 403)
                 return
         file_path = (STATIC_DIR / rel).resolve()
         if not file_path.is_relative_to(STATIC_DIR.resolve()) or not file_path.is_file():
@@ -1185,9 +1190,9 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path.startswith("/api/ai/"):
                     st_ai = get_settings(conn)
-                    if st_ai.get("dev_ai_integration_enabled") != "true":
+                    if not _ai_enabled(st_ai):
                         self._send_json(
-                            {"ok": False, "disabled": True, "error": "Experimental AI Integration is disabled. Opt in under Settings -> Developer Mode."},
+                            {"ok": False, "disabled": True, "error": "The AI Assistant is turned off. Turn it on in Settings → General & Hub."},
                             status=403,
                         )
                         return
@@ -3086,9 +3091,9 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path.startswith("/api/ai/"):
                     st_ai = get_settings(conn)
-                    if st_ai.get("dev_ai_integration_enabled") != "true":
+                    if not _ai_enabled(st_ai):
                         self._send_json(
-                            {"ok": False, "disabled": True, "error": "Experimental AI Integration is disabled. Opt in under Settings -> Developer Mode."},
+                            {"ok": False, "disabled": True, "error": "The AI Assistant is turned off. Turn it on in Settings → General & Hub."},
                             status=403,
                         )
                         return

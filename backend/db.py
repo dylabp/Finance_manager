@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.6.1"
+APP_VERSION = "13.6.2"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -375,6 +375,10 @@ DEFAULT_SETTINGS = {
     "update_restart_prompt_dismissed": "false",
     "dev_ai_integration_enabled": "false",
     "dev_ai_allow_sensitive_access": "false",
+    "feature_ai_assistant_enabled": "false",
+    "ai_sensitive_consent_json": "[]",
+    "ai_cloud_consent_json": "[]",
+    "ai_cloud_sensitive_domains_json": "[]",
     "dev_ai_auto_commit_mode": "review_all",
     "ai_disclaimer_accepted": "false",
     "ai_sensitive_disclaimer_accepted": "false",

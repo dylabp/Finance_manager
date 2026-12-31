@@ -2557,7 +2557,7 @@ window.PulseViews = (function () {
     ["vehicles", "Vehicles", "Vehicles", "Garage, odometer, repeating maintenance & service records"],
     ["schedule", "Home Upkeep", "Life & Assets", "Long-interval home jobs & renewals (lives inside Routines when that is on)"],
     ["notes", "Notes", "Life & Assets", "Folders, tags, account-linked notes & reminders"],
-    ["ai_assistant", "AI Assistant (Dev)", "System", "Experimental opt-in AI module (hardware calculator, Ollama/API setup, all non-sensitive data context, agent review before commits)"],
+    ["ai_assistant", "AI Assistant", "System", "Ask about your money, schedule and health with a local model or your own API key; it looks things up and every change goes through review"],
     ["file_cabinet", "File Cabinet", "Tools & Security", "Virtual filing cabinet for files, scans, PDFs & receipts (local-first, opt-in E2EE sync & double encryption)"],
     ["safe_vault", "Legacy Vault", "Developer", "Legacy encrypted safe (disabled by default — data stays preserved; replaced by File Cabinet)"],
     ["passwords", "Passwords", "Life & Assets", "Zero-knowledge local password manager & generator sharing your vault lock"],
@@ -3021,7 +3021,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.6.1")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.6.2")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8307,7 +8307,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.6.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.6.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8421,7 +8421,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.6.1")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.6.2")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8479,8 +8479,8 @@ window.PulseViews = (function () {
               </div>
             </div>
             <div style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.36);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🤖 Experimental AI Integration (Desktop Only • Lazy-Loaded Opt-In) <span class="badge badge-yellow" style="font-size:9.5px">EXP • OFF BY DEFAULT</span></div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:10px">The AI backend module (<code>backend/ai_integration.py</code>) and UI script (<code>/ai_assistant.js</code>) are <strong>never loaded or downloaded</strong> unless you opt in here. Includes lightweight hardware detection &amp; LLM calculator, step-by-step Ollama setup + model pull, OpenAI-compatible / Anthropic / Gemini API integration (keys saved locally only in <code>ai_local.json</code>, never synced), full non-sensitive data context (sensitive domains blocked unless overridden), automatic pre-AI backups, and agent-style user review before commits.</div>
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🤖 AI Assistant (Desktop Only) <span class="badge badge-yellow" style="font-size:9.5px">OFF BY DEFAULT</span></div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:10px">The AI backend module (<code>backend/ai_integration.py</code>) and UI script (<code>/ai_assistant.js</code>) are <strong>never loaded</strong> unless the AI Assistant is on (also under General &amp; Hub). Includes lightweight hardware detection &amp; LLM calculator, step-by-step Ollama setup + model pull, OpenAI-compatible / Anthropic / Gemini API integration (keys saved locally only in <code>ai_local.json</code>, never synced), full non-sensitive data context (sensitive domains blocked unless overridden), automatic pre-AI backups, and agent-style user review before commits.</div>
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
                 <button type="button" class="btn ${settings.dev_ai_integration_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-ai-integration" data-next-val="${settings.dev_ai_integration_enabled === "true" ? "false" : "true"}">${settings.dev_ai_integration_enabled === "true" ? "🤖 AI Integration: ON (Loaded)" : "🤖 Opt In & Enable AI Integration"}</button>
                 ${settings.dev_ai_integration_enabled === "true" ? `<button type="button" class="btn btn-primary btn-sm" data-goto-view="ai_assistant">🤖 Open AI Assistant →</button>` : ""}
@@ -9081,7 +9081,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.6.1",
+                  appVersion: diag.app_version || "11.6.2",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -16646,7 +16646,7 @@ window.PulseViews = (function () {
       case "metrics": return !dis.has("metrics") || s.feature_trends_enabled === "true";
       case "wrapped": return Boolean(ctx.showWrapped);
       case "dev_plans": return s.dev_plans_tab_enabled === "true"; // same switch as the sidebar entry
-      case "ai_assistant": return s.dev_ai_integration_enabled === "true";
+      case "ai_assistant": return s.feature_ai_assistant_enabled === "true" || s.dev_ai_integration_enabled === "true";
       case "everything": return s.dev_everything_tab_enabled === "true";
       default: return true;
     }
@@ -17663,7 +17663,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.6.1";
+    const appVer = meta.app_version || "11.6.2";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

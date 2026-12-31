@@ -253,7 +253,7 @@ window.LifeLedgerAI = (function () {
   function renderHeader() {
     const s = (_st.boot && _st.boot.settings) || {};
     const pInfo = activeProviderInfo(s);
-    const sensOn = s.dev_ai_allow_sensitive_access === "true" && s.ai_sensitive_disclaimer_accepted === "true";
+    const sensOn = _listSetting(s, "ai_sensitive_consent_json").length > 0 || (s.dev_ai_allow_sensitive_access === "true" && s.ai_sensitive_disclaimer_accepted === "true");
     const autoMode = s.dev_ai_auto_commit_mode || "review_all";
     const showThink = s.ai_show_thinking !== "false";
     const showTel = s.ai_show_telemetry === "true";
@@ -278,11 +278,11 @@ window.LifeLedgerAI = (function () {
       <div class="card" style="margin-bottom:14px;padding:13px 16px;border-left:4px solid ${sensOn ? "#ef4444" : "#10b981"}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <div>
-            <div style="font-weight:800;font-size:15px">🤖 LifeLedger AI Assistant <span class="badge badge-yellow" style="font-size:9.5px">BETA PREP • DEV ONLY</span> <span id="ai-live-phase-pill" class="badge ${activePhase === "error" ? "badge-red" : (_st.sending || rt.busy) ? "badge-yellow" : "badge-green"}" style="font-size:9.5px">${phaseLabel(activePhase)}${elapsedSec ? ` ${elapsedSec}s` : ""}</span></div>
+            <div style="font-weight:800;font-size:15px">🤖 LifeLedger AI Assistant <span id="ai-live-phase-pill" class="badge ${activePhase === "error" ? "badge-red" : (_st.sending || rt.busy) ? "badge-yellow" : "badge-green"}" style="font-size:9.5px">${phaseLabel(activePhase)}${elapsedSec ? ` ${elapsedSec}s` : ""}</span></div>
             <div class="muted" style="font-size:11.5px;margin-top:3px">
               Provider: <strong>${esc(pInfo.label)}</strong> (<code>${esc(pInfo.model)}</code>)
               • ${pInfo.cloud ? '<span style="color:#f59e0b;font-weight:700">☁ Cloud API (leaves device)</span>' : '<span style="color:#10b981;font-weight:700">🔒 Local Only</span>'}
-              • Sensitive Data: <strong style="color:${sensOn ? "#ef4444" : "#10b981"}">${sensOn ? "DEV OVERRIDE ON" : "BLOCKED"}</strong>
+              • Sensitive Data: <strong style="color:${sensOn ? "#ef4444" : "#10b981"}">${sensOn ? "SOME UNLOCKED" : "BLOCKED"}</strong>
               • Commits: <strong style="color:${autoMode === "review_all" ? "#10b981" : "#f59e0b"}">${autoMode === "review_all" ? "Review All" : autoMode}</strong>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:11px">
@@ -310,11 +310,12 @@ window.LifeLedgerAI = (function () {
           <div class="subtabs">${tabs.map(([id, lbl]) => `<button type="button" class="subtab-btn ${_st.tab === id ? "active" : ""}" data-ai-tab="${id}">${lbl}</button>`).join("")}</div>
         </div>
       </div>
+      ${s.ai_disclaimer_accepted === "true" ? renderCloudConsent(pInfo, s) : ""}
       ${s.ai_disclaimer_accepted !== "true" ? `
         <div class="card" style="margin-bottom:14px;border:2px solid #f59e0b;background:rgba(245,158,11,0.08)">
           <h3 style="margin:0 0 6px;color:#fbbf24">⚠ Important AI Disclaimer — Action Required</h3>
           <ul style="margin:0 0 10px 18px;font-size:12.5px;line-height:1.55">
-            <li><strong>Experimental Feature:</strong> Loaded only because you opted in under Developer Mode.</li>
+            <li><strong>Desktop only:</strong> loaded only while the AI Assistant is switched on in Settings.</li>
             <li><strong>Not Professional Advice:</strong> AI outputs are NOT financial, tax, legal, or medical advice. Always verify numbers before acting.</li>
             <li><strong>Privacy:</strong> Local Ollama keeps all prompts on your PC. Cloud APIs (OpenAI/Anthropic/Gemini) transmit the enabled context snapshot to that third-party provider.</li>
             <li><strong>Sensitive Data Blocked by Default:</strong> Passwords, Legacy Vault, File Cabinet, Mail Cache, Cycle/Intimacy logs, and Anger logs are strictly excluded unless you accept a separate Developer Override. Auth tokens &amp; API keys are <em>always</em> hard-blocked.</li>
@@ -673,12 +674,26 @@ window.LifeLedgerAI = (function () {
       </div>`;
   }
 
+  function _listSetting(s, key) {
+    try { const v = JSON.parse((s || {})[key] || "[]"); return Array.isArray(v) ? v.map(String) : []; } catch { return []; }
+  }
+
+  function renderCloudConsent(pInfo, s) {
+    if (!pInfo.cloud || _listSetting(s, "ai_cloud_consent_json").includes(pInfo.id)) return "";
+    return `<div class="card" style="margin-bottom:14px;border:2px solid #f59e0b;background:rgba(245,158,11,0.08)">
+      <h3 style="margin:0 0 6px;color:#fbbf24">☁ This one is online</h3>
+      <p style="margin:0 0 8px;font-size:12.5px;line-height:1.5">${esc(pInfo.label)} runs on someone else's servers. Whatever your question needs (the summary of your data and any lookups) is sent to them. Sensitive areas (cycle, mail, vault index, and so on) are never sent unless you also allow that area for online providers in the Data tab. Passwords, keys and tokens are never sent. For total privacy use a local model.</p>
+      <button type="button" class="btn btn-primary btn-sm" id="ai-btn-cloud-consent">I understand, allow ${esc(pInfo.label)}</button>
+    </div>`;
+  }
+
   function renderDataTab() {
     const s = (_st.boot && _st.boot.settings) || {};
     const doms = (_st.boot && _st.boot.domains) || [];
     const nonSens = doms.filter((d) => !d.sensitive);
     const sens = doms.filter((d) => d.sensitive);
-    const sensOverride = s.dev_ai_allow_sensitive_access === "true" && s.ai_sensitive_disclaimer_accepted === "true";
+    const consented = _listSetting(s, "ai_sensitive_consent_json");
+    const cloudSens = _listSetting(s, "ai_cloud_sensitive_domains_json");
     const autoMode = s.dev_ai_auto_commit_mode || "review_all";
     const hardBlocked = (_st.boot && _st.boot.hard_blocked) || [];
 
@@ -732,21 +747,18 @@ window.LifeLedgerAI = (function () {
         <div style="margin-top:10px"><button type="button" class="btn btn-primary btn-sm" id="ai-btn-save-domains">💾 Save Context Domains &amp; Budget</button></div>
       </div>
 
-      <div class="card" style="border:1px solid ${sensOverride ? "#ef4444" : "var(--border)"};margin-bottom:14px">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-          <div>
-            <h3 style="margin:0;color:${sensOverride ? "#f87171" : "inherit"}">🔴 Sensitive Data Domains (${sensOverride ? "DEV OVERRIDE ACTIVE" : "NO AI ACCESS — BLOCKED"})</h3>
-            <div class="muted" style="font-size:11.5px">Blocked by default. Turning on the override unlocks only the checkboxes you explicitly tick below (zero-knowledge encrypted blobs remain unreadable).</div>
-          </div>
-          <button type="button" class="btn ${sensOverride ? "btn-danger" : "btn-ghost"} btn-sm" id="ai-btn-toggle-sens">${sensOverride ? "🔒 Disable Sensitive Override" : "⚠ Enable Dev Sensitive Override"}</button>
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:7px;opacity:${sensOverride ? "1" : "0.55"}">
-          ${sens.map((d) => `
-            <label class="checkbox-row" style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.28);border-radius:8px;padding:7px 10px;font-size:12px">
-              <input type="checkbox" class="ai-dom-chk" value="${esc(d.key)}" ${d.enabled ? "checked" : ""} ${sensOverride ? "" : "disabled"} />
-              <span style="flex:1">${esc(d.label)}</span>
-              <span class="muted" style="font-size:10.5px">${d.row_count} rows</span>
-            </label>`).join("")}
+      <div class="card" style="border:1px solid ${consented.length ? "#ef4444" : "var(--border)"};margin-bottom:14px">
+        <h3 style="margin:0 0 4px">🔴 Sensitive areas (each one is off until you say so)</h3>
+        <div class="muted" style="font-size:11.5px;margin-bottom:8px">Tick "Let AI see" for just the areas you want. Online providers never see a sensitive area unless you also tick "Online too". Encrypted blobs stay unreadable either way.</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:7px">
+          ${sens.map((d) => d.key === "sensitive_passwords" ? `
+            <div style="background:rgba(239,68,68,0.06);border:1px solid rgba(239,68,68,0.2);border-radius:8px;padding:7px 10px;font-size:12px">
+              <div>${esc(d.label)}</div><div class="muted" style="font-size:10.5px">🔒 Always blocked</div></div>` : `
+            <div style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.28);border-radius:8px;padding:7px 10px;font-size:12px">
+              <div style="display:flex;justify-content:space-between;gap:6px"><span>${esc(d.label)}</span><span class="muted" style="font-size:10.5px">${d.row_count} rows</span></div>
+              <label class="checkbox-row" style="margin-top:4px"><input type="checkbox" class="ai-sens-chk" value="${esc(d.key)}" ${consented.includes(d.key) ? "checked" : ""} /> Let AI see this</label>
+              <label class="checkbox-row" style="${consented.includes(d.key) ? "" : "opacity:.45"}"><input type="checkbox" class="ai-sens-cloud-chk" value="${esc(d.key)}" ${cloudSens.includes(d.key) ? "checked" : ""} ${consented.includes(d.key) ? "" : "disabled"} /> Online providers too</label>
+            </div>`).join("")}
         </div>
       </div>
 
@@ -1133,7 +1145,7 @@ window.LifeLedgerAI = (function () {
     if (showDisc && openModal) {
       showDisc.onclick = () => openModal("LifeLedger AI Disclaimer & Safety", `
         <div style="font-size:13px;line-height:1.55">
-          <p><strong>Experimental Desktop Module:</strong> Loaded on demand only because you opted in under Developer Mode.</p>
+          <p><strong>Desktop module:</strong> loaded on demand only while the AI Assistant is switched on in Settings.</p>
           <p><strong>Accuracy:</strong> LLMs can hallucinate. Not financial, tax, legal, or medical advice.</p>
           <p><strong>Privacy:</strong> Local Ollama keeps all data on this PC. Cloud APIs transmit enabled context to that vendor.</p>
           <p><strong>Sensitive Data:</strong> Passwords, Vault, File Cabinet, Mail, Cycle/Intimacy, and Anger logs stay blocked by default. Auth/crypto/API keys are <em>always</em> hard-blocked.</p>
@@ -1413,7 +1425,7 @@ window.LifeLedgerAI = (function () {
           else if (e.type === "notice") { L.notice = e.message || ""; paintLive(); }
           else if (e.type === "thinking") { L.thinking += e.text; if (!L.text) L.phase = "thinking"; paintLive(); }
           else if (e.type === "done") finalEv = e;
-          else if (e.type === "error") { if (e.code === "cancelled") stopped = true; else _st.chatError = e.message || "Unknown error."; }
+          else if (e.type === "error") { if (e.code === "cancelled") stopped = true; else _st.chatError = String(e.message || "Unknown error.").replace(/^cloud_consent:\s*/, ""); }
         };
         try {
           const res = await fetch("/api/ai/chat/stream", {
@@ -1446,7 +1458,7 @@ window.LifeLedgerAI = (function () {
           }
         } catch (err) {
           if (err && err.name === "AbortError") stopped = true;
-          else _st.chatError = err.message || String(err);
+          else _st.chatError = String(err.message || err).replace(/^cloud_consent:\s*/, "");
         } finally {
           _st.sending = false;
           _st.sendStartedAt = 0;
@@ -1733,24 +1745,45 @@ window.LifeLedgerAI = (function () {
         <div class="muted" style="font-size:12px;margin-bottom:8px">Included: ${(r.manifest.included_domains || []).length} domains • ${r.manifest.char_count} chars (~${r.manifest.est_tokens} tok) • Blocked sensitive: ${(r.manifest.blocked_sensitive_domains || []).length}</div>
         <pre style="font-size:11px;max-height:420px;overflow:auto;background:var(--surface-2);padding:10px;border-radius:8px">${esc(r.preview || "")}</pre>`);
     };
-    const toggleSens = document.getElementById("ai-btn-toggle-sens");
-    if (toggleSens) toggleSens.onclick = async () => {
-      const s = _st.boot.settings || {};
-      const currentlyOn = s.dev_ai_allow_sensitive_access === "true" && s.ai_sensitive_disclaimer_accepted === "true";
-      if (!currentlyOn) {
-        const ok = confirm(
-          "🔴 ENABLE SENSITIVE DATA OVERRIDE?\n\n" +
-          "This unlocks optional AI access toggles for Mail subjects/snippets, File Cabinet metadata, Encrypted Vault counts/kinds, Cycle/Intimacy logs, and Anger logs.\n" +
-          "If using a cloud API, selected sensitive records WILL leave your device!\n" +
-          "Auth tokens, crypto salts, Plaid/Teller keys, Mail passwords, and AI API keys stay ALWAYS hard-blocked.\n\nAccept disclaimer and unlock?"
-        );
-        if (!ok) return;
-        await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_sensitive_disclaimer_accepted: true, dev_ai_allow_sensitive_access: true }) });
-        toast("Sensitive Data Override ENABLED (individual toggles still apply).");
-      } else {
-        await api("/api/ai/config", { method: "POST", body: JSON.stringify({ dev_ai_allow_sensitive_access: false }) });
-        toast("Sensitive Data Override disabled — all sensitive domains blocked.");
-      }
+    container.querySelectorAll(".ai-sens-chk").forEach((chk) => {
+      chk.onchange = async () => {
+        const st = _st.boot.settings || {};
+        let list = _listSetting(st, "ai_sensitive_consent_json");
+        let cloud = _listSetting(st, "ai_cloud_sensitive_domains_json");
+        let domains = ((_st.boot.domains || []).filter((d) => d.enabled).map((d) => d.key));
+        const label = (((_st.boot.domains || []).find((d) => d.key === chk.value) || {}).label) || chk.value;
+        if (chk.checked) {
+          if (!confirm(`Let the AI read "${label}"?\n\nIt stays on this computer when you use a local model. Online providers only get it if you also tick "Online too". You can switch it off any time.`)) { chk.checked = false; return; }
+          list = [...new Set([...list, chk.value])];
+          domains = [...new Set([...domains, chk.value])];
+        } else {
+          list = list.filter((k) => k !== chk.value);
+          cloud = cloud.filter((k) => k !== chk.value);
+          domains = domains.filter((k) => k !== chk.value);
+        }
+        await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_sensitive_consent_json: list, ai_cloud_sensitive_domains_json: cloud, ai_context_domains_json: domains }) });
+        await refreshBootstrap();
+        syncLocalSettings(_st.boot.settings);
+        repaint(container);
+      };
+    });
+    container.querySelectorAll(".ai-sens-cloud-chk").forEach((chk) => {
+      chk.onchange = async () => {
+        let cloud = _listSetting(_st.boot.settings || {}, "ai_cloud_sensitive_domains_json");
+        if (chk.checked) {
+          if (!confirm("Also allow online providers to receive this area? Its rows would leave your computer.")) { chk.checked = false; return; }
+          cloud = [...new Set([...cloud, chk.value])];
+        } else cloud = cloud.filter((k) => k !== chk.value);
+        await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_cloud_sensitive_domains_json: cloud }) });
+        await refreshBootstrap();
+        syncLocalSettings(_st.boot.settings);
+      };
+    });
+    const cloudBtn = document.getElementById("ai-btn-cloud-consent");
+    if (cloudBtn) cloudBtn.onclick = async () => {
+      const st = _st.boot.settings || {};
+      const pi = activeProviderInfo(st);
+      await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_cloud_consent_json: [...new Set([..._listSetting(st, "ai_cloud_consent_json"), pi.id])] }) });
       await refreshBootstrap();
       syncLocalSettings(_st.boot.settings);
       repaint(container);

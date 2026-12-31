@@ -214,11 +214,11 @@
     diet_tracker: ["Diet & Nutrition Tracker", () => "Calories, macros, hydration, 60+ offline foods, fasting timer, trends & TDEE calculator"],
     wrapped: ["Year in Review — Wrapped", () => "Your personal Spotify Wrapped / Apple Music Replay style summary of the year"],
     dev_plans: ["Plans & GitHub Roadmap", () => "Multi-phase feature roadmap synced with Finance_manager & Life_Ledger_Server GitHub Issues"],
-    ai_assistant: ["AI Assistant (Experimental)", () => "Opt-in Desktop AI • Hardware calculator, Ollama/API setup, non-sensitive context, pre-AI backups & review queue"],
+    ai_assistant: ["AI Assistant", () => "Desktop AI • Local model or your own API key, looks things up in your data, every change reviewed first"],
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.6.1"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.6.2"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -3118,7 +3118,7 @@
     const dpOn = stAll.dev_plans_tab_enabled === "true";
     if (dpNavBtn) dpNavBtn.classList.toggle("hidden", !dpOn);
     const aiNavBtn = document.getElementById("nav-ai-assistant-btn");
-    const aiOn = stAll.dev_ai_integration_enabled === "true";
+    const aiOn = stAll.feature_ai_assistant_enabled === "true" || stAll.dev_ai_integration_enabled === "true";
     if (aiNavBtn) aiNavBtn.classList.toggle("hidden", !aiOn);
     if (!aiOn && state.view === "ai_assistant") {
       state.view = "complete_overview";
@@ -3778,8 +3778,8 @@
         await openCommunityModal(_uid, state.socialTab || "feed", state.socialSub || "overview", { host: _host });
       } else if (state.view === "ai_assistant") {
         const c = document.getElementById("content");
-        if (state.meta.settings.dev_ai_integration_enabled !== "true") {
-          if (c) c.innerHTML = `<div class="card"><h3>🤖 AI Integration Disabled</h3><p class="muted">The AI module is not loaded. Opt in under <strong>Settings → Developer Mode</strong>.</p></div>`;
+        if (state.meta.settings.feature_ai_assistant_enabled !== "true" && state.meta.settings.dev_ai_integration_enabled !== "true") {
+          if (c) c.innerHTML = `<div class="card"><h3>🤖 AI Integration Disabled</h3><p class="muted">The AI Assistant is off. Turn it on under <strong>Settings → General &amp; Hub</strong> (Master Control Center → Smart Features).</p></div>`;
         } else {
           if (c) c.innerHTML = `<div class="card muted">Pulling AI Assistant module on demand…</div>`;
           try {
@@ -11538,6 +11538,7 @@
 
         <div class="form-field full" style="border-bottom:1px solid var(--border-subtle);padding:6px 0 4px"><strong>4. v7.0 Smart Features &amp; Modules</strong></div>
         <div class="form-field full" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px">
+          <label class="checkbox-row"><input type="checkbox" name="feature_ai_assistant_enabled" ${(s.feature_ai_assistant_enabled === "true" || s.dev_ai_integration_enabled === "true") ? "checked" : ""} /> 🤖 AI Assistant (ask about your data; local model or your own API key)</label>
           <label class="checkbox-row"><input type="checkbox" name="feature_trends_enabled" ${s.feature_trends_enabled === "true" ? "checked" : ""} /> 📈 Trends tab in Metrics &amp; Trends (changes over time)</label>
           <label class="checkbox-row"><input type="checkbox" name="exp_smart_detectors_enabled" ${s.exp_smart_detectors_enabled === "true" ? "checked" : ""} /> 🛰️ Smart Detectors (bills, dupes, fees)</label>
           <label class="checkbox-row"><input type="checkbox" name="exp_auto_categorize_on_sync" ${s.exp_auto_categorize_on_sync === "true" ? "checked" : ""} /> 🏷️ Auto-categorize on bank sync</label>
@@ -11587,6 +11588,8 @@
         ui_bg_pattern: f.ui_bg_pattern || "none",
         exp_smart_detectors_enabled: formEl.exp_smart_detectors_enabled.checked ? "true" : "false",
         feature_trends_enabled: formEl.feature_trends_enabled.checked ? "true" : "false",
+        feature_ai_assistant_enabled: formEl.feature_ai_assistant_enabled.checked ? "true" : "false",
+        dev_ai_integration_enabled: formEl.feature_ai_assistant_enabled.checked ? "true" : "false",
         exp_auto_categorize_on_sync: formEl.exp_auto_categorize_on_sync.checked ? "true" : "false",
         exp_quick_links_enabled: formEl.exp_quick_links_enabled.checked ? "true" : "false",
         exp_auto_loan_payment_enabled: formEl.exp_auto_loan_payment_enabled.checked ? "true" : "false",
@@ -16098,7 +16101,7 @@ Script.complete();`;
         const nv = devAiBtn.dataset.nextVal || "false";
         if (nv === "true") {
           const ok = confirm(
-            "Opt in to EXPERIMENTAL Desktop AI Integration?\n\n" +
+            "Turn on the AI Assistant?\n\n" +
             "• Only now will the AI backend module and /ai_assistant.js be loaded.\n" +
             "• Local Ollama keeps data on your computer. Cloud APIs send selected context to that provider.\n" +
             "• Sensitive domains (Passwords, Legacy Vault, File Cabinet, Mail, Cycle/Intimacy, Anger) stay BLOCKED by default.\n" +
@@ -16107,7 +16110,7 @@ Script.complete();`;
           if (!ok) return;
         }
         try {
-          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ dev_ai_integration_enabled: nv }) });
+          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ dev_ai_integration_enabled: nv, feature_ai_assistant_enabled: nv }) });
           if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
           updateChrome();
           rerenderSettingsCached();
@@ -25808,7 +25811,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.6.1";
+      s.src = "/ai_assistant.js?v=13.6.2";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

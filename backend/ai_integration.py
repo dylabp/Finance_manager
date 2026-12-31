@@ -1,13 +1,14 @@
-"""Experimental Desktop-Only AI Integration for LifeLedger (zero external deps).
+"""Desktop-Only AI Assistant for LifeLedger (zero external deps).
 
 CRITICAL ISOLATION INVARIANT:
-- This module is ONLY imported when the user explicitly opts in via
-  `dev_ai_integration_enabled == "true"` in Settings -> Developer Mode.
+- This module is ONLY imported when the AI Assistant is switched on
+  (`feature_ai_assistant_enabled`, or the older `dev_ai_integration_enabled` alias).
 - Local API keys live strictly in DATA_DIR/ai_local.json (chmod 0600 on POSIX),
   NEVER in SQLite, backups, sync payloads, or AI prompt context.
 - Sensitive user domains (Passwords, Legacy Vault, File Cabinet, Mail Cache,
-  Cycle/Intimacy logs, Anger logs) are BLOCKED by default unless the user
-  enables the separate Developer override (`dev_ai_allow_sensitive_access`).
+  Cycle/Intimacy logs, Anger logs) are BLOCKED by default; each one opens only after its own
+  consent (`ai_sensitive_consent_json`), and never for cloud unless also ticked
+  (`ai_cloud_sensitive_domains_json`). Passwords can never be consented.
 - Auth secrets, crypto keys, Plaid/Teller/Mail tokens, and AI API keys are
   ALWAYS hard-blocked even when the sensitive override is enabled.
 - Every database mutation proposed by the AI enters `ai_pending_actions` for
@@ -92,6 +93,10 @@ _PULL_JOB: dict[str, Any] = {
 }
 
 AI_CONFIG_SETTING_KEYS = (
+    "feature_ai_assistant_enabled",
+    "ai_sensitive_consent_json",
+    "ai_cloud_consent_json",
+    "ai_cloud_sensitive_domains_json",
     "ai_disclaimer_accepted",
     "ai_sensitive_disclaimer_accepted",
     "ai_context_domains_json",
@@ -1587,11 +1592,50 @@ _DROP_COLS_GENERIC = {
 }
 
 
+def ai_enabled(settings: dict[str, str]) -> bool:
+    """The AI Assistant is a regular feature (`feature_ai_assistant_enabled`); the old Developer Mode
+    switch (`dev_ai_integration_enabled`) still counts so nobody who opted in loses it."""
+    return settings.get("feature_ai_assistant_enabled") == "true" or settings.get("dev_ai_integration_enabled") == "true"
+
+
+# Never selectable, whatever the user ticks: passwords stay out of the AI for good.
+_NEVER_CONSENT = {"sensitive_passwords"}
+
+
+def _json_list(settings: dict[str, str], key: str) -> list[str]:
+    try:
+        v = json.loads(settings.get(key) or "[]")
+    except ValueError:
+        return []
+    return [str(x) for x in v] if isinstance(v, list) else []
+
+
+def _legacy_override(settings: dict[str, str]) -> bool:
+    return settings.get("dev_ai_allow_sensitive_access") == "true" and settings.get("ai_sensitive_disclaimer_accepted") == "true"
+
+
+def sensitive_allowed(settings: dict[str, str], key: str) -> bool:
+    """A sensitive domain is readable only after its own one-time consent (or the old global override)."""
+    if key in _NEVER_CONSENT:
+        return False
+    return key in _json_list(settings, "ai_sensitive_consent_json") or _legacy_override(settings)
+
+
 def _sensitive_override_active(settings: dict[str, str]) -> bool:
-    return (
-        settings.get("dev_ai_allow_sensitive_access") == "true"
-        and settings.get("ai_sensitive_disclaimer_accepted") == "true"
-    )
+    return bool(_json_list(settings, "ai_sensitive_consent_json")) or _legacy_override(settings)
+
+
+def cloud_consented(settings: dict[str, str], provider: str) -> bool:
+    return provider in _json_list(settings, "ai_cloud_consent_json")
+
+
+def apply_cloud_filter(settings: dict[str, str]) -> dict[str, str]:
+    """Copy of `settings` where sensitive domains the user did not also allow for cloud are removed."""
+    allowed = set(_json_list(settings, "ai_cloud_sensitive_domains_json"))
+    keep = [k for k in get_enabled_domains(settings) if not _DOMAIN_BY_KEY[k]["sensitive"] or k in allowed]
+    out = dict(settings)
+    out["ai_context_domains_json"] = json.dumps(sorted(keep))
+    return out
 
 
 def get_enabled_domains(settings: dict[str, str]) -> set[str]:
@@ -1605,9 +1649,7 @@ def get_enabled_domains(settings: dict[str, str]) -> set[str]:
         if not isinstance(parsed, list):
             return {d["key"] for d in DATA_DOMAINS if not d["sensitive"]}
         chosen = set(str(x) for x in parsed if str(x) in _DOMAIN_BY_KEY)
-        if not allow_sens:
-            chosen = {k for k in chosen if not _DOMAIN_BY_KEY[k]["sensitive"]}
-        return chosen
+        return {k for k in chosen if not _DOMAIN_BY_KEY[k]["sensitive"] or sensitive_allowed(settings, k)}
     except Exception:
         return {d["key"] for d in DATA_DOMAINS if not d["sensitive"]}
 
@@ -2616,7 +2658,16 @@ def save_ai_config(body: dict[str, Any]) -> dict[str, Any]:
         if k not in body:
             continue
         v = body[k]
-        if k in ("ai_disclaimer_accepted", "ai_sensitive_disclaimer_accepted", "dev_ai_allow_sensitive_access", "ai_show_thinking", "ai_show_telemetry", "ai_tools_enabled"):
+        if k in ("ai_sensitive_consent_json", "ai_cloud_sensitive_domains_json"):
+            keys = [str(x) for x in (v if isinstance(v, list) else []) if str(x) in _DOMAIN_BY_KEY and _DOMAIN_BY_KEY[str(x)]["sensitive"] and str(x) not in _NEVER_CONSENT]
+            updates[k] = json.dumps(sorted(set(keys)))
+        elif k == "ai_cloud_consent_json":
+            updates[k] = json.dumps(sorted({str(x) for x in (v if isinstance(v, list) else []) if str(x) in SUPPORTED_PROVIDERS}))
+        elif k == "feature_ai_assistant_enabled":
+            on = "true" if v in (True, 1, "1", "true", "on") else "false"
+            updates[k] = on
+            updates["dev_ai_integration_enabled"] = on  # keep the old alias in step so turning it off really turns it off
+        elif k in ("ai_disclaimer_accepted", "ai_sensitive_disclaimer_accepted", "dev_ai_allow_sensitive_access", "ai_show_thinking", "ai_show_telemetry", "ai_tools_enabled"):
             updates[k] = "true" if v in (True, 1, "1", "true", "on") else "false"
         elif k == "dev_ai_auto_commit_mode":
             m = str(v or "review_all").strip()
@@ -2921,6 +2972,10 @@ def run_chat_stream(
         raise ValueError("Prompt cannot be empty.")
     cfg = resolve_cfg(settings)  # ValueError (no model / no key) surfaces before anything is saved
     prov, mdl = cfg["provider"], cfg["model"]
+    if not cfg["local"]:
+        if not cloud_consented(settings, prov):
+            raise ValueError("cloud_consent: This provider is online. Confirm once that your data may be sent to it (AI → Settings), then try again.")
+        settings = apply_cloud_filter(settings)
 
     conv_id = body.get("conversation_id")
     if conv_id:

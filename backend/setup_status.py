@@ -171,6 +171,19 @@ def compute_setup_status(conn: sqlite3.Connection) -> dict[str, Any]:
     else:
         items["bank_sync"] = _st("todo", "Needs a free Plaid account or a server relay first")
 
+    # AI Assistant (desktop only): off until switched on; "ok" once a model or key is picked and the disclaimer is accepted.
+    if not (_is_true(s, "feature_ai_assistant_enabled") or _is_true(s, "dev_ai_integration_enabled")):
+        items["ai_assistant"] = _st("off", "AI Assistant is turned off (Settings → General & Hub)")
+    else:
+        prov = (s.get("ai_active_provider") or "ollama").strip().lower()
+        model_key = {"ollama": "ai_ollama_model", "openai_compat": "ai_openai_model", "anthropic": "ai_anthropic_model", "gemini": "ai_gemini_model"}.get(prov, "ai_ollama_model")
+        if not _is_true(s, "ai_disclaimer_accepted"):
+            items["ai_assistant"] = _st("todo", "Open it and accept the short safety note")
+        elif prov in ("ollama", "openai_compat") and not (s.get(model_key) or "").strip():
+            items["ai_assistant"] = _st("todo", "Pick a model (the Setup tab can find your local one)")
+        else:
+            items["ai_assistant"] = _st("ok", f"Using {prov.replace('_', ' ')}")
+
     imp = _count(conn, "import_logs")
     items["imports"] = _st("ok", f"{_plural(imp, 'file')} imported so far") if imp else _st("todo", "No files imported yet")
 
