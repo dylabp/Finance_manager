@@ -1,9 +1,9 @@
-# LifeLedger (`v13.7.0`)
+# LifeLedger (`v13.8.0`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v13.7.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v11.7.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v13.8.0` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v11.8.0`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -12,7 +12,7 @@
 LifeLedger is an **all-in-one, local-first personal finance & life hub** that runs completely on your Windows PC or Linux computer with **no subscriptions, no cloud tracking, and no accounts required**.
 
 - **Start easy, grow when ready:** Opens in **Basic** mode. Switch anytime to **Simple** (big calm tiles), **Advanced** (full fields & extra controls), or **Analyst** (every chart, ratio & projection) — or click **🧭 Redo Interface Setup** anytime without losing any data.
-- **Turn off anything you don't use:** Open **Settings → General & Hub** (**Master Control Center**) to pick a preset (**Everything On**, **Finance Only**, **Everyday Life**, **Student + Finance**, **Private Local Only**) or toggle any of the **36+ modules** ON/OFF instantly — **zero data is ever deleted**.
+- **Turn off anything you don't use:** Open **Settings → General & Switches** (**Master Control Center**) to pick a preset (**Everything On**, **Finance Only**, **Everyday Life**, **Student + Finance**, **Private Local Only**) or toggle any of the **36+ modules** ON/OFF instantly — **zero data is ever deleted**.
 - **26+ Themes, Every Theme in Light & Dark:** Built-in palettes including **Clean**, **Robinhood**, **Apple Frosted**, **Catppuccin**, **Nord**, **Tokyo Night**, **Dracula**, **Gruvbox**, **Solarized**, **Everforest**, **Rosé Pine**, and **Windows 11 / 10 / 8 / 7 Aero / Vista Aero / XP Luna / 98 Classic** — each with its own **Light (`☀`) and Dark (`☾`)** mode (flip via the inline card/chip switch, clicking the active card again, or the topbar toggle), plus custom colors, custom CSS, and independent mobile layouts.
 - **Built-in My Data & Storage page (for everyone, even non-admins):** Full breakdown of where your data lives (SQLite / `data/` / IndexedDB / Cache Storage / `localStorage` / Sync Server), backup counts & history, category bars, and table-by-table row & byte sizes.
 
@@ -62,7 +62,7 @@ The only launchers in the repo root are `run.sh`, `run.bat` and `app.py`.
 LifeLedger is an **all-in-one, local-first personal finance & life hub** that runs completely on your Windows PC or Linux computer with **no subscriptions, no cloud tracking, and no accounts required**.
 
 - **Start easy, grow when ready:** Opens in **Basic** mode. Switch anytime to **Simple** (big calm tiles), **Advanced** (full fields & extra controls), or **Analyst** (every chart, ratio & projection) — or click **🧭 Redo Interface Setup** anytime without losing any data.
-- **Turn off anything you don't use:** Open **Settings → General & Hub** (**Master Control Center**) to pick a preset (**Everything On**, **Finance Only**, **Everyday Life**, **Student + Finance**, **Private Local Only**) or toggle any of the **36+ modules** ON/OFF instantly — **zero data is ever deleted**.
+- **Turn off anything you don't use:** Open **Settings → General & Switches** (**Master Control Center**) to pick a preset (**Everything On**, **Finance Only**, **Everyday Life**, **Student + Finance**, **Private Local Only**) or toggle any of the **36+ modules** ON/OFF instantly — **zero data is ever deleted**.
 - **26+ Themes, Every Theme in Light & Dark:** Built-in palettes including **Clean**, **Robinhood**, **Apple Frosted**, **Catppuccin**, **Nord**, **Tokyo Night**, **Dracula**, **Gruvbox**, **Solarized**, **Everforest**, **Rosé Pine**, and **Windows 11 / 10 / 8 / 7 Aero / Vista Aero / XP Luna / 98 Classic** — each with its own **Light (`☀`) and Dark (`☾`)** mode (flip via the inline card/chip switch, clicking the active card again, or the topbar toggle), plus custom colors, custom CSS, and independent mobile layouts.
 - **Built-in My Data & Storage page (for everyone, even non-admins):** Full breakdown of where your data lives (SQLite / `data/` / IndexedDB / Cache Storage / `localStorage` / Sync Server), backup counts & history, category bars, and table-by-table row & byte sizes.
 
@@ -90,7 +90,7 @@ The **Portable ZIP** (`lifeledger-portable.zip`) is the easiest and most reliabl
 
 ### First Launch & Redoing Setup
 - Sample data lets you explore safely first. Click **Start fresh** at the bottom-left anytime to remove sample data, pick starter categories (**Clean Slate**, **Basic**, **Advanced**, **Max Power**), and import existing CSV/JSON backups.
-- Want to change layout, theme, data depth, or household setup later? Click **🧭 Redo Interface Setup** in **Settings → General & Hub**, **Settings → Themes & Layouts**, or **Mobile Settings** — **100% of your data stays untouched**.
+- Want to change layout, theme, data depth, or household setup later? Click **🧭 Redo Interface Setup** in **Settings → General & Switches**, **Settings → Themes & Layouts**, or **Mobile Settings** — **100% of your data stays untouched**.
 - Back up everything via **Export Backup (.json)** in the sidebar, or turn on automatic local snapshots in **Settings → Backups**.
 
 ---
@@ -173,7 +173,7 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 - **Does my data leave my computer?** No. Everything lives in local SQLite (`data/pulse_finance.db`). Cloud Sync, Mail, Plaid, Stock Prices, Garmin, and Calendar Feeds are all 100% opt-in.
 - **What is the difference between Local Household Members and Linked Online Accounts?** Open **👥 Household**: **Local Members** are profiles inside your single encrypted account (100% offline, assign owners/splits across modules). **Linked Online Accounts** connect two separate user logins on the same `Life_Ledger_Server`. You can pick **Solo (Off)**, **Local**, **Online**, or **Both**.
-- **How do I redo the layout/theme setup without deleting data?** Click **🧭 Redo Interface Setup** in **Settings → General & Hub**, **Settings → Themes & Layouts**, or **Mobile Settings**. It only changes UI layout, depth, theme, and household mode.
+- **How do I redo the layout/theme setup without deleting data?** Click **🧭 Redo Interface Setup** in **Settings → General & Switches**, **Settings → Themes & Layouts**, or **Mobile Settings**. It only changes UI layout, depth, theme, and household mode.
 - **Can I use a 4-digit PIN for my Safe & Password Vault?** Yes (`4+` chars) — or link the Vault directly to your **Online Account key** so it auto-unlocks when signed in. You will see a clear brute-force warning before accepting a short PIN.
 - **Auto-unlock vs. separate master passphrase?** In **Mode A (Single-Password)**, signing in derives `auth_hash` + RAM-only `vault_key` client-side and auto-unlocks your E2EE vault and account-linked **Lockdown Ledger**. In **Mode B (Two-Password)**, you still unlock E2EE & Lockdown Ledger with your separate Master Passphrase (unless you opt in to saving a non-extractable device key handle).
 - **What if I forget my password/passphrase?** Use your **32-character Recovery Key** (legacy 16–24 word phrases still work). Email password resets restore server login only and cannot decrypt your vault without your Recovery Key. If you lost both, choose **Wipe & Reset Vault** to archive old blobs and start fresh.
@@ -198,7 +198,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v13.7.0` (Current)** — New optional plugin loader (off by default): private apps, views, settings panels and routes live in a folder outside the repos, so updates never touch them; Desktop: Home tile, optional sidebar entry, plugin view and Settings, General & Hub, Plugins card; phone: Hub tile and Settings, Plugins page; Plugins use only a small ctx API, run isolated (a broken plugin never affects the app), and keep errors out of the browser; release and zip guards keep plugin files out of the public repos; docs/PLUGINS.md and a copy-and-edit example plugin (`Life_Ledger_Server v11.7.0`).
+- **`v13.8.0` (Current)** — Settings now has six sections on desktop and phone: Online & Social, Appearance, Layout & Navigation, Sync & Data, App & System, Apps & Features; New pages gathered from scattered cards: Top Bar & Menus, Text & Accessibility, Search, Detail Modes, Home Screen, AI Assistant and Plugins; the old Customize UI page redirects; Fixed the phone Global Search settings page and Bug Reporter page, which failed to open (`Life_Ledger_Server v11.8.0`).
+- **`v13.7.0`** — New optional plugin loader (off by default): private apps, views, settings panels and routes live in a folder outside the repos, so updates never touch them; Desktop: Home tile, optional sidebar entry, plugin view and Settings, General & Hub, Plugins card; phone: Hub tile and Settings, Plugins page; Plugins use only a small ctx API, run isolated (a broken plugin never affects the app), and keep errors out of the browser; release and zip guards keep plugin files out of the public repos; docs/PLUGINS.md and a copy-and-edit example plugin (`Life_Ledger_Server v11.7.0`).
 - **`v13.6.3`** — Daily, weekly and monthly AI automations actually run by themselves while the AI Assistant is on; if your local model is asleep they quietly try again later; Anything an automation wants to change still waits in the Review Queue; Three new ready-made prompts that look up exact numbers: spending this month vs last, what is due in 7 days, and a money check-up (`Life_Ledger_Server v11.6.3`).
 - **`v13.6.2`** — The AI Assistant moved out of Developer Mode: switch it on in Settings → General & Hub (anyone who had it on keeps it) and find it in the Setup Hub; Each sensitive area (cycle, mail, file cabinet, vault index, anger log) now has its own switch with its own confirmation; passwords stay blocked for good; Online providers need a one-time OK before they receive anything, and never get a sensitive area unless you also allow it for online use; Removed the Experimental labels (`Life_Ledger_Server v11.6.2`).
 - **`v13.6.1`** — The AI can now look things up instead of guessing: exact spending and income maths for any date range, the app's own analytics for every module, keyword search, and raw record lookups; Answers match the app's own screens (transfers and investment moves are excluded from spending exactly like the charts); Smaller, smarter briefing that now covers goals, credit, investments, school, vehicles, health, running and today; changes still only go through the Review Queue; Models that cannot use tools automatically get a bigger briefing with the obvious lookups done up front; lookups show live in the chat and can be switched off in AI tuning (`Life_Ledger_Server v11.6.1`).

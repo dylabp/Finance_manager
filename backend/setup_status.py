@@ -173,7 +173,7 @@ def compute_setup_status(conn: sqlite3.Connection) -> dict[str, Any]:
 
     # AI Assistant (desktop only): off until switched on; "ok" once a model or key is picked and the disclaimer is accepted.
     if not (_is_true(s, "feature_ai_assistant_enabled") or _is_true(s, "dev_ai_integration_enabled")):
-        items["ai_assistant"] = _st("off", "AI Assistant is turned off (Settings → General & Hub)")
+        items["ai_assistant"] = _st("off", "AI Assistant is turned off (Settings → App & System → AI Assistant)")
     else:
         prov = (s.get("ai_active_provider") or "ollama").strip().lower()
         model_key = {"ollama": "ai_ollama_model", "openai_compat": "ai_openai_model", "anthropic": "ai_anthropic_model", "gemini": "ai_gemini_model"}.get(prov, "ai_ollama_model")

@@ -2731,8 +2731,25 @@ window.PulseViews = (function () {
       ${groupsHtml || `<div class="card"><div class="muted">${loading ? "Loading…" : "Nothing matches this filter."}</div></div>`}`;
   }
 
+  /** Settings page ids that are not pages of their own:
+   *  - `customize` is the old Customize UI page, now split into Top Bar & Menus / Text & Accessibility / Search / Detail Modes.
+   *  - `{tab, sub}` entries are sidebar shortcuts straight to one in-page sub-tab (General's Optional Modules, Health & Disc Golf; Setup Hub's Look per Section). */
+  const SETTINGS_TAB_ALIAS = {
+    customize: { tab: "topbar" },
+    general_modules: { tab: "general", sub: "modules" },
+    general_tracking: { tab: "general", sub: "tracking" },
+    look_sections: { tab: "region_setup", sub: "look" },
+  };
+
   function renderSettings(settings, rules, budgets, categories, importLogs, diagnostics, state, categoryObjs = []) {
-    const tab = (state && state.settingsTab) || "general";
+    // Old page ids and "shortcut" sidebar entries resolve to a real page (+ optional in-page sub-tab).
+    let tab = (state && state.settingsTab) || "general";
+    if (SETTINGS_TAB_ALIAS[tab]) {
+      const _al = SETTINGS_TAB_ALIAS[tab];
+      if (_al.sub && state) state.settingsSub = Object.assign({}, state.settingsSub || {}, { [_al.tab]: _al.sub });
+      tab = _al.tab;
+      if (state) state.settingsTab = tab;
+    }
     const diag = diagnostics || {};
     const tableCounts = diag.table_counts || {};
     const disabledSet = new Set((settings.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
@@ -2746,85 +2763,86 @@ window.PulseViews = (function () {
       life: ["Life & Misc", "badge-neutral"],
     };
 
+    // Six top-level sections. Same names and order on the phone (mobile/app.js, Settings root).
     const SETTINGS_GROUPS = [
       {
-        label: "Look & Feel",
+        label: "Online & Social",
+        items: [
+          ["online_account", "👤", "Account & Sign-in"],
+          ["social", "🌐", "Social & Friends"],
+          ["joint", "👥", "Household & Shared"],
+          ["privacy", "🕵️", "Privacy Center"],
+          ["lockdown", "🛡️", "Lockdown Ledger"],
+        ],
+      },
+      {
+        label: "Appearance",
         items: [
           ["themes", "🎨", "Themes"],
-          ["layouts", "🧩", "Layouts"],
-          ["customize", "🎛", "Customize UI"],
-          ["sidebar_style", "🎨", "Sidebar Colors & Names"],
           ["icons", "🖼️", "Icons"],
+          ["accessibility", "♿", "Text & Accessibility"],
+          ["look_sections", "🎛", "Look per App"],
         ],
       },
       {
-        label: "Home & Sections",
+        label: "Layout & Navigation",
+        items: [
+          ["layouts", "🧩", "App Layout"],
+          ["sidebar_style", "🧭", "Sidebar"],
+          ["topbar", "🔝", "Top Bar & Menus"],
+          ["home", "🏠", "Home Screen"],
+          ["search", "🔍", "Search"],
+          ["sections", "🗂", "Show / Hide Apps"],
+        ],
+      },
+      {
+        label: "Sync & Data",
         items: [
           ["region_setup", "🧭", "Setup Hub"],
-          ["general", "⚙", "General & Hub"],
-          ["sections", "🗂", "Turn Sections On/Off"],
-          ["widgets", "🧩", "Widgets"],
+          ["sync", "☁", "Cloud Sync (E2EE)"],
+          ["bank_sync", "🏦", "Bank Sync (Plaid)"],
+          ["iphone", "📱", "iPhone, Apple Card & Shortcuts"],
+          ["imports", "⇪", "Imports"],
+          ["backups", "💾", "Backups & Export"],
+          ["storage", "💽", "My Data & Storage"],
+          ["protected", "🔒", "Protected Data"],
+          ["repair", "🩺", "Repair"],
         ],
       },
       {
-        label: "Money",
+        label: "App & System",
         items: [
-          ["finance", "💳", "Finance, Subs & Credit"],
-          ["bank_sync", "🏦", "Bank Sync (Free • Plaid)"],
-          ["income", "💼", "Taxes & Work"],
-          ["gig_work", "🚗", "Gig Work & Mileage"],
+          ["updates", "🔄", "Updates"],
+          ["notifications", "🔔", "Notifications"],
+          ["widgets", "🧩", "Widgets"],
+          ["ai", "🤖", "AI Assistant"],
+          ["plugins", "🧰", "Plugins"],
+          ["advanced", "🛠", "Advanced & Server"],
+          ["developer", "🧪", "Developer Mode"],
+          ["bug_reporter", "🐛", "Bug Reporter"],
+          ["about", "ℹ", "About & Help"],
+        ],
+      },
+      {
+        label: "Apps & Features",
+        items: [
+          ["general", "⚙", "General & Switches"],
+          ["general_modules", "🧩", "Optional Modules"],
+          ["general_tracking", "♥", "Health & Disc Golf"],
+          ["modes", "🎚", "Detail Modes"],
+          ["integrations", "🔗", "Integrations"],
+          ["finance", "💳", "Money: Subs & Credit"],
           ["categories", "🏷", "Categories"],
           ["rules", "📋", "Auto-Categorize Rules"],
-          ["imports", "⇪", "Imports"],
           ["graphs", "📈", "Graphs"],
-        ],
-      },
-      {
-        label: "Notifications & Connections",
-        items: [
-          ["notifications", "🔔", "Notifications"],
+          ["income", "💼", "Taxes & Work"],
+          ["gig_work", "🚗", "Gig Work & Mileage"],
           ["mail", "✉", "Mail"],
-          ["integrations", "🔗", "Integrations"],
-          ["iphone", "📱", "iPhone & Automations"],
-        ],
-      },
-      {
-        label: "Account & Sync",
-        items: [
-          ["online_account", "👤", "Online Account"],
-          ["sync", "☁", "Cloud Sync (E2EE)"],
-          ["joint", "👥", "Household & Shared"],
-          ["social", "🌐", "Social & Sharing"],
-        ],
-      },
-      {
-        label: "Privacy & Security",
-        items: [
-          ["privacy", "🕵️", "Privacy Center"],
-          ["protected", "🔒", "Protected Data"],
-          ["lockdown", "🛡️", "Lockdown Ledger"],
           ["vault", "🔐", "Safe & Vault"],
         ],
       },
-      {
-        label: "Data & Backups",
-        items: [
-          ["backups", "💾", "Backups"],
-          ["storage", "💽", "Cloud Storage & Quota"],
-        ],
-      },
-      {
-        label: "System",
-        items: [
-          ["updates", "🔄", "Updates"],
-          ["advanced", "🛠", "Advanced & Server"],
-          ["repair", "🩺", "Repair"],
-          ["developer", "🧪", "Developer Mode"],
-          ["bug_reporter", "🐛", "Bug Reporter"],
-          ["about", "ℹ", "About & Features"],
-        ],
-      },
     ];
+    const SETTINGS_GROUP_DEFAULT_ORDER = SETTINGS_GROUPS.map((g) => g.label);
     let activeGroupLabel = "Settings";
     let activeTabLabel = tab;
     let activeTabIcon = "⚙";
@@ -2854,16 +2872,34 @@ window.PulseViews = (function () {
     if (tab in MASTER_TAB_GATES && !MASTER_TAB_GATES[tab]) {
       tab = "general";
     }
+    // A page is "active" when it is the open page; shortcut entries (Optional Modules, Health & Disc Golf, Look per App)
+    // are active only while their sub-tab is showing, and their parent page only while it is not.
+    const _curSub = (state && state.settingsSub && state.settingsSub[tab]) || null;
+    const navIsActive = (id) => {
+      const al = SETTINGS_TAB_ALIAS[id];
+      if (al && al.sub) return tab === al.tab && _curSub === al.sub;
+      if (tab !== id) return false;
+      return !Object.values(SETTINGS_TAB_ALIAS).some((k) => k.tab === id && k.sub && k.sub === _curSub);
+    };
     SETTINGS_GROUPS.forEach((grp) => {
       grp.items.forEach(([id, ico, lbl]) => {
-        if (id === tab) { activeGroupLabel = grp.label; activeTabLabel = lbl; activeTabIcon = ico; }
+        if (navIsActive(id)) { activeGroupLabel = grp.label; activeTabLabel = lbl; activeTabIcon = ico; }
       });
     });
 
     const SETTINGS_SEARCH_INDEX = {
       themes: ["dark", "light", "obsidian", "robinhood", "catppuccin", "tokyo night", "dracula", "gruvbox", "apple", "vista", "paper sepia", "ocean breeze", "midnight", "accent", "color", "palette", "border", "radius", "blur", "font", "button shape", "density", "custom css", "theme editor", "wallpaper", "gradient", "sync theme", "theme sync"],
       layouts: ["sidebar", "top bar", "topbar", "bottom bar", "compact", "split", "cards", "reorder", "tab order", "group order", "menu order", "layout preset", "mode", "simple", "basic", "advanced", "analyst", "simple mode home", "home icon hub", "app launcher", "zen focus", "floating dock", "data depth", "depth mode"],
-      customize: ["header buttons", "mode toggle", "mode switcher", "show mode", "hide mode", "enable analyst", "disable analyst", "simple", "basic", "advanced", "analyst", "simple mode", "basic mode", "advanced mode", "analyst mode", "visible depth modes", "data depth", "detail depth", "complexity", "4 modes", "beginner", "expert", "power user", "global search", "search bar", "search categories", "search tabs", "what is searched", "ctrl+k", "clutter preset", "accessible", "ultra clean", "theme button", "import button", "add button", "show", "hide", "ui", "clutter", "toolbar", "widgets", "badges", "density", "labels", "font scale", "text size", "high contrast", "reduce motion", "simple hints", "hide charts"],
+      topbar: ["header buttons", "top bar", "topbar", "header", "menu", "menus", "file menu", "dropdown", "⋯ menu", "more menu", "mode switcher", "show mode", "hide mode", "theme button", "import button", "add button", "add entry", "subtitle", "category bar", "category menu", "top nav", "nav pills", "sidebar headers", "zone dividers", "footer", "privacy footer", "export backup button", "greeting", "show", "hide", "clutter", "toolbar"],
+      accessibility: ["accessible", "accessibility", "text size", "font scale", "high contrast", "focus outline", "reduce motion", "simple hints", "hide charts", "clutter preset", "ultra clean", "balanced", "power user", "ui", "density", "labels", "badges"],
+      modes: ["mode", "modes", "simple", "basic", "advanced", "analyst", "simple mode", "basic mode", "advanced mode", "analyst mode", "visible depth modes", "data depth", "detail depth", "complexity", "4 modes", "beginner", "expert", "power user", "enable analyst", "disable analyst", "mode switcher"],
+      search: ["global search", "search bar", "search scope", "search categories", "search tabs", "what is searched", "include finished", "ctrl+k", "command palette", "search everything"],
+      home: ["home", "home screen", "home tiles", "launcher", "app launcher", "icon hub", "shortcuts", "sub shortcuts", "pin", "pinned", "start page", "default view", "startup view", "simple home"],
+      ai: ["ai", "ai assistant", "assistant", "ollama", "local model", "api key", "openai", "claude", "anthropic", "llm", "chat", "opt in", "enable ai", "privacy ai", "blocked domains"],
+      plugins: ["plugin", "plugins", "add-on", "addon", "extension", "private", "custom", "plugins folder", "loader"],
+      general_modules: ["optional modules", "modules", "cycle tracker", "period tracker", "diet tracker", "wrapped", "year in review", "smart forms", "form fields", "saved suggestions", "autocomplete", "previews", "protect manual", "sync overwrite"],
+      general_tracking: ["health", "wellness", "medications", "titration", "supplements", "hydration", "water bottle", "sleep", "steps", "weight", "mood", "disc golf", "live round", "gps", "scramble", "tee", "pin"],
+      look_sections: ["look per app", "look per section", "section layout", "section color", "accent", "layout per section", "wizard", "customize app"],
       sidebar_style: ["sidebar color", "rename", "nav color", "icon color", "custom names", "menu names", "accent dot"],
       icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png", "pwa icon", "server icon", "sync theme"],
       general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "pizzahouse", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches", "cycle tracker", "period tracker", "diet tracker", "nutrition", "wrapped", "year in review", "smart forms", "form fields", "protect manual", "sync overwrite", "saved suggestions", "autocomplete", "smart detector", "recurring", "auto recognize", "loan payment", "medications", "titration", "dose change", "glp-1", "taper", "supplements", "hydration", "water bottle"],
@@ -2899,7 +2935,7 @@ window.PulseViews = (function () {
       about: ["about", "features", "feature list", "version", "architecture", "security", "disclaimers", "zero knowledge", "e2ee", "setup wizard", "guided setup", "help", "everything", "documentation", "readme"],
     };
 
-    const ADV_SETTINGS_TABS = new Set(["customize", "sidebar_style", "graphs", "lockdown", "rules", "sync", "advanced", "developer"]);
+    const ADV_SETTINGS_TABS = new Set(["topbar", "modes", "sidebar_style", "graphs", "lockdown", "rules", "sync", "advanced", "developer"]);
     const showAllSettings = (state && (state.mode === "advanced" || state.mode === "analyst" || state.showAllSettings)) || ADV_SETTINGS_TABS.has(tab);
     const devModeVisible = true;
     const curSearchQ = (state && state.settingsSearch || "").trim();
@@ -2936,7 +2972,13 @@ window.PulseViews = (function () {
     const SETTINGS_TAB_INTRO = {
       themes: ["Change the colors and overall look of the app.", "Pick a theme and light/dark mode — everything else is optional fine-tuning."],
       layouts: ["Choose how the app is arranged: sidebar, top bar, bottom dock or the icon Home screen.", "Most people keep the default. You can switch back anytime."],
-      customize: ["Fine-tune header buttons and which modes (Simple / Basic / Advanced / Analyst) you can switch between.", "Safe to skip."],
+      topbar: ["Choose which buttons and menus show in the header bar, the ⋯ menu, the category bar and the sidebar footer.", "Everything here is cosmetic: hiding a button never removes the feature."],
+      accessibility: ["Make text bigger, calm motion and pick a quick preset from minimal to power-user.", "Safe to skip."],
+      search: ["Pick which apps and categories the Search bar (Ctrl+K) looks through.", "The defaults search everything you use."],
+      home: ["Choose what appears on your Home screen and pin shortcuts to single tabs inside an app.", "Optional. The defaults already show your apps."],
+      modes: ["Choose which of Simple / Basic / Advanced / Analyst you can switch between.", "Turn off the ones you never use. One always stays on."],
+      ai: ["An optional assistant that can answer questions about your data, using a local model or your own API key.", "Off by default. Nothing is loaded until you opt in."],
+      plugins: ["Private add-ons that live outside the app (off by default).", "Only needed if you or someone you trust built a plugin."],
       sidebar_style: ["Rename sidebar groups and recolor menu items to your taste.", "Purely cosmetic."],
       icons: ["Change the app icon and menu icons.", ""],
       general: ["Everyday basics: currency, dates, your Home screen and optional modules.", "Start with currency and date format — everything else is optional."],
@@ -2990,7 +3032,7 @@ window.PulseViews = (function () {
                 const kws = (SETTINGS_SEARCH_INDEX[id] || []).join(", ");
                 const isAdvTab = ADV_SETTINGS_TABS.has(id);
                 return `
-                <button type="button" class="settings-nav-btn ${tab === id ? "active" : ""}" data-settings-tab="${id}" data-settings-label="${esc((lbl + " " + grp.label).toLowerCase())}" data-settings-keywords="${esc(kws.toLowerCase())}" data-settings-is-adv="${isAdvTab ? "1" : "0"}">
+                <button type="button" class="settings-nav-btn ${navIsActive(id) ? "active" : ""}" data-settings-tab="${id}" data-settings-label="${esc((lbl + " " + grp.label).toLowerCase())}" data-settings-keywords="${esc(kws.toLowerCase())}" data-settings-is-adv="${isAdvTab ? "1" : "0"}">
                   <span class="settings-nav-ico">${ico}</span>
                   <span class="settings-nav-btn-col">
                     <span style="display:flex;align-items:center;gap:6px"><span>${esc(lbl)}</span>${isAdvTab && !showAllSettings ? `<span class="settings-nav-adv-tag">Adv</span>` : ""}</span>
@@ -3021,7 +3063,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.7.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.8.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -3468,7 +3510,7 @@ window.PulseViews = (function () {
         </details>
         `;
           })()
-          : tab === "customize"
+          : (tab === "topbar" || tab === "accessibility" || tab === "search" || tab === "modes")
           ? (() => {
             const on = (k, def = true) => (def ? settings[k] !== "false" : settings[k] === "true");
             const scale = String(settings.ui_font_scale || "100");
@@ -3495,22 +3537,50 @@ window.PulseViews = (function () {
               ["ui_show_footer_privacy", "Show Local-Only SQLite Privacy Footer Note"],
               ["ui_show_simple_greeting", "Show Greeting Header on Simple Mode Home Grid"],
             ];
-            return `
-        <div class="card mb-16" style="border-left:4px solid var(--blue)">
-          <div class="card-header" style="flex-wrap:wrap;gap:10px">
-            <div>
-              <div class="card-title">📦 Starter Category &amp; Auto-Rule Packs</div>
-              <div class="card-subtitle">Quickly load expanded merchant rules (Walmart, Amazon, Spark, 401(k), Pay-in-4, school, insurance &amp; more) without deleting your existing categories</div>
+            // Each page renders its own <form data-cust-form>; the same handler saves all of them.
+            const modesCard = `
+          <div class="card mb-16">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Visible Depth Modes (Topbar Switcher)</div>
+                <div class="card-subtitle">Turn off any modes you don't use — at least one mode always stays active</div>
+              </div>
+            </div>
+            <div class="grid g-2">
+              ${modeCards.map(([k, mid, lbl, desc]) => `
+                <label class="mode-toggle-card">
+                  <input type="checkbox" name="${k}" data-mode-toggle-key="${mid}" ${on(k, true) ? "checked" : ""} />
+                  <div>
+                    <div style="font-weight:700;font-size:13.5px">${esc(lbl)} ${state.mode === mid ? `<span class="badge badge-green" style="font-size:9px;margin-left:4px">Current</span>` : ""}</div>
+                    <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(desc)}</div>
+                  </div>
+                </label>
+              `).join("")}
+            </div>
+          </div>`;
+            const topbarCards = `
+          <div class="card mb-16" style="border-left:4px solid var(--blue)">
+            <div class="card-title">Where things are</div>
+            <div class="muted" style="font-size:12px;line-height:1.55;margin-top:6px">
+              The <strong>header bar</strong> holds the page title, Search, Sync, the <strong>⋯ menu</strong> (mode, light/dark, themes, Settings), Import and Add Entry.
+              The <strong>category bar</strong> under it (Today · Money · Work …) opens each group of apps. The <strong>sidebar</strong> lists your apps; style it in <button type="button" class="link-btn" data-settings-tab="sidebar_style">Sidebar</button> and pick the overall arrangement in <button type="button" class="link-btn" data-settings-tab="layouts">App Layout</button>.
             </div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="clean">Clean Slate (4 cats)</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="basic">Basic (17 cats • ~38 rules)</button>
-            <button type="button" class="btn btn-primary btn-sm" data-cat-pack="advanced">Advanced (32 cats • ~105 rules)</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="max">Max Power (56 cats • ~190 rules)</button>
-          </div>
-        </div>
-
+          <div class="grid g-2 mb-16">
+            <div class="card">
+              <div class="card-header"><div class="card-title">Header Bar &amp; ⋯ Menu</div></div>
+              <div style="display:grid;gap:10px">
+                ${topbarToggles.map(([k, lbl]) => `<label class="checkbox-row"><input type="checkbox" name="${k}" ${on(k, true) ? "checked" : ""} /> ${esc(lbl)}</label>`).join("")}
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header"><div class="card-title">Sidebar &amp; Shell Chrome</div></div>
+              <div style="display:grid;gap:10px">
+                ${chromeToggles.map(([k, lbl]) => `<label class="checkbox-row"><input type="checkbox" name="${k}" ${on(k, true) ? "checked" : ""} /> ${esc(lbl)}</label>`).join("")}
+              </div>
+            </div>
+          </div>`;
+            const presetsCard = `
         <div class="card mb-16" style="border-left:4px solid var(--green)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -3537,47 +3607,8 @@ window.PulseViews = (function () {
               <span class="muted" style="font-size:11.5px">Every button, label &amp; metric visible in compact Analyst density.</span>
             </button>
           </div>
-        </div>
-
-        ${renderGlobalSearchCard(state, settings)}
-
-        <form id="customize-ui-form">
-          <div class="card mb-16">
-            <div class="card-header">
-              <div>
-                <div class="card-title">Visible Depth Modes (Topbar Switcher)</div>
-                <div class="card-subtitle">Turn off any modes you don't use — at least one mode always stays active</div>
-              </div>
-            </div>
-            <div class="grid g-2">
-              ${modeCards.map(([k, mid, lbl, desc]) => `
-                <label class="mode-toggle-card">
-                  <input type="checkbox" name="${k}" data-mode-toggle-key="${mid}" ${on(k, true) ? "checked" : ""} />
-                  <div>
-                    <div style="font-weight:700;font-size:13.5px">${esc(lbl)} ${state.mode === mid ? `<span class="badge badge-green" style="font-size:9px;margin-left:4px">Current</span>` : ""}</div>
-                    <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(desc)}</div>
-                  </div>
-                </label>
-              `).join("")}
-            </div>
-          </div>
-
-          <div class="grid g-2 mb-16">
-            <div class="card">
-              <div class="card-header"><div class="card-title">Topbar &amp; Header Controls</div></div>
-              <div style="display:grid;gap:10px">
-                ${topbarToggles.map(([k, lbl]) => `<label class="checkbox-row"><input type="checkbox" name="${k}" ${on(k, true) ? "checked" : ""} /> ${esc(lbl)}</label>`).join("")}
-              </div>
-            </div>
-
-            <div class="card">
-              <div class="card-header"><div class="card-title">Sidebar &amp; Shell Chrome</div></div>
-              <div style="display:grid;gap:10px">
-                ${chromeToggles.map(([k, lbl]) => `<label class="checkbox-row"><input type="checkbox" name="${k}" ${on(k, true) ? "checked" : ""} /> ${esc(lbl)}</label>`).join("")}
-              </div>
-            </div>
-          </div>
-
+        </div>`;
+            const a11yCard = `
           <div class="card">
             <div class="card-header"><div class="card-title">Accessibility &amp; Simple Mode Options</div></div>
             <div class="grid g-2" style="align-items:center">
@@ -3592,10 +3623,62 @@ window.PulseViews = (function () {
                 <label class="checkbox-row"><input type="checkbox" name="ui_simple_hide_charts" ${on("ui_simple_hide_charts", false) ? "checked" : ""} /> Hide charts in Simple Mode for ultra-clean text</label>
               </div>
             </div>
-          </div>
-        </form>
-        `;
+          </div>`;
+            if (tab === "search") return renderGlobalSearchCard(state, settings);
+            if (tab === "modes") return `<form id="customize-ui-form" data-cust-form="modes">${modesCard}</form>`;
+            if (tab === "topbar") return `<form id="customize-ui-form" data-cust-form="topbar">${topbarCards}</form>`;
+            return `${presetsCard}<form id="customize-ui-form" data-cust-form="accessibility">${a11yCard}</form>`;
           })()
+          : tab === "ai"
+          ? (() => {
+            const aiOn = settings.dev_ai_integration_enabled === "true" || settings.feature_ai_assistant_enabled === "true";
+            return `
+        <div class="card mb-16" style="border-left:4px solid var(--green)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🤖 AI Assistant <span class="badge ${aiOn ? "badge-green" : "badge-yellow"}" style="font-size:9.5px">${aiOn ? "ON" : "OFF BY DEFAULT"}</span></div>
+              <div class="card-subtitle">Ask questions about your own data, with a local model (Ollama) or your own API key. Desktop only.</div>
+            </div>
+          </div>
+          <div class="muted" style="font-size:12px;line-height:1.55;margin-bottom:10px">
+            The AI code (<code>backend/ai_integration.py</code> and <code>/ai_assistant.js</code>) is <strong>never loaded</strong> unless this is on.
+            Sensitive areas (passwords, Safe &amp; Vault, File Cabinet, Mail, Cycle, Anger) stay blocked by default, and any change the AI proposes needs your review and a backup first.
+            A local model keeps everything on this computer; a cloud API sends the selected context to that provider.
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+            <button type="button" class="btn ${aiOn ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-ai-integration" data-next-val="${aiOn ? "false" : "true"}">${aiOn ? "🤖 AI Assistant: ON (click to turn off)" : "🤖 Turn on AI Assistant"}</button>
+            ${aiOn ? `<button type="button" class="btn btn-primary btn-sm" data-goto-view="ai_assistant">Open AI Assistant (model, key &amp; chat) →</button>` : ""}
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="privacy">🕵️ Privacy Center →</button>
+          </div>
+          <div class="muted" style="font-size:11px;margin-top:10px">Sensitive access: <strong>${settings.dev_ai_allow_sensitive_access === "true" ? "OVERRIDDEN ON" : "BLOCKED"}</strong> • Commit mode: <strong>${esc(settings.dev_ai_auto_commit_mode || "review_all")}</strong></div>
+        </div>`;
+          })()
+          : tab === "plugins"
+          ? `<div class="card mb-16" id="plugins-settings-card" style="border-left:4px solid var(--purple, #8b5cf6)"></div>`
+          : tab === "home"
+          ? `
+        <div class="card mb-16" style="border-left:4px solid var(--blue)">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <div class="card-title">🏠 Home Screen</div>
+              <div class="card-subtitle">Your Home shows the apps you use. Rearrange tiles, make folders and pin single tabs there.</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-home-open-apps">Open Home Apps →</button>
+          </div>
+          <div class="muted" style="font-size:12px;line-height:1.55">On the Home screen tap <strong>Edit Home</strong> to drag tiles, rename or recolor them and create groups.</div>
+        </div>
+        <div class="card mb-16">
+          <div class="card-header"><div><div class="card-title">📌 Shortcuts to single tabs</div><div class="card-subtitle">Give a tab inside an app (Meds, Cycle, Routines…) its own Home tile or sidebar entry. Off by default.</div></div></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-home-sub-shortcuts">Choose shortcuts…</button>
+        </div>
+        <div class="card">
+          <div class="card-header"><div><div class="card-title">Where else?</div></div></div>
+          <div class="muted" style="font-size:12px;line-height:1.7">
+            <button type="button" class="link-btn" data-settings-tab="general">General &amp; Switches</button> — the page that opens when the app starts.<br>
+            <button type="button" class="link-btn" data-settings-tab="layouts">App Layout</button> — Home Icon Hub, sidebar, top bar or dock.<br>
+            <button type="button" class="link-btn" data-settings-tab="sections">Show / Hide Apps</button> — which apps appear at all.
+          </div>
+        </div>`
           : tab === "sidebar_style"
           ? (() => {
             let sbMap = {};
@@ -3807,21 +3890,6 @@ window.PulseViews = (function () {
             const customIcons = (state && state.lastData && state.lastData.customIcons) || [];
             const dirPath = (state && state.lastData && state.lastData.customIconsDir) || "data/custom_icons";
             return `
-        <div class="card mb-16" style="border-left:4px solid var(--blue)">
-          <div class="card-header" style="flex-wrap:wrap;gap:10px">
-            <div>
-              <div class="card-title">📦 Starter Category &amp; Auto-Rule Packs</div>
-              <div class="card-subtitle">Quickly load expanded merchant rules (Walmart, Amazon, Spark, 401(k), Pay-in-4, school, insurance &amp; more) without deleting your existing categories</div>
-            </div>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="clean">Clean Slate (4 cats)</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="basic">Basic (17 cats • ~38 rules)</button>
-            <button type="button" class="btn btn-primary btn-sm" data-cat-pack="advanced">Advanced (32 cats • ~105 rules)</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-cat-pack="max">Max Power (56 cats • ~190 rules)</button>
-          </div>
-        </div>
-
         <div class="card mb-16" style="border-left:4px solid var(--green)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -6925,7 +6993,6 @@ window.PulseViews = (function () {
             `).join("")}
           </form>
         </div>
-        <div class="card mb-16" id="plugins-settings-card" style="border-left:4px solid var(--purple, #8b5cf6)"></div>
         ${ssClose}
 
         ${ssOpen("general", GEN_SUBS, "basics")}
@@ -8308,7 +8375,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.7.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.8.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8422,7 +8489,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.7.0")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.8.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8480,13 +8547,9 @@ window.PulseViews = (function () {
               </div>
             </div>
             <div style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.36);border-radius:11px;padding:12px;grid-column:1 / -1">
-              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🤖 AI Assistant (Desktop Only) <span class="badge badge-yellow" style="font-size:9.5px">OFF BY DEFAULT</span></div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:10px">The AI backend module (<code>backend/ai_integration.py</code>) and UI script (<code>/ai_assistant.js</code>) are <strong>never loaded</strong> unless the AI Assistant is on (also under General &amp; Hub). Includes lightweight hardware detection &amp; LLM calculator, step-by-step Ollama setup + model pull, OpenAI-compatible / Anthropic / Gemini API integration (keys saved locally only in <code>ai_local.json</code>, never synced), full non-sensitive data context (sensitive domains blocked unless overridden), automatic pre-AI backups, and agent-style user review before commits.</div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-                <button type="button" class="btn ${settings.dev_ai_integration_enabled === "true" ? "btn-primary" : "btn-ghost"} btn-sm" id="btn-dev-ai-integration" data-next-val="${settings.dev_ai_integration_enabled === "true" ? "false" : "true"}">${settings.dev_ai_integration_enabled === "true" ? "🤖 AI Integration: ON (Loaded)" : "🤖 Opt In & Enable AI Integration"}</button>
-                ${settings.dev_ai_integration_enabled === "true" ? `<button type="button" class="btn btn-primary btn-sm" data-goto-view="ai_assistant">🤖 Open AI Assistant →</button>` : ""}
-                <span class="muted" style="font-size:11px">Sensitive access: <strong>${settings.dev_ai_allow_sensitive_access === "true" ? "OVERRIDDEN ON" : "BLOCKED"}</strong> • Commit mode: <strong>${esc(settings.dev_ai_auto_commit_mode || "review_all")}</strong></span>
-              </div>
+              <div style="font-weight:700;font-size:13px;margin-bottom:4px">🤖 AI Assistant <span class="badge ${(settings.dev_ai_integration_enabled === "true" || settings.feature_ai_assistant_enabled === "true") ? "badge-green" : "badge-yellow"}" style="font-size:9.5px">${(settings.dev_ai_integration_enabled === "true" || settings.feature_ai_assistant_enabled === "true") ? "ON" : "OFF BY DEFAULT"}</span></div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:8px">The on/off switch now lives with the other app options.</div>
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="ai">Open AI Assistant settings →</button>
             </div>
             <div style="background:var(--surface-2);border:1px solid var(--border-subtle);border-radius:11px;padding:12px;grid-column:1 / -1">
               <div style="font-weight:700;font-size:13px;margin-bottom:4px">📋 Developer Plans, Roadmap &amp; GitHub Issues Sync</div>
@@ -9082,7 +9145,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.7.0",
+                  appVersion: diag.app_version || "11.8.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17666,7 +17729,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.7.0";
+    const appVer = meta.app_version || "11.8.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

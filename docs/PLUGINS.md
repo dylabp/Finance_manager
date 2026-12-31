@@ -36,7 +36,7 @@ A copy-and-edit example lives in `docs/plugins/example_hello/`.
 
 ## Turning plugins on
 
-Settings → General & Hub → Feature Switches → **Plugins** (desktop) or Settings → **Plugins** (phone). First "Allow plugins on this device", then switch on each plugin. These switches are ordinary synced settings, so they follow you between devices. Switching a plugin off only hides it; its data folder is kept.
+Settings → App & System → **Plugins** (desktop) or Settings → **Plugins** (phone). First "Allow plugins on this device", then switch on each plugin. These switches are ordinary synced settings, so they follow you between devices. Switching a plugin off only hides it; its data folder is kept.
 
 ## UI scripts
 

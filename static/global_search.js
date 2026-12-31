@@ -75,7 +75,13 @@
     // Deep Settings tabs
     { group: "Settings", icon: "🎨", title: "Settings → Themes & Layouts", subtitle: "Themes, colors, fonts & theme sync", view: "settings", settingsTab: "themes", kw: "themes layouts sidebar topbar dock colors font sync theme" },
     { group: "Settings", icon: "📐", title: "Settings → App Layouts", subtitle: "Sidebar, topbar, dock, Zen Focus & Simple Home Hub", view: "settings", settingsTab: "layouts", kw: "app layouts sidebar topbar dock zen focus floating dock simple home hub app launcher reorder menu" },
-    { group: "Settings", icon: "🎛", title: "Settings → Customize UI & Modes", subtitle: "Enable/disable Simple, Basic, Advanced & Analyst modes + search bar", view: "settings", settingsTab: "customize", kw: "search categories tabs what is searched search settings simple basic advanced analyst mode toggle mode switcher show mode hide mode enable analyst disable analyst visible depth modes data depth detail depth complexity 4 modes beginner expert power user global search search bar hide search ctrl+k clutter accessible ultra clean text size font scale reduce motion high contrast" },
+    { group: "Settings", icon: "🔝", title: "Settings → Top Bar & Menus", subtitle: "Header buttons, the ⋯ menu, category bar & sidebar footer", view: "settings", settingsTab: "topbar", kw: "top bar topbar header buttons menu menus dropdown mode switcher theme button import button add button subtitle category bar top nav sidebar headers zone dividers footer file menu" },
+    { group: "Settings", icon: "♿", title: "Settings → Text & Accessibility", subtitle: "Text size, high contrast, reduce motion & clutter presets", view: "settings", settingsTab: "accessibility", kw: "accessibility accessible text size font scale high contrast focus reduce motion simple hints hide charts clutter preset ultra clean power user" },
+    { group: "Settings", icon: "🔍", title: "Settings → Search Scope", subtitle: "Which apps and categories global search covers", view: "settings", settingsTab: "search", kw: "search scope search categories tabs what is searched include finished global search ctrl+k command palette" },
+    { group: "Settings", icon: "🎚", title: "Settings → Detail Modes", subtitle: "Simple, Basic, Advanced & Analyst mode switcher", view: "settings", settingsTab: "modes", kw: "mode modes simple basic advanced analyst depth detail complexity beginner expert enable disable mode switcher" },
+    { group: "Settings", icon: "🏠", title: "Settings → Home Screen", subtitle: "Home tiles, shortcuts to single tabs & start page", view: "settings", settingsTab: "home", kw: "home screen home tiles launcher shortcuts sub shortcuts pin start page default view icon hub" },
+    { group: "Settings", icon: "🤖", title: "Settings → AI Assistant", subtitle: "Turn the optional AI assistant on or off", view: "settings", settingsTab: "ai", kw: "ai assistant ollama api key local model openai opt in enable ai llm chat" },
+    { group: "Settings", icon: "🧰", title: "Settings → Plugins", subtitle: "Private add-ons (off by default)", view: "settings", settingsTab: "plugins", kw: "plugin plugins add-on addon extension private loader" },
     { group: "Settings", icon: "🖼", title: "Settings → App Icons", subtitle: "Custom taskbar, dock, PWA & server icons", view: "settings", settingsTab: "icons", kw: "app icon custom icon upload icon taskbar favicon logo pwa icon server icon" },
     { group: "Settings", icon: "⚙", title: "Settings → General & Features", subtitle: "Currency, cycle/diet trackers, supplements, hydration & saved suggestions", view: "settings", settingsTab: "general", kw: "general currency date format cycle tracker diet tracker supplements hydration water bottle saved suggestions autocomplete titration dose change" },
     { group: "Settings", icon: "◫", title: "Settings → Sections & Modules", subtitle: "Enable/disable modules & customize sidebar", view: "settings", settingsTab: "sections", kw: "sections modules hide sidebar customize" },
@@ -351,7 +357,7 @@
 
   function openSettings() {
     closeAll();
-    if (typeof onNavigateCb === "function") onNavigateCb({ view: "settings", settingsTab: "customize", title: "Search settings", cat: "settings", group: "Settings" });
+    if (typeof onNavigateCb === "function") onNavigateCb({ view: "settings", settingsTab: "search", title: "Search settings", cat: "settings", group: "Settings" });
   }
 
   function bindResultClicks(container) {

@@ -218,7 +218,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.7.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.8.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -3849,7 +3849,7 @@
       } else if (state.view === "ai_assistant") {
         const c = document.getElementById("content");
         if (state.meta.settings.feature_ai_assistant_enabled !== "true" && state.meta.settings.dev_ai_integration_enabled !== "true") {
-          if (c) c.innerHTML = `<div class="card"><h3>🤖 AI Integration Disabled</h3><p class="muted">The AI Assistant is off. Turn it on under <strong>Settings → General &amp; Hub</strong> (Master Control Center → Smart Features).</p></div>`;
+          if (c) c.innerHTML = `<div class="card"><h3>🤖 AI Integration Disabled</h3><p class="muted">The AI Assistant is off. Turn it on under <strong>Settings → App &amp; System → AI Assistant</strong>.</p></div>`;
         } else {
           if (c) c.innerHTML = `<div class="card muted">Pulling AI Assistant module on demand…</div>`;
           try {
@@ -12686,6 +12686,10 @@
         const doSwitch = () => {
           state.view = "settings";
           state.settingsTab = nextTab;
+          // Opening a page that also has sidebar shortcuts to its sub-tabs (General, Setup Hub) starts at its first sub-tab.
+          if (nextTab === "general" || nextTab === "region_setup") {
+            state.settingsSub = Object.assign({}, state.settingsSub || {}, { [nextTab]: nextTab === "general" ? "basics" : "hub" });
+          }
           const cached = state.lastData.settingsBundle;
           if (cached) {
             renderSettingsPreserveScroll(V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []));
@@ -15992,6 +15996,12 @@ Script.complete();`;
         });
       });
     }
+
+    // Settings → Home Screen page
+    const homeScBtn = document.getElementById("btn-home-sub-shortcuts");
+    if (homeScBtn) homeScBtn.onclick = () => openSubShortcutsModal();
+    const homeOpenBtn = document.getElementById("btn-home-open-apps");
+    if (homeOpenBtn) homeOpenBtn.onclick = () => { state.simpleHome = true; updateChrome(); };
 
     const plCard = document.getElementById("plugins-settings-card");
     if (plCard && window.LL_PLUGINS) {
@@ -25896,7 +25906,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.7.0";
+      s.src = "/ai_assistant.js?v=13.8.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

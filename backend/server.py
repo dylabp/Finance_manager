@@ -592,7 +592,7 @@ class PulseHandler(BaseHTTPRequestHandler):
             except Exception:
                 _ai_on = False
             if not _ai_on:
-                self._send_error("The AI Assistant is turned off. Turn it on in Settings → General & Hub.", 403)
+                self._send_error("The AI Assistant is turned off. Turn it on in Settings → App & System → AI Assistant.", 403)
                 return
         file_path = (STATIC_DIR / rel).resolve()
         if not file_path.is_relative_to(STATIC_DIR.resolve()) or not file_path.is_file():
@@ -1234,7 +1234,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     st_ai = get_settings(conn)
                     if not _ai_enabled(st_ai):
                         self._send_json(
-                            {"ok": False, "disabled": True, "error": "The AI Assistant is turned off. Turn it on in Settings → General & Hub."},
+                            {"ok": False, "disabled": True, "error": "The AI Assistant is turned off. Turn it on in Settings → App & System → AI Assistant."},
                             status=403,
                         )
                         return
@@ -3138,7 +3138,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     st_ai = get_settings(conn)
                     if not _ai_enabled(st_ai):
                         self._send_json(
-                            {"ok": False, "disabled": True, "error": "The AI Assistant is turned off. Turn it on in Settings → General & Hub."},
+                            {"ok": False, "disabled": True, "error": "The AI Assistant is turned off. Turn it on in Settings → App & System → AI Assistant."},
                             status=403,
                         )
                         return
