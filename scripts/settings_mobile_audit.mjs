@@ -8,8 +8,8 @@
 //
 // usage:
 //   node scripts/settings_mobile_audit.mjs --out <dir> [--chrome google-chrome-stable]
-//        [--desktop http://127.0.0.1:18742] [--phone http://127.0.0.1:18750/m/ --phone-user U --phone-pass P]
-//        [--widths 360,390,600,820] [--only desktop|phone] [--pages id,id] [--shots]
+//        [--desktop http://127.0.0.1:18742] [--phone http://127.0.0.1:18750/m/ --phone-user U --phone-pass P [--phone-register]]
+//        [--widths 360,390,600,820] [--min-tap 44] [--only desktop|phone] [--pages id,id] [--shots]
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync, mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -62,7 +62,7 @@ async function shot(name) {
 async function goto(url) { await send("Page.navigate", { url }); await sleep(1800); }
 
 // Runs inside the page: measure what sticks out of the viewport.
-const MEASURE = `(() => {
+const MEASURE_FN = (minTap) => `(() => {
   const vw = document.documentElement.clientWidth, vh = window.innerHeight;
   const de = document.documentElement;
   const out = { vw, docOverflow: de.scrollWidth - vw, bodyOverflow: document.body.scrollWidth - vw, wide: [], small: [], modal: null };
@@ -76,7 +76,7 @@ const MEASURE = `(() => {
     if (r.right > vw + 2 && !inWrap(el)) { const k = label(el); if (!seen.has(k) && out.wide.length < 12) { seen.add(k); out.wide.push({ el: k, right: Math.round(r.right), w: Math.round(r.width) }); } }
     if (el.matches("button,a[href],input:not([type=hidden]),select,textarea,[role=button],summary,label.m-menu-row") && !el.closest(".sidebar:not(.open)")) {
       const h = Math.round(r.height), w = Math.round(r.width);
-      if ((h < 32 || w < 32) && r.bottom > 0 && r.top < 6000 && !(el.type === "checkbox" || el.type === "radio")) { const k = label(el); if (!seen.has("s" + k) && out.small.length < 12) { seen.add("s" + k); out.small.push({ el: k, w, h }); } }
+      if ((h < ${minTap} || w < 32) && r.bottom > 0 && r.top < 6000 && !(el.type === "checkbox" || el.type === "radio")) { const k = label(el); if (!seen.has("s" + k) && out.small.length < 12) { seen.add("s" + k); out.small.push({ el: k, w, h }); } }
     }
   }
   const md = document.querySelector("#modal-backdrop:not(.hidden) .modal, .m-sheet");
@@ -84,6 +84,8 @@ const MEASURE = `(() => {
   return out;
 })()`;
 
+const MEASURE = MEASURE_FN(Number(arg("min-tap", 44))); // phone: touch target
+const MEASURE_DESK = MEASURE_FN(32); // narrow desktop: mouse/trackpad
 const results = [];
 function record(kind, page, w, theme, m, extra = {}) {
   const bad = m.docOverflow > 1 || m.bodyOverflow > 1 || m.wide.length || (m.modal && m.modal.clipped);
@@ -120,7 +122,7 @@ async function auditDesktop() {
       // use the real nav button when it exists, otherwise a throwaway one (pages hidden in Simple mode still render)
       await ev(`(() => { let b = document.querySelector('.settings-nav-btn[data-settings-tab="${id}"]'); if (!b) { b = document.createElement('button'); b.dataset.settingsTab = "${id}"; (document.querySelector('.settings-pane') || document.body).appendChild(b); } b.click(); })()`);
       await sleep(700); await dismissOverlays();
-      const m = await ev(MEASURE);
+      const m = await ev(MEASURE_DESK);
       record("desktop", id, w, dark ? "dark" : "light", m);
       if (SHOTS && (w === 390 || m.docOverflow > 1)) await shot(`desktop_${id}_${w}_${dark ? "d" : "l"}`);
     }
@@ -134,6 +136,14 @@ async function phoneDismiss() {
     const hit = await ev(`(() => { for (const id of ["btn-rec-done", "m-obn-ok", "m-sheet-x-close"]) { const b = document.getElementById(id); if (b) { b.click(); return id; } } const nn = [...document.querySelectorAll("button")].find((b) => /^\\s*Not now\\s*$/.test(b.textContent)); if (nn) { nn.click(); return "notnow"; } return ""; })()`);
     if (!hit) break; await sleep(500);
   }
+}
+async function phoneRegister(user, pass) {
+  // scratch servers only: the first account on a fresh server is auto-approved as admin
+  await goto(PHONE);
+  if (!(await ev(`!!document.getElementById("au-tab-reg")`))) return;
+  await ev(`document.getElementById("au-tab-reg").click()`); await sleep(500);
+  await setv("au-username", user); await setv("au-password", pass);
+  await ev(`document.getElementById("m-auth-submit").click()`); await sleep(6500);
 }
 async function phoneSignIn(user, pass) {
   await goto(PHONE);
@@ -163,7 +173,9 @@ async function backToSettingsRoot() {
 }
 async function auditPhone() {
   const user = arg("phone-user", "auditor"), pass = arg("phone-pass", "");
-  await setViewport(390, true); await phoneSignIn(user, pass);
+  await setViewport(390, true);
+  if (arg("phone-register", false)) { await phoneRegister(user, pass); console.log("phone: registered scratch account"); }
+  await phoneSignIn(user, pass);
   if (!(await phoneOpenSettings())) { console.log("phone: could not reach Settings (signed in?)"); return; }
   const rows = await ev(ROWKEYS); console.log(`phone: ${rows.length} rows on the Settings root`);
   const themes = [["dark", 390], ["dark", 360], ["light", 390]];

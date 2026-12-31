@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.8.1"
+APP_VERSION = "13.8.2"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -341,8 +341,8 @@ DEFAULT_SETTINGS = {
     "email_warn_no_subject": "true",
     "email_always_bcc": "",
     "email_shortcuts_enabled": "true",
-    "personal_hub_url": "https://hub.pizzahouse.games",
-    "personal_hub_links_json": '[{"label":"PizzaHouse Hub","url":"https://hub.pizzahouse.games","icon":"🌐"},{"label":"MC World Map","url":"https://map.pizzahouse.games","icon":"🗺️"}]',
+    "personal_hub_url": "",
+    "personal_hub_links_json": "[]",
     "personal_hub_sidebar": "false",
     "my_day_remind_spark": "true",
     "my_day_spark_schedule": "sunday",

@@ -219,7 +219,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.8.1"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.8.2"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -13858,10 +13858,7 @@
         const parsed = JSON.parse((state.meta.settings && state.meta.settings.personal_hub_links_json) || "[]");
         if (Array.isArray(parsed) && parsed.length) return parsed;
       } catch {}
-      return [
-        { label: "PizzaHouse Hub", url: "https://hub.pizzahouse.games", icon: "🌐" },
-        { label: "MC World Map", url: "https://map.pizzahouse.games", icon: "🗺️" },
-      ];
+      return [];
     };
     const saveHubLinks = async (links) => {
       const jsonStr = JSON.stringify(links);
@@ -13896,7 +13893,8 @@
     const devSaveHub = document.getElementById("btn-dev-save-hub");
     if (devSaveHub) {
       devSaveHub.onclick = async () => {
-        const url = (document.getElementById("dev-hub-url")?.value || "").trim() || "https://hub.pizzahouse.games";
+        const url = (document.getElementById("dev-hub-url")?.value || "").trim();
+        if (url && !/^https?:\/\//i.test(url)) { toast("URL must start with https:// or http://", true); return; }
         await api("/api/settings", { method: "PUT", body: JSON.stringify({ personal_hub_url: url }) });
         state.meta.settings.personal_hub_url = url;
         toast("Personal Hub URL saved!");
@@ -25927,7 +25925,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.8.1";
+      s.src = "/ai_assistant.js?v=13.8.2";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -28822,7 +28820,8 @@ Script.complete();`;
   }
 
   async function openPersonalHubWindow(urlOverride = "") {
-    const raw = (urlOverride || (state.meta.settings && state.meta.settings.personal_hub_url) || "https://hub.pizzahouse.games").trim();
+    const raw = (urlOverride || (state.meta.settings && state.meta.settings.personal_hub_url) || "").trim();
+    if (!raw) { toast("Add a Personal Hub URL in Settings > Developer first.", "err"); return; }
     if (!/^https?:\/\//i.test(raw)) { toast("URL must start with https:// or http://", "err"); return; }
     const w = window.open(raw, "LifeLedgerPersonalHub", "noopener");
     if (!w) {

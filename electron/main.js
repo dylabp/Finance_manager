@@ -356,7 +356,7 @@ function createWindow(url) {
     if (!title || title.startsWith("http")) e.preventDefault();
   });
 
-  // Open personal hub (*.pizzahouse.games or explicit LifeLedgerPersonalHub window) in a sandboxed app window
+  // Open the personal hub (window opened with the LifeLedgerPersonalHub frame name) in a sandboxed app window
   const origin = new URL(url).origin;
   const _isHttpUrl = (u) => {
     try { const p = new URL(u).protocol; return p === "http:" || p === "https:"; } catch { return false; }
@@ -367,12 +367,7 @@ function createWindow(url) {
   mainWindow.webContents.setWindowOpenHandler(({ url: navUrl, frameName }) => {
     if (_sameOrigin(navUrl)) return { action: "allow" };
     if (!_isHttpUrl(navUrl)) return { action: "deny" };
-    let isPizza = false;
-    try {
-      const h = new URL(navUrl).hostname.toLowerCase();
-      isPizza = h === "pizzahouse.games" || h.endsWith(".pizzahouse.games");
-    } catch {}
-    if (frameName === "LifeLedgerPersonalHub" || isPizza) {
+    if (frameName === "LifeLedgerPersonalHub") {
       openPersonalHubWin(navUrl);
       return { action: "deny" };
     }

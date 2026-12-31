@@ -2902,7 +2902,7 @@ window.PulseViews = (function () {
       look_sections: ["look per app", "look per section", "section layout", "section color", "accent", "layout per section", "wizard", "customize app"],
       sidebar_style: ["sidebar color", "rename", "nav color", "icon color", "custom names", "menu names", "accent dot"],
       icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png", "pwa icon", "server icon", "sync theme"],
-      general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "pizzahouse", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches", "cycle tracker", "period tracker", "diet tracker", "nutrition", "wrapped", "year in review", "smart forms", "form fields", "protect manual", "sync overwrite", "saved suggestions", "autocomplete", "smart detector", "recurring", "auto recognize", "loan payment", "medications", "titration", "dose change", "glp-1", "taper", "supplements", "hydration", "water bottle"],
+      general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches", "cycle tracker", "period tracker", "diet tracker", "nutrition", "wrapped", "year in review", "smart forms", "form fields", "protect manual", "sync overwrite", "saved suggestions", "autocomplete", "smart detector", "recurring", "auto recognize", "loan payment", "medications", "titration", "dose change", "glp-1", "taper", "supplements", "hydration", "water bottle"],
       region_setup: ["setup hub", "finish setup", "get started", "getting started", "status", "configured", "not set up", "needs attention", "connect", "wizard", "checklist", "new user", "region", "regional", "units", "locale", "country", "currency", "euro", "gbp", "cad", "jpy", "miles", "kilometers", "km", "pounds", "kg", "celsius", "fahrenheit", "timezone", "date format", "time format", "12h", "24h", "number format", "guided setup", "setup studio", "tour", "onboarding", "per section", "section layout", "section color"],
       sections: ["turn on", "turn off", "sections on off", "enable", "disable", "hide tab", "master switch", "modules", "disc golf", "running", "workouts", "wellness", "medications", "routines", "shopping list", "school", "work", "spark", "vehicles", "email", "mail", "vault", "lockdown", "joint", "household", "sync", "calendar", "anger", "401k"],
       categories: ["category pack", "basic", "advanced", "max", "clean slate", "budget", "tags", "emoji", "group", "income category", "expense category", "rules"],
@@ -3085,7 +3085,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.8.1")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.8.2")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8397,7 +8397,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.8.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.8.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8511,7 +8511,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.8.1")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.8.2")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -8607,7 +8607,7 @@ window.PulseViews = (function () {
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
                 <div>
                   <div style="font-weight:700;font-size:13px;color:#93c5fd">🌐 Personal Hub &amp; Maps Viewer</div>
-                  <div class="muted" style="font-size:11.5px">Open <strong>hub.pizzahouse.games</strong>, <strong>map.pizzahouse.games</strong> (Minecraft world map), or any custom site right in a sandboxed LifeLedger window.</div>
+                  <div class="muted" style="font-size:11.5px">Open any website you choose (your own hub, a world map, a dashboard) right in a sandboxed LifeLedger window. Nothing is set up until you add a URL below.</div>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
                   <button type="button" class="btn btn-primary btn-sm" id="btn-dev-open-hub">🌐 Open Hub</button>
@@ -8618,10 +8618,7 @@ window.PulseViews = (function () {
                   let links = [];
                   try { links = JSON.parse(settings.personal_hub_links_json || "[]"); } catch { links = []; }
                   if (!Array.isArray(links) || !links.length) {
-                    links = [
-                      { label: "PizzaHouse Hub", url: "https://hub.pizzahouse.games", icon: "🌐" },
-                      { label: "MC World Map", url: "https://map.pizzahouse.games", icon: "🗺️" },
-                    ];
+                    return `<span class="muted" style="font-size:11.5px">No quick links yet. Add one below.</span>`;
                   }
                   return links.map((l, idx) => `
                     <span style="display:inline-flex;align-items:center;gap:2px;background:var(--surface-2);border:1px solid var(--border);border-radius:999px;padding:2px 4px 2px 2px">
@@ -8634,11 +8631,11 @@ window.PulseViews = (function () {
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <input type="text" id="dev-hub-add-icon" placeholder="🗺️" style="width:48px;text-align:center" />
                 <input type="text" id="dev-hub-add-label" placeholder="Label (e.g. Live Map)" style="width:160px" />
-                <input type="url" id="dev-hub-add-url" placeholder="https://map.pizzahouse.games" style="flex:1;min-width:200px" />
+                <input type="url" id="dev-hub-add-url" placeholder="https://map.example.com" style="flex:1;min-width:200px" />
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-add-hub-link">+ Add Link</button>
               </div>
               <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid rgba(59,130,246,0.2);padding-top:8px">
-                <input type="url" id="dev-hub-url" value="${esc(settings.personal_hub_url || "https://hub.pizzahouse.games")}" placeholder="https://hub.pizzahouse.games" style="flex:1;min-width:220px" />
+                <input type="url" id="dev-hub-url" value="${esc(settings.personal_hub_url || "")}" placeholder="https://hub.example.com" style="flex:1;min-width:220px" />
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-save-hub">Save Default URL</button>
                 <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer"><input type="checkbox" id="chk-dev-hub-sidebar" ${settings.personal_hub_sidebar === "true" ? "checked" : ""} /> Show link in sidebar</label>
               </div>
@@ -9167,7 +9164,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.8.1",
+                  appVersion: diag.app_version || "11.8.2",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17751,7 +17748,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.8.1";
+    const appVer = meta.app_version || "11.8.2";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

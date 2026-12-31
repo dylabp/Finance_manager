@@ -8412,7 +8412,10 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/open-personal-hub":
                     s = get_settings(conn)
-                    raw_url = str(body.get("url") or s.get("personal_hub_url") or "https://hub.pizzahouse.games").strip()
+                    raw_url = str(body.get("url") or s.get("personal_hub_url") or "").strip()
+                    if not raw_url:
+                        self._send_error("Set a Personal Hub URL first (Settings > Developer).")
+                        return
                     if not (raw_url.startswith("https://") or raw_url.startswith("http://")):
                         self._send_error("Personal Hub URL must start with https:// or http://.")
                         return
