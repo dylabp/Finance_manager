@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "13.8.6",
+        "date": "2026-12-31",
+        "channel": "release",
+        "title": "Release v13.8.6 — Phone layout: no more clipped cards and buttons",
+        "highlights": [
+            "Phone: Meds, Check-In and every card with button rows now wrap inside the card at 360-390px instead of running off the right edge",
+            "Phone: the floating + button no longer covers the bottom card's buttons",
+            "Phone: status pills in row titles (1/2, Due today) are no longer cut off",
+        ],
+    },
+    {
         "version": "13.8.5",
         "date": "2026-12-30",
         "channel": "release",

@@ -1,9 +1,9 @@
-# LifeLedger (`v13.8.5`)
+# LifeLedger (`v13.8.6`)
 
 > **Disclaimer:** A personal project built for fun and everyday use by me and my friends. AI was used during development. It is free, local-first and open source (GPL-3.0). Your data stays on your own computer unless you choose self-hosted, end-to-end-encrypted sync.
 
-**Current Version:** `v13.8.5` (SQLite schema `v37`)  
-**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.8.5`, bundles Mobile PWA `v13.8.5` at `/m/`)  
+**Current Version:** `v13.8.6` (SQLite schema `v37`)  
+**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.8.6`, bundles Mobile PWA `v13.8.6` at `/m/`)  
 **Full history:** [CHANGELOG.md](CHANGELOG.md) (or the **Changelog** tab inside the app)
 
 ---
@@ -139,7 +139,8 @@ Each connection is labelled *Working · keep*, *Needs reconnect* or *Extra · sa
 
 Newest first. The full grouped history is in [CHANGELOG.md](CHANGELOG.md).
 
-- **`v13.8.5` (Current)** — Fixed raw JSON tool calls showing in the AI chat with local models such as qwen2.5-coder: calls the model writes as plain text are now run and the answer comes back in plain English; New compare_spending tool and a period option on query_transactions: the app works out the dates and labels every change UP or DOWN, so small models stop mixing up months and directions; The context chip shows data areas and lookups instead of '0 domains' when the assistant uses tools; a full context window now shows a visible warning (`Life_Ledger_Server v11.8.5`).
+- **`v13.8.6` (Current)** — Phone: Meds, Check-In and every card with button rows now wrap inside the card at 360-390px instead of running off the right edge; Phone: the floating + button no longer covers the bottom card's buttons; Phone: status pills in row titles (1/2, Due today) are no longer cut off (`Life_Ledger_Server v11.8.6`).
+- **`v13.8.5`** — Fixed raw JSON tool calls showing in the AI chat with local models such as qwen2.5-coder: calls the model writes as plain text are now run and the answer comes back in plain English; New compare_spending tool and a period option on query_transactions: the app works out the dates and labels every change UP or DOWN, so small models stop mixing up months and directions; The context chip shows data areas and lookups instead of '0 domains' when the assistant uses tools; a full context window now shows a visible warning (`Life_Ledger_Server v11.8.5`).
 - **`v13.8.4`** — Phone: in-app tabs are now an underlined bar pinned under the header instead of bubble chips (Disc Golf, School, Vehicles, Health, Running, Money, Investments, Work, Metrics, Reminders, Social, Setup Hub, Server Admin); Filters and quick actions keep the chip style, so navigation and page content look different (`Life_Ledger_Server v11.8.4`).
 - **`v13.8.3`** — Pins and tees you mark during a live round stay in that round; at the finish you choose whether they go on the course (Ask / Always / Never setting), so another player's round on the same course never changes; Collab rooms: anyone can add a pin or tee, only the room leader moves them or picks which is in play; offline finishes are kept and sent when you reconnect; Course sync fixes: two pushes at once no longer lose a pin, admin-decided moves settle instead of re-sending, edits made during a sync are kept, no-op pushes no longer bump the version (`Life_Ledger_Server v11.8.3`).
 - **`v13.8.2`** — Phone buttons, chips, header icons, sheets and inputs are at least 44px tall; the Personal Hub no longer ships with a preset website; the Settings audit script checks 44px phone targets (`Life_Ledger_Server v11.8.2`).
