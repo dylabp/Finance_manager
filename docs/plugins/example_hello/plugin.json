@@ -1,0 +1,12 @@
+{
+  "id": "example_hello",
+  "name": "Hello Plugin",
+  "icon": "👋",
+  "description": "Example plugin: a tile, a view, a settings field and a ping to its own backend.",
+  "api": 1,
+  "desktop": { "script": "desktop.js", "home_tile": true, "sidebar": false, "settings_panel": true },
+  "mobile": { "script": "mobile.js", "hub_tile": true },
+  "app_api": "app_api.py",
+  "server_api": "server_api.py",
+  "server_api_auth": "session"
+}

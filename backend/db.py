@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.6.3"
+APP_VERSION = "13.7.0"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -430,6 +430,8 @@ DEFAULT_SETTINGS = {
     "exp_quick_links_enabled": "false",
     "exp_smart_detectors_enabled": "false",
     "feature_trends_enabled": "false",
+    "feature_plugins_enabled": "false",
+    "plugins_enabled_json": "[]",
     "trends_auto_checked": "false",
     "shortcuts_icloud_links_json": "{}",
     "import_reconcile_shortcuts": "true",

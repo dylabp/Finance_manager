@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "13.7.0",
+        "date": "2026-12-30",
+        "channel": "release",
+        "title": "Release v13.7.0 — Private plugins: your own add-ons, kept outside git",
+        "highlights": [
+            "New optional plugin loader (off by default): private apps, views, settings panels and routes live in a folder outside the repos, so updates never touch them",
+            "Desktop: Home tile, optional sidebar entry, plugin view and Settings, General & Hub, Plugins card; phone: Hub tile and Settings, Plugins page",
+            "Plugins use only a small ctx API, run isolated (a broken plugin never affects the app), and keep errors out of the browser; release and zip guards keep plugin files out of the public repos",
+            "docs/PLUGINS.md and a copy-and-edit example plugin",
+        ],
+    },
+    {
         "version": "13.6.3",
         "date": "2026-12-30",
         "channel": "release",

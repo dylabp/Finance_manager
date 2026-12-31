@@ -25,3 +25,7 @@ dist/
 electron-runtime/
 LifeLedger-Windows-portable.zip
 *.AppImage
+
+# Private plugins and their config (see docs/PLUGINS.md); never commit
+/plugins/
+config.env

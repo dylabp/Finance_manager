@@ -271,6 +271,11 @@ def main() -> None:
     msg = f"v{{v}}: {a.title}\n\n{TRAILER}"
     for repo, v, br in ((APP, new_app, a.branch), (SERVER, new_srv, srv_branch)):
         run(["git", "add", "-A"], repo)
+        staged = run(["git", "diff", "--cached", "--name-only"], repo).stdout.splitlines()
+        leaked = [f for f in staged if f.startswith("plugins/") or f.endswith("config.env")]
+        if leaked:  # private plugins and their config must never reach the public repos
+            run(["git", "reset", "-q"], repo)
+            raise SystemExit(f"{repo.name}: refusing to commit private plugin files: {', '.join(leaked[:5])}")
         run(["git", "commit", "-q", "-m", msg.format(v=v)], repo)
         if not a.no_push:
             run(["git", "push", "-q", "origin", br], repo)

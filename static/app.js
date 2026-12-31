@@ -218,7 +218,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.6.3"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.7.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -3063,6 +3063,8 @@
     if (stAll.feature_mail_enabled === "false") disabled.add("email");
     if (stAll.dev_legacy_vault_enabled !== "true") disabled.add("safe_vault");
     if (stAll.dev_everything_tab_enabled !== "true") disabled.add("everything");
+    // A plugin view whose plugin was turned off or removed falls back to Life Hub
+    if (window.LL_PLUGINS && window.LL_PLUGINS.isView(state.view) && !window.LL_PLUGINS.active("desktop").some((m) => "plugin:" + m.id === state.view)) state.view = "complete_overview";
     // Redirect gracefully if current view was disabled
     normalizeInvestView();
     normalizeHealthView();
@@ -3145,6 +3147,7 @@
     const fitMode = fitnessNavMode(stAll);
     buildSidebarDrawers(stAll);
     syncSidebarPins(stAll);
+    syncPluginSidebar();
     const runNavBtn = document.getElementById("nav-running-btn");
     if (runNavBtn) runNavBtn.classList.toggle("hidden", disabled.has("running") || fitMode === "workouts_only");
     // Hide section group headers whose following buttons are all hidden
@@ -3271,7 +3274,67 @@
     state.mode = state.meta.settings.mode || "basic";
     const accRes = await api("/api/accounts");
     state.accounts = accRes.accounts;
+    await loadPlugins();
     updateChrome();
+  }
+
+  // ---- Private plugins (static/plugins_host.js; off by default, never blocks the app) ----
+  let _pluginsWired = false;
+  function wirePluginHost() {
+    const P = window.LL_PLUGINS;
+    if (!P || _pluginsWired) return;
+    _pluginsWired = true;
+    const jsonOpts = (o) => {
+      const opts = { ...o };
+      if (opts.body && typeof opts.body !== "string") opts.body = JSON.stringify(opts.body);
+      return opts;
+    };
+    P.configure({
+      platform: "desktop",
+      scriptPrefix: "/plugins/",
+      get version() { return (state.meta && state.meta.app_version) || ""; },
+      toast,
+      theme: () => ({ polarity: document.documentElement.dataset.polarity || "", mode: document.documentElement.dataset.mode || "" }),
+      pluginApi: (id, path, opts) => api(`/api/plugins/${id}/${path}`, jsonOpts(opts)),
+      serverApi: async (id, path, opts) => {
+        const o = opts || {};
+        const res = await syncRelay(String(o.method || "GET").toUpperCase(), `/sync/v1/plugins/${id}/${path}`, o.body === undefined ? null : o.body);
+        if (res && res.ok === false) throw new Error((res.data && res.data.error) || res.error || "Server request failed");
+        return res && res.data !== undefined ? res.data : res;
+      },
+      getSetting: (k) => (state.meta && state.meta.settings ? state.meta.settings[k] : null),
+      setSetting: async (k, v) => {
+        state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ [k]: v }) });
+      },
+    });
+  }
+  async function loadPlugins() {
+    const P = window.LL_PLUGINS;
+    if (!P) return;
+    wirePluginHost();
+    try {
+      const r = await api("/api/plugins");
+      P.setList(r.plugins || []);
+      await P.loadAll("desktop");
+    } catch (_) { P.setList([]); }
+  }
+  /** Optional sidebar entry for plugins that ask for one: one plain button each, at the bottom of the list. */
+  function syncPluginSidebar() {
+    const nav = document.getElementById("nav-list");
+    const P = window.LL_PLUGINS;
+    if (!nav || !P) return;
+    nav.querySelectorAll(".nav-plugin").forEach((el) => el.remove());
+    P.appsFor().filter((a) => a._sidebar).forEach((a) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "nav-item nav-plugin";
+      btn.dataset.view = a.view;
+      btn.title = `${a.label} (plugin)`;
+      const ic = document.createElement("span"); ic.className = "nav-icon"; ic.textContent = a.icon;
+      const lb = document.createElement("span"); lb.textContent = a.label;
+      btn.appendChild(ic); btn.appendChild(lb);
+      nav.appendChild(btn);
+    });
   }
 
   let _renderSeq = 0;
@@ -3312,8 +3375,15 @@
     const _myInteract = _contentInteractSeq;
     updateChrome();
     const content = document.getElementById("content");
+    if (window.LL_PLUGINS && !window.LL_PLUGINS.isView(state.view)) window.LL_PLUGINS.hide();
     try {
-      if (state.view === "complete_overview") {
+      if (window.LL_PLUGINS && window.LL_PLUGINS.isView(state.view)) {
+        content.innerHTML = "";
+        const pHost = document.createElement("div");
+        pHost.className = "plugin-view";
+        content.appendChild(pHost);
+        await window.LL_PLUGINS.renderView(pHost, window.LL_PLUGINS.idOf(state.view), "desktop");
+      } else if (state.view === "complete_overview") {
         const [data, analyst] = await Promise.all([
           api(`/api/complete-overview?range=${encodeURIComponent(state.range)}`),
           state.mode === "analyst" ? api(`/api/analyst?range=${encodeURIComponent(state.range)}`) : Promise.resolve(null),
@@ -15923,6 +15993,21 @@ Script.complete();`;
       });
     }
 
+    const plCard = document.getElementById("plugins-settings-card");
+    if (plCard && window.LL_PLUGINS) {
+      const mountPlugins = () => window.LL_PLUGINS.mountSettingsCard(plCard, {
+        kind: "desktop",
+        master: (state.meta.settings.feature_plugins_enabled || "false") === "true",
+        save: async (patch) => {
+          await saveThemePrefs(patch);
+          await loadPlugins();
+          updateChrome();
+          mountPlugins();
+        },
+      });
+      loadPlugins().then(mountPlugins);
+    }
+
     const custForm = document.getElementById("customize-ui-form");
     if (custForm) {
       custForm.querySelectorAll('input[type="checkbox"]').forEach((chk) => {
@@ -25811,7 +25896,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.6.3";
+      s.src = "/ai_assistant.js?v=13.7.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

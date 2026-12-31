@@ -530,6 +530,44 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return False
         return True
 
+    def _handle_plugins(self, method: str, path: str, qs: dict, body: Any) -> None:
+        """Private plugins (see backend/plugins.py): list, UI assets and per-plugin app_api routes."""
+        from . import plugins as _pl
+        host = _pl.get_host()
+        with get_conn() as _pconn:
+            enabled = _pl.enabled_ids(get_settings(_pconn))
+            master = get_settings(_pconn).get("feature_plugins_enabled", "false") == "true"
+        if path == "/api/plugins" and method == "GET":
+            items = []
+            for rec in host.scan():
+                pub = host.public(rec)
+                pub["enabled"] = rec["id"] in enabled
+                items.append(pub)
+            self._send_json({"ok": True, "master": master, "api": _pl.API_VERSION, "plugins": items})
+            return
+        m = re.fullmatch(r"/plugins/([a-z0-9_]+)/(.+)", path)
+        if m and method == "GET":
+            found = host.asset(m.group(1), m.group(2)) if m.group(1) in enabled else None
+            if not found:
+                self._send_error("Not found", 404)
+                return
+            fp, ctype = found
+            data = fp.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", f"{ctype}; charset=utf-8" if ctype.startswith(("text/", "application/javascript", "application/json")) else ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store, max-age=0")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        m = re.fullmatch(r"/api/plugins/([a-z0-9_]+)(/.*)?", path)
+        if m and m.group(1) in enabled:
+            status, out = host.call(m.group(1), "app", method, (m.group(2) or "/").lstrip("/"), qs, body)
+            self._send_json(out, status)
+            return
+        self._send_error("Plugin not found or turned off.", 404)
+
     def _send_error(self, message: str, status: int = 400) -> None:
         self._send_json({"error": message}, status=status)
 
@@ -578,6 +616,10 @@ class PulseHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         qs = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+
+        if path == "/api/plugins" or path.startswith(("/api/plugins/", "/plugins/")):
+            self._handle_plugins("GET", path, qs, {})
+            return
 
         if not path.startswith("/api/"):
             self._serve_static(path)
@@ -2715,6 +2757,9 @@ class PulseHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             body = self._read_json()
+            if path.startswith("/api/plugins/"):
+                self._handle_plugins("POST", path, {}, body)
+                return
             with get_conn() as conn:
                 if path == "/api/locks/settings":
                     cfg = update_protection_settings(conn, body)
