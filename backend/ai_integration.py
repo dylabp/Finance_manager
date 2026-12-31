@@ -143,6 +143,33 @@ RESPONSE_STYLES: dict[str, tuple[str, str, str]] = {
 
 AI_PRESETS: list[dict[str, Any]] = [
     {
+        "key": "spending_vs_last_month",
+        "category": "Budgets & Money",
+        "icon": "📊",
+        "title": "Spending: this month vs last month",
+        "description": "Looks up exact totals by category for both months and tells you what changed. Good as a monthly automation.",
+        "prompt": "Look up my spending by category for this month so far and for last month (use query_transactions, group_by category). Compare them, name the 3 biggest changes in plain words, and say whether I am on pace. Do not propose changes unless I ask.",
+        "suggested_style": "concise",
+    },
+    {
+        "key": "due_this_week",
+        "category": "Planning & Life",
+        "icon": "⏰",
+        "title": "What's due in the next 7 days",
+        "description": "Bills, reminders, assignments and shifts coming up, in date order. Good as a daily or weekly automation.",
+        "prompt": "Look up what is due or scheduled in the next 7 days: bills (get_bills), open reminders, school assignments and work shifts if I use them. Give one short list in date order with amounts, and flag anything overdue first.",
+        "suggested_style": "checklist",
+    },
+    {
+        "key": "money_checkup",
+        "category": "Budgets & Money",
+        "icon": "🩺",
+        "title": "Money check-up",
+        "description": "Net worth, cash on hand, upcoming bills and budget status in one short report.",
+        "prompt": "Give me a short money check-up: my accounts and net worth (get_accounts), bills due in the next 14 days (get_bills), and budget status (get_budget_status). End with the single most useful thing I could do this week.",
+        "suggested_style": "concise",
+    },
+    {
         "key": "budget_50_30_20",
         "category": "Budgets & Money",
         "icon": "💰",
@@ -2859,6 +2886,59 @@ def save_automation(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str,
         conn.commit()
         row = conn.execute("SELECT * FROM ai_automations WHERE id = ?", (int(cur.lastrowid),)).fetchone()
     return {"ok": True, "automation": dict(row) if row else None}
+
+
+_CADENCE_HOURS = {"daily": 20, "weekly": 6 * 24 + 12, "monthly": 27 * 24}
+_LAST_ATTEMPT: dict[int, float] = {}  # automation id -> time.monotonic() of the last try, so a failing one is not retried every tick
+
+
+def is_automation_due(row: Any, now: dt.datetime) -> bool:
+    """True when an enabled automation with a schedule has not run for its cadence (never run = due once)."""
+    hours = _CADENCE_HOURS.get(str(row["cadence"] or "manual"))
+    if not hours or not int(row["enabled"] or 0):
+        return False
+    last = str(row["last_run_at"] or "").strip()
+    if not last:
+        return True
+    try:
+        return (now - dt.datetime.strptime(last[:19], "%Y-%m-%d %H:%M:%S")).total_seconds() >= hours * 3600
+    except ValueError:
+        return True
+
+
+def run_due_automations(conn: sqlite3.Connection, now: dt.datetime | None = None, retry_after_sec: int = 3600) -> list[dict[str, Any]]:
+    """Run the scheduled automations that are due. Quiet no-op when the AI is off or the model is unreachable
+    (a sleeping local server is normal): nothing is marked as run, so the next tick tries again.
+    Changes the AI proposes still only land in the Review Queue."""
+    settings = get_settings(conn)
+    if not ai_enabled(settings) or settings.get("ai_disclaimer_accepted") != "true":
+        return []
+    ensure_ai_tables(conn)
+    now = now or dt.datetime.now()
+    due = [r for r in conn.execute("SELECT * FROM ai_automations ORDER BY id").fetchall() if is_automation_due(r, now)]
+    if not due:
+        return []
+    try:
+        cfg = resolve_cfg(settings)
+        if cfg["local"]:
+            if not (_prv.list_models(cfg) or {}).get("ok"):
+                return []  # the local server is asleep: normal, retry at the next tick
+        elif not cloud_consented(settings, cfg["provider"]):
+            return []
+    except Exception:
+        return []
+    out: list[dict[str, Any]] = []
+    for r in due:
+        aid = int(r["id"])
+        if time.monotonic() - _LAST_ATTEMPT.get(aid, -1e9) < retry_after_sec:
+            continue
+        _LAST_ATTEMPT[aid] = time.monotonic()
+        try:
+            res = run_automation(conn, aid)
+            out.append({"automation_id": aid, "ok": True, "conversation_id": res.get("conversation_id")})
+        except Exception as exc:  # one broken automation must not stop the others
+            out.append({"automation_id": aid, "ok": False, "error": str(exc)[:200]})
+    return out
 
 
 def run_automation(conn: sqlite3.Connection, automation_id: int) -> dict[str, Any]:

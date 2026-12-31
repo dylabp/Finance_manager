@@ -96,3 +96,50 @@ class ConsentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutomationScheduleTests(unittest.TestCase):
+    def setUp(self):
+        import datetime as dt
+        self.dt = dt
+        self.now = dt.datetime(2026, 12, 30, 12, 0, 0)
+
+    def row(self, cadence="daily", enabled=1, last=""):
+        return {"cadence": cadence, "enabled": enabled, "last_run_at": last}
+
+    def test_due_rules(self):
+        d = self.dt.datetime.strftime
+        self.assertFalse(ai.is_automation_due(self.row("manual"), self.now))
+        self.assertFalse(ai.is_automation_due(self.row("daily", enabled=0), self.now))
+        self.assertTrue(ai.is_automation_due(self.row("daily"), self.now))  # never run
+        self.assertFalse(ai.is_automation_due(self.row("daily", last=d(self.now - self.dt.timedelta(hours=5), "%Y-%m-%d %H:%M:%S")), self.now))
+        self.assertTrue(ai.is_automation_due(self.row("daily", last=d(self.now - self.dt.timedelta(hours=22), "%Y-%m-%d %H:%M:%S")), self.now))
+        self.assertFalse(ai.is_automation_due(self.row("weekly", last=d(self.now - self.dt.timedelta(days=3), "%Y-%m-%d %H:%M:%S")), self.now))
+        self.assertTrue(ai.is_automation_due(self.row("monthly", last=d(self.now - self.dt.timedelta(days=28), "%Y-%m-%d %H:%M:%S")), self.now))
+
+    def test_runner_is_a_quiet_noop_when_off_or_unreachable(self):
+        conn = db.get_conn()
+        try:
+            ai.ensure_ai_tables(conn)
+            conn.execute("INSERT INTO ai_automations (name, prompt, cadence) VALUES ('t', 'hi', 'daily')")
+            conn.commit()
+            db.update_settings({"feature_ai_assistant_enabled": "false", "dev_ai_integration_enabled": "false"})
+            self.assertEqual(ai.run_due_automations(conn), [])
+            db.update_settings({"feature_ai_assistant_enabled": "true", "ai_disclaimer_accepted": "true", "ai_active_provider": "ollama",
+                                "ai_ollama_model": "demo", "ai_ollama_url": "http://127.0.0.1:9"})  # nothing listens here
+            self.assertEqual(ai.run_due_automations(conn), [])
+            row = conn.execute("SELECT last_run_at FROM ai_automations WHERE name='t'").fetchone()
+            self.assertEqual(row[0] or "", "")  # not marked as run, so it retries later
+        finally:
+            conn.execute("DELETE FROM ai_automations WHERE name='t'")
+            conn.commit()
+            conn.close()
+
+    def test_new_presets_exist_and_mention_real_tools(self):
+        from backend.ai_tools import tool_names
+        names = set(tool_names({d["key"] for d in ai.DATA_DOMAINS}))
+        keys = {p["key"]: p for p in ai.AI_PRESETS}
+        for k in ("spending_vs_last_month", "due_this_week", "money_checkup"):
+            self.assertIn(k, keys)
+        for tool in ("query_transactions", "get_bills", "get_budget_status"):
+            self.assertIn(tool, names)

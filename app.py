@@ -326,6 +326,29 @@ def main() -> None:
 
     threading.Thread(target=_bg_subscriptions_sync, daemon=True).start()
 
+    # Scheduled AI automations (daily/weekly/monthly). Does nothing unless the AI Assistant is on; the module is only
+    # imported once it is, and a sleeping local model just means "try again at the next tick".
+    def _bg_ai_automations() -> None:
+        import time
+
+        time.sleep(90.0)
+        while True:
+            try:
+                from backend.db import get_conn, get_settings
+
+                with get_conn() as conn:
+                    st = get_settings(conn)
+                    if st.get("feature_ai_assistant_enabled") == "true" or st.get("dev_ai_integration_enabled") == "true":
+                        from backend import ai_integration
+
+                        for r in ai_integration.run_due_automations(conn):
+                            _log(f"AI automation {r['automation_id']}: " + ("done" if r.get("ok") else f"skipped ({r.get('error')})"))
+            except Exception as exc:
+                _log(f"Background AI automation error: {exc}")
+            time.sleep(900)
+
+    threading.Thread(target=_bg_ai_automations, daemon=True).start()
+
     # Teller.io automatic bank sync scheduler (dynamically rescheduled when refresh_hours changes)
     def _bg_teller_sync() -> None:
         from backend.db import get_conn

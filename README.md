@@ -1,9 +1,9 @@
-# LifeLedger (`v13.6.2`)
+# LifeLedger (`v13.6.3`)
 
 > **Disclaimer:** This is a personal project built for fun and everyday use for myself and friends. Artificial intelligence was used during development. It is completely free, local-first, and zero-dependency — your data stays on your own computer unless you opt in to self-hosted encrypted sync.
 
-**Current Version:** `v13.6.2` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
-**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v11.6.2`, bundles Mobile PWA `v8.2.130` at `/m/`)
+**Current Version:** `v13.6.3` (`93` core SQLite tables + `5` lazy opt-in AI tables, Schema `v31`)  
+**Companion Sync Server & iPhone App:** **[LifeLedger Sync Server (`github.com/dylabp/Life_Ledger_Server`)](https://github.com/dylabp/Life_Ledger_Server)** (`v11.6.3`, bundles Mobile PWA `v8.2.130` at `/m/`)
 
 ---
 
@@ -198,7 +198,8 @@ If a broken update ever prevents LifeLedger from opening (so you can't reach **S
 
 Open the **Changelog** tab inside the app for the complete history.
 
-- **`v13.6.2` (Current)** — The AI Assistant moved out of Developer Mode: switch it on in Settings → General & Hub (anyone who had it on keeps it) and find it in the Setup Hub; Each sensitive area (cycle, mail, file cabinet, vault index, anger log) now has its own switch with its own confirmation; passwords stay blocked for good; Online providers need a one-time OK before they receive anything, and never get a sensitive area unless you also allow it for online use; Removed the Experimental labels (`Life_Ledger_Server v11.6.2`).
+- **`v13.6.3` (Current)** — Daily, weekly and monthly AI automations actually run by themselves while the AI Assistant is on; if your local model is asleep they quietly try again later; Anything an automation wants to change still waits in the Review Queue; Three new ready-made prompts that look up exact numbers: spending this month vs last, what is due in 7 days, and a money check-up (`Life_Ledger_Server v11.6.3`).
+- **`v13.6.2`** — The AI Assistant moved out of Developer Mode: switch it on in Settings → General & Hub (anyone who had it on keeps it) and find it in the Setup Hub; Each sensitive area (cycle, mail, file cabinet, vault index, anger log) now has its own switch with its own confirmation; passwords stay blocked for good; Online providers need a one-time OK before they receive anything, and never get a sensitive area unless you also allow it for online use; Removed the Experimental labels (`Life_Ledger_Server v11.6.2`).
 - **`v13.6.1`** — The AI can now look things up instead of guessing: exact spending and income maths for any date range, the app's own analytics for every module, keyword search, and raw record lookups; Answers match the app's own screens (transfers and investment moves are excluded from spending exactly like the charts); Smaller, smarter briefing that now covers goals, credit, investments, school, vehicles, health, running and today; changes still only go through the Review Queue; Models that cannot use tools automatically get a bigger briefing with the obvious lookups done up front; lookups show live in the chat and can be switched off in AI tuning (`Life_Ledger_Server v11.6.1`).
 - **`v13.6.0`** — AI answers now stream live with a Stop button, a context meter and clear first-reply / idle / total timeouts; Auto-detects Ollama, LM Studio, llama.cpp and Jan, lists their models and reads each model's real context window, so the prompt is sized to fit and never silently cut; Fixed the AI data briefing: gig, running and disc golf summaries were never included, and the Compact/Balanced/Deep depth setting was ignored; Local-server detection now covers LAN, Tailscale and .local hosts; Claude default model updated (`Life_Ledger_Server v11.6.0`).
 - **`v13.5.1`** — Phone search now uses the same ranking and category tabs as the desktop (All, Transactions, Discs, Assignments, Vehicles, Notes and more); Searches many more things on the phone: bills, goals, plans, workouts, meds, shopping, files, vehicles and service records, classes, work; New More > Settings > Global Search page to choose which apps and categories are searched; syncs with the desktop card; Search skips tabs you have hidden and opens the right sub-tab (Homework, Maintenance, Bills...) (`Life_Ledger_Server v11.5.1`).
