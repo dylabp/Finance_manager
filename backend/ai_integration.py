@@ -2180,7 +2180,7 @@ def build_system_prompt(context_text: str, settings: dict[str, str] | None = Non
             + (f" Currency: {s.get('currency')}." if s.get("currency") else "") + "\n"
             "HOW TO ANSWER:\n"
             "- The BRIEFING below has headline numbers. For anything else (a date range, category, merchant, list, trend, record) CALL A TOOL. Never guess or estimate a number you can look up.\n"
-            "- query_transactions = exact spending/income maths. get_module = the app's own analytics (same numbers as its screens). search = find things by keyword. get_records = raw rows. describe_data = what exists.\n"
+            "- query_transactions = exact spending/income maths (pass `period` like this_month or last_month; never work out dates yourself). compare_spending = two periods side by side, with the biggest changes ranked. get_module = the app's own analytics (same numbers as its screens). search = find things by keyword. get_records = raw rows. describe_data = what exists.\n"
             "- Say briefly what you looked at (e.g. \"from your transactions, Mar 1-31\"). If a tool errors or returns nothing, say so; if an area is switched off or blocked, say you can't see it.\n"
             "- Be specific: exact names, dollar amounts, dates, percentages. Answer as shortly as the question allows.\n"
             "- You are NOT a licensed financial advisor, tax professional, or doctor.\n"
@@ -3125,7 +3125,11 @@ def run_chat_stream(
             "AND COALESCE(status, 'ok') != 'error' ORDER BY id DESC LIMIT ?",
             (conv_id, hist_lim),
         ).fetchall()
-        raw_history = [{"role": r["role"], "content": r["content"]} for r in reversed(hist_rows)]
+        # Older replies that are nothing but a leaked tool-call (saved before the loop could read them) would
+        # teach the model to keep answering that way, so they are left out of what it sees.
+        all_tool_names = set(ai_tools._TOOLS)
+        raw_history = [{"role": r["role"], "content": r["content"]} for r in reversed(hist_rows)
+                       if not (r["role"] == "assistant" and _prv.parse_text_tool_calls(r["content"], all_tool_names))]
 
         def plan(use_tools: bool) -> tuple[str, dict[str, Any], list[dict[str, str]], int, int]:
             """(system prompt, manifest, history, history tokens, used tokens) sized to the window."""
@@ -3146,6 +3150,10 @@ def run_chat_stream(
                 "context_window": window, "context_window_source": window_src, "reply_reserve_tokens": reserve,
                 "history_tokens": hist_tokens, "est_tokens": _prv.estimate_tokens(ctx_text, cpt), "char_count": len(ctx_text),
                 "tools": [t["name"] for t in tools] if (use_tools and tools) else [],
+                # In tool mode the briefing carries no per-domain rows (the model looks things up), so the
+                # chat shows how many data areas it can reach and how many lookups it made instead of "0 domains".
+                "tool_mode": bool(use_tools and tools),
+                "reachable_domains": len([k for k in enabled if not k.startswith("sensitive_")]) if (use_tools and tools) else len(man.get("included_domains") or []),
             })
             sp = build_system_prompt(ctx_text, settings, use_tools)
             return sp, man, hist, hist_tokens, _prv.estimate_tokens(sp, cpt) + tool_tokens + hist_tokens
@@ -3156,25 +3164,48 @@ def run_chat_stream(
         msgs: list[dict[str, Any]] = [{"role": "system", "content": sys_prompt}] + history
         max_rounds = max(1, min(12, int(float(settings.get("ai_tool_rounds") or 6))))
         rounds = 0
+        text_tool_calls = 0
+        text_call_notice = False
         _set_runtime_phase("thinking", busy=True, provider=prov, model=mdl)
         yield {"type": "phase", "phase": "waiting_for_model"}
 
         while True:
             calls: list[dict[str, Any]] = []
             round_text: list[str] = []
+            # A model may write its tool call as TEXT instead of using the tool channel. While a reply
+            # starts like one ({, [, ```, <tool_call>) it is held back, then parsed when the round ends.
+            probe = ""
+            holding: bool | None = None
+            held: list[str] = []
+            known_tools = {t["name"] for t in tools} if tools else set()
+
+            def _emit(piece: str) -> Any:
+                if not round_text and text_parts and not "".join(text_parts[-2:]).endswith("\n"):
+                    text_parts.append("\n\n")
+                    yield {"type": "token", "text": "\n\n"}
+                if not round_text:
+                    _set_runtime_phase("writing", busy=True, provider=prov, model=mdl)
+                round_text.append(piece)
+                text_parts.append(piece)
+                yield {"type": "token", "text": piece}
+
             inner = _prv.stream_chat(cfg, msgs, tools, cancel)
             try:
                 for ev in inner:
                     et = ev["type"]
                     if et == "token":
-                        if not round_text and text_parts and not "".join(text_parts[-2:]).endswith("\n"):
-                            text_parts.append("\n\n")
-                            yield {"type": "token", "text": "\n\n"}
-                        if not round_text:
-                            _set_runtime_phase("writing", busy=True, provider=prov, model=mdl)
-                        round_text.append(ev["text"])
-                        text_parts.append(ev["text"])
-                        yield {"type": "token", "text": ev["text"]}
+                        piece = ev["text"]
+                        if holding is None:
+                            probe += piece
+                            state = _prv.tool_start_state(probe) if known_tools else "no"
+                            if state == "maybe":
+                                continue
+                            holding = state == "yes"
+                            piece, probe = probe, ""
+                        if holding:
+                            held.append(piece)
+                        else:
+                            yield from _emit(piece)
                     elif et == "thinking":
                         think_parts.append(ev["text"])
                         yield {"type": "thinking", "text": ev["text"]}
@@ -3200,6 +3231,19 @@ def run_chat_stream(
             finally:
                 if inner is not None:
                     inner.close()
+            if holding is None and probe:
+                yield from _emit(probe)  # the reply ended while we were still unsure: it is plain text
+            elif held:
+                joined = "".join(held)
+                parsed = None if calls else _prv.parse_text_tool_calls(joined, known_tools)
+                if parsed:
+                    calls = parsed
+                    text_tool_calls += len(parsed)
+                    if not text_call_notice:
+                        text_call_notice = True
+                        yield {"type": "notice", "message": "This model writes tool calls as plain text; LifeLedger reads them for you."}
+                elif not calls:
+                    yield from _emit(joined)  # it only looked like a call: show it as the answer
             u = done.get("usage") or {}
             comp_total += int(u.get("completion_tokens") or 0)
             prompt_tok_last = int(u.get("prompt_tokens") or prompt_tok_last)
@@ -3226,6 +3270,7 @@ def run_chat_stream(
             _set_runtime_phase("thinking", busy=True, provider=prov, model=mdl)
             yield {"type": "phase", "phase": "waiting_for_model"}
         prompt_chars = sum(len(str(m.get("content") or "")) for m in msgs if m["role"] in ("system", "user", "assistant"))
+        manifest["lookups"] = len(tool_trace)
     except GeneratorExit:
         # The client pressed Stop / closed the tab: keep what was written.
         try:
@@ -3277,9 +3322,10 @@ def run_chat_stream(
         "context_window": window,
         "context_chars": int(manifest.get("char_count") or 0),
         "context_est_tokens": int(manifest.get("est_tokens") or 0),
-        "context_domains": len(manifest.get("included_domains") or []),
+        "context_domains": int(manifest.get("reachable_domains") or 0) if manifest.get("tool_mode") else len(manifest.get("included_domains") or []),
         "history_messages": len(history),
         "tool_calls": len(tool_trace),
+        "text_tool_calls": text_tool_calls,
         "timestamp": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
     _learn_cpt(prov, mdl, prompt_chars, p_tok)

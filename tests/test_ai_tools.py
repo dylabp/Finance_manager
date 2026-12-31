@@ -186,6 +186,65 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(len(r["actions"]), 1)
         self.assertFalse(self.run_tool("propose_actions", {"actions": [{"action_type": "format_disk"}]})["ok"])
 
+    def test_period_argument_matches_explicit_dates(self):
+        by_period = self.run_tool("query_transactions", {"period": "2026-03", "limit": 0})
+        by_dates = self.run_tool("query_transactions", {"start": "2026-03-01", "end": "2026-03-31", "limit": 0})
+        self.assertIn("SPENDING total: $180.00", by_period["text"])
+        self.assertEqual(by_period["text"].split("\n", 1)[1], by_dates["text"].split("\n", 1)[1])
+        bad = self.run_tool("query_transactions", {"period": "fortnight"})
+        self.assertFalse(bad["ok"])
+        self.assertIn("this_month", bad["text"])
+
+    def test_resolve_period_never_picks_the_wrong_month(self):
+        d = __import__("datetime").date
+        self.assertEqual(T.resolve_period("this_month", d(2026, 12, 30)), ("2026-12-01", "2026-12-30"))
+        self.assertEqual(T.resolve_period("last_month", d(2026, 12, 30)), ("2026-11-01", "2026-11-30"))
+        self.assertEqual(T.resolve_period("last_month", d(2026, 1, 5)), ("2025-12-01", "2025-12-31"))
+        self.assertEqual(T.resolve_period("last_month", d(2026, 3, 31)), ("2026-02-01", "2026-02-28"))
+        self.assertEqual(T.resolve_period("this_week", d(2026, 12, 30)), ("2026-12-28", "2026-12-30"))  # Mon-Wed
+        self.assertEqual(T.resolve_period("last_week", d(2026, 12, 30)), ("2026-12-21", "2026-12-27"))
+        self.assertEqual(T.resolve_period("last_30d", d(2026, 12, 30)), ("2026-12-01", "2026-12-30"))
+        self.assertEqual(T.resolve_period("ytd", d(2026, 12, 30)), ("2026-01-01", "2026-12-30"))
+        self.assertEqual(T.resolve_period("last_year", d(2026, 12, 30)), ("2025-01-01", "2025-12-31"))
+        self.assertEqual(T.resolve_period("2024-02"), ("2024-02-01", "2024-02-29"))
+        self.assertEqual(T.resolve_period("2025"), ("2025-01-01", "2025-12-31"))
+        self.assertIsNone(T.resolve_period("2026-13"))
+        self.assertIsNone(T.resolve_period("someday"))
+
+    def test_compare_spending_does_the_maths(self):
+        r = self.run_tool("compare_spending", {"period_a": "2026-04", "period_b": "2026-03"})
+        self.assertTrue(r["ok"])
+        txt = r["text"]
+        self.assertIn("FROM 2026-03 (2026-03-01 to 2026-03-31): $180.00 over 3 transactions", txt)
+        self.assertIn("TO 2026-04 (2026-04-01 to 2026-04-30): $70.00 over 1 transactions", txt)
+        self.assertIn("Overall: DOWN $110.00, -61.1%", txt)
+        self.assertIn("Groceries: $150.00 -> $70.00 (DOWN $80.00, -53.3%)", txt)
+        self.assertIn("Dining: $30.00 -> $0.00 (DOWN $30.00, -100.0%)", txt)
+        self.assertLess(txt.index("Groceries:"), txt.index("Dining:"))  # biggest change first
+        self.assertNotIn("Card Payment", txt)  # transfers are not spending
+        self.assertFalse(self.run_tool("compare_spending", {"period_a": "never"})["ok"])
+        self.assertFalse(self.run_tool("compare_spending", {}, enabled=ALL - {"transactions"})["ok"])
+
+    def test_compare_spending_reads_forward_whatever_order_the_periods_are_named_in(self):
+        a = self.run_tool("compare_spending", {"period_a": "2026-04", "period_b": "2026-03"})["text"]
+        b = self.run_tool("compare_spending", {"period_a": "2026-03", "period_b": "2026-04"})["text"]
+        self.assertEqual(a, b)  # a model that gets the order backwards still gets the right direction
+        up = self.run_tool("compare_spending", {"period_a": "2026-03", "period_b": "2026-04", "kind": "income"})["text"]
+        self.assertIn("Overall: DOWN $1,000.00, -100.0%", up)  # March had the paycheck, April none
+        self.assertIn("Paycheck: $1,000.00 -> $0.00 (DOWN $1,000.00, -100.0%)", up)
+        new = self.run_tool("compare_spending", {"period_a": "2026-02", "period_b": "2026-03", "limit": 3})["text"]
+        self.assertIn("Dining: $0.00 -> $30.00 (UP $30.00, new)", new)
+
+    def test_compare_spending_defaults_to_this_vs_last_month_with_pace(self):
+        r = self.run_tool("compare_spending", {})
+        self.assertTrue(r["ok"])
+        self.assertIn("going from last_month to this_month", r["text"])
+        self.assertIn("Pace (first", r["text"])
+        import datetime as _dt
+        t = _dt.date.today()
+        last_day = (_dt.date(t.year + (t.month == 12), t.month % 12 + 1, 1) - _dt.timedelta(days=1)).day
+        self.assertEqual("At this rate this month ends near" in r["text"], t.day < last_day)
+
     def test_headlines_follow_domains(self):
         lines = T.headline_lines(self.conn, self.st, ALL)
         self.assertTrue(any(l.startswith("- Goals:") for l in lines))
@@ -233,6 +292,15 @@ class _FakeOllama(BaseHTTPRequestHandler):
             emit({"message": {"content": "Per the lookup: " + msgs[-1]["content"][:60]}}, done)
         elif "SPEND" in first_user and body.get("tools"):
             emit({"message": {"content": "", "tool_calls": [{"function": {"name": "query_transactions", "arguments": {"start": "2026-03-01", "end": "2026-03-31"}}}]}}, done)
+        elif "TEXTCALL" in first_user and body.get("tools"):
+            # Like qwen2.5-coder: the call arrives as TEXT in message.content, in pieces, inside a json fence.
+            emit({"message": {"content": "```json\n{\"name\": \"query_transactions\", \"arg"}},
+                 {"message": {"content": "uments\": {\"period\": \"2026-03\"}}\n```"}}, done)
+        elif "TEXTBARE" in first_user and body.get("tools"):
+            emit({"message": {"content": "{\"name\": \"compare_spending\", \"parameters\": {\"period_a\": \"2026-04\", \"period_b\": \"2026-03\"}}\n"
+                                         "{\"name\": \"get_accounts\", \"arguments\": {}}"}}, done)
+        elif "TEXTNOTCALL" in first_user and body.get("tools"):
+            emit({"message": {"content": "{\"hello\": \"world\"} is not a tool call"}}, done)
         elif "PROPOSE" in first_user and body.get("tools"):
             emit({"message": {"content": "", "tool_calls": [{"function": {"name": "propose_actions", "arguments": {"actions": [{"action_type": "add_note", "summary": "Test note", "reason": "asked", "payload": {"title": "From AI", "content": "hello"}}]}}}]}}, done)
         else:
@@ -254,11 +322,11 @@ class ToolLoopTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.srv.shutdown()
 
-    def run_turn(self, prompt):
+    def run_turn(self, prompt, **extra):
         conn = db.get_conn()
         try:
             _FakeOllama.requests.clear()
-            return list(ai.run_chat_stream(conn, {"prompt": prompt}))
+            return list(ai.run_chat_stream(conn, {"prompt": prompt, **extra}))
         finally:
             conn.close()
 
@@ -276,6 +344,59 @@ class ToolLoopTests(unittest.TestCase):
         self.assertEqual(second["messages"][-1]["role"], "tool")
         self.assertIn("SPENDING total: $180.00", second["messages"][-1]["content"])
         self.assertTrue(second.get("tools"))
+
+    def test_tool_call_written_as_text_is_run_not_shown(self):
+        evs = self.run_turn("TEXTCALL how much in March?")
+        shown = "".join(e["text"] for e in evs if e["type"] == "token")
+        self.assertNotIn("{", shown)
+        self.assertNotIn("query_transactions", shown)
+        self.assertEqual([e["name"] for e in evs if e["type"] == "tool_call"], ["query_transactions"])
+        final = evs[-1]
+        self.assertEqual(final["type"], "done")
+        self.assertIn("Per the lookup", final["message"]["content"])
+        self.assertEqual(final["message"]["tool_trace"][0]["name"], "query_transactions")
+        self.assertTrue(final["message"]["tool_trace"][0]["ok"])
+        self.assertEqual(final["message"]["telemetry"]["text_tool_calls"], 1)
+        self.assertIn("notice", [e["type"] for e in evs])
+        second = _FakeOllama.requests[1]
+        self.assertEqual(second["messages"][-2]["role"], "assistant")
+        self.assertEqual(second["messages"][-2]["tool_calls"][0]["function"]["name"], "query_transactions")
+        self.assertEqual(second["messages"][-2]["content"], "")
+        self.assertIn("SPENDING total: $180.00", second["messages"][-1]["content"])  # period 2026-03 was resolved by the app
+
+    def test_several_bare_text_calls_all_run(self):
+        evs = self.run_turn("TEXTBARE compare")
+        self.assertEqual([e["name"] for e in evs if e["type"] == "tool_call"], ["compare_spending", "get_accounts"])
+        shown = "".join(e["text"] for e in evs if e["type"] == "token")
+        self.assertNotIn("compare_spending", shown)
+        self.assertEqual(evs[-1]["type"], "done")
+
+    def test_json_that_is_not_a_tool_call_is_still_shown(self):
+        evs = self.run_turn("TEXTNOTCALL please")
+        self.assertEqual(evs[-1]["message"]["content"], "{\"hello\": \"world\"} is not a tool call")
+        self.assertEqual([e for e in evs if e["type"] == "tool_call"], [])
+
+    def test_old_leaked_tool_call_replies_are_not_replayed_to_the_model(self):
+        conn = db.get_conn()
+        try:
+            cid = conn.execute("INSERT INTO ai_conversations (title, provider, model) VALUES ('t', 'ollama', 'demo:1b')").lastrowid
+            conn.execute("INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, 'user', 'PLAIN old question')", (cid,))
+            conn.execute("INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, 'assistant', ?)",
+                         (cid, '{\n  "name": "query_transactions",\n  "arguments": {"period": "last_month"}\n}'))
+            conn.commit()
+        finally:
+            conn.close()
+        self.run_turn("PLAIN new question", conversation_id=cid)
+        sent = _FakeOllama.requests[0]["messages"]
+        self.assertFalse([m for m in sent if m["role"] == "assistant" and "query_transactions" in m["content"]])
+
+    def test_tool_mode_manifest_counts_reachable_areas_not_zero_domains(self):
+        evs = self.run_turn("SPEND how much?")
+        man = evs[-1]["message"]["context_manifest"]
+        self.assertTrue(man["tool_mode"])
+        self.assertGreater(man["reachable_domains"], 5)
+        self.assertEqual(man["lookups"], 1)
+        self.assertEqual(evs[-1]["message"]["telemetry"]["context_domains"], man["reachable_domains"])
 
     def test_tool_trace_is_saved_with_the_message(self):
         evs = self.run_turn("SPEND again")

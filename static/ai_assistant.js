@@ -427,11 +427,12 @@ window.LifeLedgerAI = (function () {
                 <div class="muted" style="font-size:10.5px;margin-bottom:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                   <strong>${isUser ? "You" : `AI (${esc(m.provider || "")}${m.model ? ` • ${esc(m.model)}` : ""})`}</strong>
                   ${!isUser && m.status === "stopped" ? `<span class="badge badge-yellow">⏹ stopped</span>` : ""}${!isUser && m.status === "error" ? `<span class="badge badge-red">⚠ cut off</span>` : ""}
-                  ${!isUser && mf.included_domains ? `<button type="button" class="link-btn" style="font-size:10.5px" data-ai-show-mf="${m.id}">📄 Context: ${mf.included_domains.length} domains (~${mf.est_tokens || 0} tok)</button>` : ""}
+                  ${!isUser && (mf.included_domains || mf.tool_mode) ? `<button type="button" class="link-btn" style="font-size:10.5px" data-ai-show-mf="${m.id}">📄 ${mf.tool_mode ? `Briefing + ${mf.lookups || 0} lookup${mf.lookups === 1 ? "" : "s"} • ${mf.reachable_domains || 0} data areas (~${mf.est_tokens || 0} tok)` : `Context: ${mf.included_domains.length} domains (~${mf.est_tokens || 0} tok)`}</button>` : ""}
                 </div>
                 ${!isUser ? renderSavedToolTrace(m.tool_trace) : ""}
                 ${!isUser && showThink && thinkTxt ? `<details style="margin:4px 0 8px;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.28);border-radius:8px;padding:6px 9px;font-size:11.5px"><summary style="cursor:pointer;font-weight:700;color:#c4b5fd">🧠 Thinking Process (${thinkTxt.length} chars)</summary><pre style="margin:6px 0 0;white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto;color:var(--text-secondary)">${esc(thinkTxt)}</pre></details>` : ""}
                 <div>${renderMarkdownLite(m.content)}</div>
+                ${!isUser && tel.warning ? `<div style="margin-top:6px;font-size:11px;color:#f59e0b">⚠ ${esc(tel.warning)}</div>` : ""}
                 ${!isUser && showTel ? fmtTelemetryStrip(tel) : ""}
                 ${linkedActs.map((a) => renderActionCard(a)).join("")}
               </div>

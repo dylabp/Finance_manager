@@ -314,6 +314,97 @@ def _tool_args(raw: Any) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# Tool calls written as plain text
+#
+# Some local models (qwen2.5-coder, small Llama/Mistral builds, ...) answer a tool-enabled request with
+# the call as TEXT in message.content instead of message.tool_calls: bare JSON, a ```json fence or
+# <tool_call> tags. The server can't parse that, so without this the user would see raw JSON as the answer.
+# ---------------------------------------------------------------------------
+
+_TOOL_TAG = "<tool_call>"
+_WRAPPER_RE = re.compile(r"</?tool_call>|</?tool_calls>|```(?:json|tool_call|tool_code|tool)?", re.IGNORECASE)
+_NAME_KEYS = ("name", "tool", "tool_name", "function_name")
+_ARG_KEYS = ("arguments", "parameters", "args", "input")
+
+
+def tool_start_state(text: str) -> str:
+    """Does this reply start like a text tool call? "yes", "no", or "maybe" (too little text yet to tell)."""
+    s = text.lstrip()
+    if not s:
+        return "maybe"
+    if s[0] in "{[`":
+        return "yes"
+    if s[0] == "<":
+        low = s.lower()
+        if low.startswith(_TOOL_TAG[:-1]):  # "<tool_call" (a tool_calls wrapper too)
+            return "yes"
+        return "maybe" if _TOOL_TAG.startswith(low) else "no"
+    return "no"
+
+
+def _as_call(obj: Any, known: set[str]) -> list[dict[str, Any]] | None:
+    """One decoded JSON value -> list of {name, arguments}, or None when it isn't (only) known tool calls."""
+    if isinstance(obj, list):
+        out: list[dict[str, Any]] = []
+        for it in obj:
+            sub = _as_call(it, known)
+            if not sub:
+                return None
+            out += sub
+        return out or None
+    if not isinstance(obj, dict):
+        return None
+    if isinstance(obj.get("tool_calls"), list):
+        return _as_call(obj["tool_calls"], known)
+    fn = obj.get("function") if isinstance(obj.get("function"), dict) else None
+    src = fn or obj
+    name = next((src[k] for k in _NAME_KEYS if isinstance(src.get(k), str)), None)
+    if not name or name not in known:
+        return None
+    raw = next((src[k] for k in _ARG_KEYS if k in src), None)
+    if raw is None and fn is not None:
+        raw = next((obj[k] for k in _ARG_KEYS if k in obj), None)
+    return [{"name": name, "arguments": _tool_args(raw)}]
+
+
+def parse_text_tool_calls(text: str, known_names: Any) -> list[dict[str, Any]] | None:
+    """Tool calls a model wrote as text, or None when the text is an ordinary answer.
+
+    Accepts bare JSON objects (one or several, or an array), ```json fences, <tool_call> tags, the OpenAI
+    `{"function": {...}}` shape, and `parameters`/`args` instead of `arguments`. Only names in `known_names`
+    count, so an answer that merely contains braces stays text. Prose around the calls is dropped.
+    """
+    known = set(known_names or ())
+    if not text or not known:
+        return None
+    body = _WRAPPER_RE.sub(" ", text).strip()
+    if not body or body[0] not in "{[":
+        return None
+    dec = json.JSONDecoder()
+    calls: list[dict[str, Any]] = []
+    i, n = 0, len(body)
+    while i < n:
+        while i < n and body[i] in " \t\r\n,;":
+            i += 1
+        if i >= n:
+            break
+        if body[i] not in "{[":
+            break  # trailing prose after the calls
+        try:
+            obj, j = dec.raw_decode(body, i)
+        except ValueError:
+            break  # cut off or not JSON: keep what parsed so far
+        got = _as_call(obj, known)
+        if not got:
+            return None  # JSON that isn't a known tool call is just an answer
+        calls += got
+        i = j
+    if not calls:
+        return None
+    return [{"id": f"call_t{k + 1}", "name": c["name"], "arguments": c["arguments"]} for k, c in enumerate(calls[:8])]
+
+
+# ---------------------------------------------------------------------------
 # Ollama  (/api/chat, NDJSON)
 # ---------------------------------------------------------------------------
 

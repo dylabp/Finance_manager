@@ -96,6 +96,91 @@ def _bad_date(v: Any) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Relative periods: small models get "this month vs last month" wrong (Nov/Oct on Dec 30), so the
+# app resolves the dates and the model only names the period.
+# ---------------------------------------------------------------------------
+
+PERIODS = ("today", "yesterday", "this_week", "last_week", "last_7d", "last_30d", "last_90d", "this_month", "last_month", "this_year", "last_year")
+_YM = re.compile(r"^(\d{4})-(\d{2})$")
+_Y = re.compile(r"^(\d{4})$")
+
+
+def _month_end(y: int, m: int) -> dt.date:
+    return (dt.date(y + (m == 12), m % 12 + 1, 1)) - dt.timedelta(days=1)
+
+
+def resolve_period(name: Any, today: dt.date | None = None) -> tuple[str, str] | None:
+    """(start, end) ISO dates for a period name, or None when it isn't one. `ytd` = this_year."""
+    t = today or dt.date.today()
+    n = str(name or "").strip().lower().replace(" ", "_")
+    if _YM.match(n):
+        y, m = int(n[:4]), int(n[5:7])
+        if not 1 <= m <= 12:
+            return None
+        return dt.date(y, m, 1).isoformat(), _month_end(y, m).isoformat()
+    if _Y.match(n):
+        y = int(n)
+        return dt.date(y, 1, 1).isoformat(), dt.date(y, 12, 31).isoformat()
+    n = {"ytd": "this_year", "year_to_date": "this_year", "month_to_date": "this_month", "mtd": "this_month", "past_month": "last_30d",
+         "last_year_total": "last_year", "week": "this_week", "month": "this_month", "year": "this_year"}.get(n, n)
+    mon = t - dt.timedelta(days=t.weekday())
+    if n == "today":
+        return t.isoformat(), t.isoformat()
+    if n == "yesterday":
+        y = t - dt.timedelta(days=1)
+        return y.isoformat(), y.isoformat()
+    if n == "this_week":
+        return mon.isoformat(), t.isoformat()
+    if n == "last_week":
+        return (mon - dt.timedelta(days=7)).isoformat(), (mon - dt.timedelta(days=1)).isoformat()
+    if n in ("last_7d", "last_30d", "last_90d"):
+        return (t - dt.timedelta(days=int(n[5:-1]) - 1)).isoformat(), t.isoformat()
+    if n == "this_month":
+        return t.replace(day=1).isoformat(), t.isoformat()
+    if n == "last_month":
+        first = t.replace(day=1)
+        end = first - dt.timedelta(days=1)
+        return end.replace(day=1).isoformat(), end.isoformat()
+    if n == "this_year":
+        return t.replace(month=1, day=1).isoformat(), t.isoformat()
+    if n == "last_year":
+        return dt.date(t.year - 1, 1, 1).isoformat(), dt.date(t.year - 1, 12, 31).isoformat()
+    return None
+
+
+_PERIOD_HELP = "Use one of: " + ", ".join(PERIODS) + ", or YYYY-MM / YYYY."
+
+
+def _bucket_totals(conn: sqlite3.Connection, start: str, end: str, kind: str, group_by: str) -> tuple[float, int, dict[str, list[float]]]:
+    """Total, count and per-group sums of one cashflow kind in a date range (same rules as the app's charts)."""
+    rows = conn.execute(
+        "SELECT id, date, account_id, to_account_id, description, merchant, category, type, amount, source, manual_override, is_transfer "
+        "FROM transactions WHERE date >= ? AND date <= ?", (start, end)).fetchall()
+    total, count, groups = 0.0, 0, {}
+    for r in rows:
+        d = dict(r)
+        if A.cashflow_bucket(d) != kind:
+            continue
+        amt = float(d["amount"] or 0)
+        total += amt
+        count += 1
+        if group_by == "merchant":
+            key = str(d["merchant"] or d["description"] or "Unknown").strip().title()[:40]
+        else:
+            key = str(d["category"] or "Uncategorized")
+        g = groups.setdefault(key, [0.0, 0])
+        g[0] += amt
+        g[1] += 1
+    return total, count, groups
+
+
+def _pct(new: float, old: float) -> str:
+    if not old:
+        return "new" if new else "0%"
+    return f"{(new - old) / abs(old) * 100:+.1f}%"
+
+
+# ---------------------------------------------------------------------------
 # Tools
 # ---------------------------------------------------------------------------
 
@@ -156,6 +241,12 @@ def _t_search(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[s
 
 def _t_query_transactions(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], args: dict[str, Any], cap: int) -> dict[str, Any]:
     start, end = args.get("start"), args.get("end")
+    period = str(args.get("period") or "").strip()
+    if period and not (start or end):
+        pr = resolve_period(period)
+        if not pr:
+            return _res(f"Unknown period “{period}”. {_PERIOD_HELP}", "query_transactions: bad period", False)
+        start, end = pr
     if _bad_date(start) or _bad_date(end):
         return _res("Dates must be YYYY-MM-DD.", "query_transactions: bad date", False)
     kind = str(args.get("kind") or "spending").lower()
@@ -236,6 +327,56 @@ def _t_query_transactions(conn: sqlite3.Connection, settings: dict[str, str], en
         out.append("(more than 60,000 matched: narrow the dates)")
     summ = f"Checked transactions {span}: {len(rows)} matched" + (f", {kind} {_money(totals.get(kind, [0.0])[0])}" if kind != "all" else "")
     return _res("\n".join(out)[:cap], summ)
+
+
+def _move(old: float, new: float) -> str:
+    """'UP $12.00, +5.0%' / 'DOWN $12.00, -5.0%' going from `old` to `new` (words, so no model has to read a sign)."""
+    d = new - old
+    word = "UP" if d > 0.004 else "DOWN" if d < -0.004 else "SAME"
+    if word == "SAME":
+        return "SAME"
+    return f"{word} {_money(abs(d))}, {_pct(new, old)}"
+
+
+def _t_compare_spending(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], args: dict[str, Any], cap: int) -> dict[str, Any]:
+    pa, pb = str(args.get("period_a") or "this_month").strip(), str(args.get("period_b") or "last_month").strip()
+    ra, rb = resolve_period(pa), resolve_period(pb)
+    for nm, r in ((pa, ra), (pb, rb)):
+        if not r:
+            return _res(f"Unknown period “{nm}”. {_PERIOD_HELP}", "compare_spending: bad period", False)
+    kind = str(args.get("kind") or "spending").lower()
+    if kind not in ("spending", "income", "invested", "transfer"):
+        kind = "spending"
+    group_by = "merchant" if str(args.get("group_by") or "").lower() == "merchant" else "category"
+    limit = max(1, min(25, int(args.get("limit") or 8)))
+    # Always read the comparison forward in time (earlier period -> later period) whatever order the
+    # model named them in: small models flip the direction of "A minus B" about half the time.
+    (p_from, r_from), (p_to, r_to) = sorted(((pb, rb), (pa, ra)), key=lambda x: x[1][0])
+    t_from, c_from, g_from = _bucket_totals(conn, r_from[0], r_from[1], kind, group_by)
+    t_to, c_to, g_to = _bucket_totals(conn, r_to[0], r_to[1], kind, group_by)
+    out = [f"{kind.capitalize()} by {group_by}, going from {p_from} to {p_to} (today is {dt.date.today().isoformat()}):",
+           f"FROM {p_from} ({r_from[0]} to {r_from[1]}): {_money(t_from)} over {c_from} transactions",
+           f"TO {p_to} ({r_to[0]} to {r_to[1]}): {_money(t_to)} over {c_to} transactions",
+           f"Overall: {_move(t_from, t_to)}"]
+    if {pa.lower(), pb.lower()} == {"this_month", "last_month"}:
+        # Like-for-like: this month so far against the same number of days last month.
+        days = dt.date.today().day
+        lm = resolve_period("last_month") or ("", "")
+        lm_end = min(dt.date.fromisoformat(lm[0]) + dt.timedelta(days=days - 1), dt.date.fromisoformat(lm[1]))
+        tm_total = _bucket_totals(conn, resolve_period("this_month")[0], resolve_period("this_month")[1], kind, group_by)[0]
+        lm_td = _bucket_totals(conn, lm[0], lm_end.isoformat(), kind, group_by)[0]
+        out.append(f"Pace (first {days} days of each month): last month {_money(lm_td)} -> this month {_money(tm_total)}: {_move(lm_td, tm_total)}.")
+        today = dt.date.today()
+        month_days = _month_end(today.year, today.month).day
+        if days < month_days and kind == "spending":
+            proj = tm_total / days * month_days
+            lm_full = _bucket_totals(conn, lm[0], lm[1], kind, group_by)[0]
+            out.append(f"At this rate this month ends near {_money(proj)} (last month ended at {_money(lm_full)}: {_move(lm_full, proj)}).")
+    keys = set(g_from) | set(g_to)
+    rows = sorted(((k, g_from.get(k, [0.0, 0])[0], g_to.get(k, [0.0, 0])[0]) for k in keys), key=lambda r: -abs(r[2] - r[1]))
+    out.append(f"Biggest changes, top {min(limit, len(rows))} of {len(rows)} ({p_from} -> {p_to}):")
+    out += [f"  {k}: {_money(a)} -> {_money(b)} ({_move(a, b)})" for k, a, b in rows[:limit]]
+    return _res("\n".join(out)[:cap], f"Compared {kind} {p_from} vs {p_to}: {_money(t_from)} -> {_money(t_to)}")
 
 
 def _t_get_accounts(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], args: dict[str, Any], cap: int) -> dict[str, Any]:
@@ -426,6 +567,7 @@ _TOOLS: dict[str, dict[str, Any]] = {
         "domains": {"transactions"}, "fn": _t_query_transactions,
         "description": "Exact spending/income maths over any date range, computed with the same rules as the app's charts (transfers and investment moves are excluded from spending). Use for any 'how much did I spend/earn' question, per-category or per-merchant breakdowns, trends by month, biggest purchases.",
         "parameters": {"type": "object", "properties": {
+            "period": {"type": "string", "description": "PREFERRED over start/end. " + ", ".join(PERIODS) + ", or YYYY-MM. The app works out the dates."},
             "start": _DATE_P, "end": _DATE_P,
             "kind": {"type": "string", "enum": ["spending", "income", "invested", "transfer", "all"], "description": "default spending"},
             "category": {"type": "string"}, "merchant": {"type": "string", "description": "substring of merchant/description"},
@@ -433,6 +575,16 @@ _TOOLS: dict[str, dict[str, Any]] = {
             "group_by": {"type": "string", "enum": ["none", "category", "merchant", "month", "week", "account"]},
             "order": {"type": "string", "enum": ["date", "amount"], "description": "how to pick the sample rows"},
             "limit": {"type": "integer", "description": "sample rows to list (default 12, 0 for none)"}}},
+    },
+    "compare_spending": {
+        "domains": {"transactions"}, "fn": _t_compare_spending,
+        "description": "Compare spending (or income) between two periods, e.g. this month vs last month, with totals, a like-for-like pace line and the biggest per-category changes already worked out and labelled UP or DOWN (read forward in time, earlier period to later). Use for any 'compare', 'versus', 'more than last time', 'am I on pace' question. Defaults: this_month vs last_month.",
+        "parameters": {"type": "object", "properties": {
+            "period_a": {"type": "string", "description": "default this_month. " + ", ".join(PERIODS) + ", or YYYY-MM"},
+            "period_b": {"type": "string", "description": "default last_month"},
+            "kind": {"type": "string", "enum": ["spending", "income", "invested", "transfer"]},
+            "group_by": {"type": "string", "enum": ["category", "merchant"]},
+            "limit": {"type": "integer", "description": "rows of biggest changes (default 8)"}}},
     },
     "get_accounts": {
         "domains": {"accounts"}, "fn": _t_get_accounts,

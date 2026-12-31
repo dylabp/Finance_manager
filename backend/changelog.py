@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "13.8.5",
+        "date": "2026-12-30",
+        "channel": "release",
+        "title": "Release v13.8.5 — AI assistant: read tool calls written as text, exact month comparisons",
+        "highlights": [
+            "Fixed raw JSON tool calls showing in the AI chat with local models such as qwen2.5-coder: calls the model writes as plain text are now run and the answer comes back in plain English",
+            "New compare_spending tool and a period option on query_transactions: the app works out the dates and labels every change UP or DOWN, so small models stop mixing up months and directions",
+            "The context chip shows data areas and lookups instead of '0 domains' when the assistant uses tools; a full context window now shows a visible warning",
+        ],
+    },
+    {
         "version": "13.8.4",
         "date": "2026-12-30",
         "channel": "release",
