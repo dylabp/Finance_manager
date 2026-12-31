@@ -205,5 +205,52 @@ class SettingsMapTest(unittest.TestCase):
             self.assertIn(h, MOBILE)
 
 
+class SmallScreenSettingsTest(unittest.TestCase):
+    """Settings on phones and narrow windows: every desktop-only page is listed and explained, nothing is hidden."""
+
+    def setUp(self):
+        grp_src = VIEWS[VIEWS.index("const SETTINGS_GROUPS = ["):VIEWS.index("const SETTINGS_GROUP_DEFAULT_ORDER")]
+        self.desktop_ids = set(re.findall(r'\[\s*"([a-z_0-9]+)",\s*"[^"]*",\s*"[^"]*"\s*\]', grp_src))
+
+    def test_phone_desktop_only_list_matches_real_desktop_pages(self):
+        a = MOBILE.index("const M_DESKTOP_ONLY = [")
+        block = MOBILE[a:MOBILE.index("];", a)]
+        ids = re.findall(r'\{ id: "([a-z_]+)"', block)
+        self.assertGreaterEqual(len(ids), 10)
+        alias = {"sidebar": "sidebar_style"}  # the phone entry id differs from the desktop page id
+        for i in ids:
+            self.assertIn(alias.get(i, i), self.desktop_ids, f"{i} is not a desktop Settings page")
+        # each entry explains itself and says where to find it on the desktop
+        self.assertEqual(len(re.findall(r'path: "[^"]+→[^"]+"', block)), len(ids))
+        self.assertEqual(len(re.findall(r'why: "', block)), len(ids))
+
+    def test_phone_desktop_only_rows_are_wired(self):
+        self.assertIn("[data-m-desk-info]", MOBILE)            # click handler
+        self.assertIn("function openDesktopOnlySheet", MOBILE)
+        self.assertIn("...M_DESKTOP_ONLY.map(", MOBILE)         # also reachable from Settings search
+        self.assertIn("Set up on your computer", MOBILE)
+
+    def test_desktop_notes_point_at_real_pages(self):
+        a = VIEWS.index("const SETTINGS_DESK_NOTES = {")
+        block = VIEWS[a:VIEWS.index("};", a)]
+        keys = re.findall(r'^\s+([a-z_]+): "', block, re.M)
+        self.assertGreaterEqual(len(keys), 8)
+        for k in keys:
+            self.assertIn(k, self.desktop_ids, f"note for unknown page {k}")
+
+    def test_narrow_nav_collapses_but_stays_in_the_dom(self):
+        css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+        self.assertIn(".settings-nav:not(.nav-open) > :not(.settings-nav-toggle) { display: none; }", css)
+        self.assertIn('id="btn-settings-nav-toggle"', VIEWS)
+        # the toggle is hidden on a normal desktop window
+        self.assertIn(".settings-nav-toggle { display: none; }", css)
+
+    def test_no_wide_fixed_grid_columns(self):
+        """A column minimum wider than a phone pushes a whole grid off-screen; it must be capped with min(..., 100%)."""
+        css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+        bad = [m for m in re.findall(r"repeat\(auto-(?:fill|fit), minmax\((\d+)px, 1fr\)\)", css) if int(m) >= 300]
+        self.assertEqual(bad, [], "uncapped wide grid columns")
+
+
 if __name__ == "__main__":
     unittest.main()

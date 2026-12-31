@@ -3021,9 +3021,31 @@ window.PulseViews = (function () {
       return `<div class="sset-intro" data-sset-intro="${tab}"><span class="sset-intro-ico">💡</span><div><strong>${esc(it[0])}</strong>${it[1] ? ` <span class="muted">${esc(it[1])}</span>` : ""}</div><button type="button" class="sset-intro-x" data-sset-intro-x="${tab}" aria-label="Hide this tip" title="Hide this tip">×</button></div>`;
     })();
 
+    // Pages that are fiddly in a narrow window: a plain-language pointer, shown only below 820px (see .ll-desk-note).
+    // The controls stay visible and usable; nothing is hidden or disabled.
+    const SETTINGS_DESK_NOTES = {
+      ai: "Pointing the assistant at a local model (an address on your computer) is easiest on a full-size screen.",
+      plugins: "Plugins are files in a folder on your computer. Add or edit them there; this page only switches them on or off.",
+      widgets: "Widgets install onto your desktop or taskbar, so set them up on the computer they are for.",
+      backups: "Choosing a backup folder and restoring files is easiest on a full-size screen.",
+      bank_sync: "Typing API keys or certificate file paths is easiest on a computer, where you can copy and paste.",
+      advanced: "Server, file and reset tools are best used on a full-size screen.",
+      developer: "The database browser and SQL runner show wide tables that are hard to use on a small screen.",
+      storage: "The table browser is wide; a full-size screen shows it best.",
+      updates: "The commit list and rollback table are easier to read on a full-size screen.",
+      layouts: "The layout previews and the custom layout editor need more room than a small window gives.",
+      sidebar_style: "Renaming, recoloring and nesting sidebar items is easiest on a wide screen.",
+      rules: "Each rule has several fields per row; a wide screen makes the list much easier to edit.",
+      icons: "Choosing icons uses image files from your computer.",
+    };
+    const deskNoteHtml = SETTINGS_DESK_NOTES[tab]
+      ? `<div class="ll-desk-note" role="note"><span aria-hidden="true">🖥</span><div><strong>Best configured on Desktop.</strong> ${esc(SETTINGS_DESK_NOTES[tab])} You can still use everything here.</div></div>`
+      : "";
+
     return `
       <div class="settings-shell">
-        <aside class="settings-nav" aria-label="Settings categories">
+        <aside class="settings-nav${state && state.settingsNavOpen ? " nav-open" : ""}" aria-label="Settings categories">
+          <button type="button" class="settings-nav-toggle" id="btn-settings-nav-toggle" aria-expanded="${state && state.settingsNavOpen ? "true" : "false"}"><span class="settings-nav-toggle-lbl">☰ All settings pages <span class="muted">· ${activeTabIcon} ${esc(activeTabLabel)}</span></span><span class="settings-nav-toggle-chev" aria-hidden="true">▾</span></button>
           <input type="search" class="settings-nav-search" id="settings-nav-search" placeholder="Search settings…" value="${esc((state && state.settingsSearch) || "")}" autocomplete="off" />
           ${visibleGroups.map((grp) => `
             <div class="settings-nav-group" data-settings-group="${esc(grp.label)}">
@@ -3063,11 +3085,11 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.8.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.8.1")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
-      ${settingsIntroHtml}
+      ${settingsIntroHtml}${deskNoteHtml}
       ${
         tab === "themes"
           ? (() => {
@@ -8375,7 +8397,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.8.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.8.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8489,7 +8511,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.8.0")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.8.1")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9145,7 +9167,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.8.0",
+                  appVersion: diag.app_version || "11.8.1",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17729,7 +17751,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.8.0";
+    const appVer = meta.app_version || "11.8.1";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

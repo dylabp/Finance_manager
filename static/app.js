@@ -30,6 +30,7 @@
     scheduleTab: "upkeep",
     settingsTab: "general",
     settingsSearch: "",
+    settingsNavOpen: false,
     helpSearch: "",
     devModeAcknowledged: false,
     devDbTable: "accounts",
@@ -218,7 +219,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.8.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.8.1"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -12376,7 +12377,23 @@
     loadSetupHub().catch(() => {});
   }
 
+  // On a narrow screen the page list sits above the page: after picking one, bring the page itself to the top.
+  function scrollSettingsPaneIntoView() {
+    if (!window.matchMedia || !window.matchMedia("(max-width: 900px)").matches) return;
+    const pane = document.querySelector(".settings-pane");
+    if (pane && pane.scrollIntoView) pane.scrollIntoView({ block: "start" });
+  }
+
   function bindSettingsEvents() {
+    const navToggle = document.getElementById("btn-settings-nav-toggle");
+    if (navToggle) {
+      navToggle.onclick = () => {
+        state.settingsNavOpen = !state.settingsNavOpen;
+        const nav = navToggle.closest(".settings-nav");
+        if (nav) nav.classList.toggle("nav-open", state.settingsNavOpen);
+        navToggle.setAttribute("aria-expanded", state.settingsNavOpen ? "true" : "false");
+      };
+    }
     const autoRepairChk = document.getElementById("chk-auto-repair");
     if (autoRepairChk) {
       autoRepairChk.onchange = async () => {
@@ -12686,6 +12703,7 @@
         const doSwitch = () => {
           state.view = "settings";
           state.settingsTab = nextTab;
+          state.settingsNavOpen = false;
           // Opening a page that also has sidebar shortcuts to its sub-tabs (General, Setup Hub) starts at its first sub-tab.
           if (nextTab === "general" || nextTab === "region_setup") {
             state.settingsSub = Object.assign({}, state.settingsSub || {}, { [nextTab]: nextTab === "general" ? "basics" : "hub" });
@@ -12696,6 +12714,7 @@
             injectDesktopWizardBanner(document.getElementById("content"));
             bindSettingsEvents();
             bindDirectContentButtons();
+            scrollSettingsPaneIntoView();
           } else {
             renderCurrentView();
           }
@@ -20541,10 +20560,12 @@ Script.complete();`;
       const nextSt = setTabBtn.dataset.settingsTab;
       state.view = "settings";
       state.settingsTab = nextSt;
+      state.settingsNavOpen = false;
       const cached = state.lastData.settingsBundle;
       if (cached) {
         document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
         bindSettingsEvents();
+        scrollSettingsPaneIntoView();
       } else {
         renderCurrentView();
       }
@@ -25906,7 +25927,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.8.0";
+      s.src = "/ai_assistant.js?v=13.8.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

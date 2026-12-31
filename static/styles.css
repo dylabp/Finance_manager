@@ -899,7 +899,7 @@ input:focus, select:focus, textarea:focus {
 /* Overhauled Category & Auto-Rule Cards (v2.0.0.1-pre) */
 .cat-rule-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr));
   gap: 14px;
 }
 .cat-rule-card {
@@ -4424,7 +4424,7 @@ html[data-layout="theater"] .sidebar {
 /* Settings → Sidebar Customization Rows */
 .sb-cust-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
   gap: 10px;
 }
 .sb-cust-row {
@@ -4614,7 +4614,7 @@ html[data-mode="simple"] .med-dose-row .btn {
 }
 .help-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(430px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(430px, 100%), 1fr));
   gap: 14px;
 }
 @media (max-width: 900px) {
@@ -5001,7 +5001,7 @@ html[data-mode="simple"] .med-dose-row .btn {
 .mail-shell.layout-cards .mail-list-body {
   padding: 12px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr));
   gap: 10px;
   max-height: none;
 }
@@ -5182,7 +5182,7 @@ html[data-mode="simple"] .med-dose-row .btn {
 }
 .rt-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
   gap: 12px;
 }
 .rt-card {
@@ -5550,7 +5550,7 @@ html[data-custom-cols="4"] .grid.g-3 { grid-template-columns: repeat(4, minmax(0
 }
 
 /* =====================================================================
- * v11.8.0 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
+ * v11.8.1 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
  * (Windows 11, 10, 8, 7, Vista, XP, 98 — each with Light & Dark modes)
  * ===================================================================== */
 
@@ -6391,7 +6391,7 @@ html[data-sidebar-side="right"] .sidebar {
   transform: rotate(90deg);
 }
 
-/* ---- v11.8.0: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
+/* ---- v11.8.1: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
 html[data-card-style="elevated"] .card {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
   border-color: transparent;
@@ -6436,7 +6436,7 @@ html[data-bg-pattern="aurora_mesh"] body {
     radial-gradient(at 55% 95%, color-mix(in srgb, var(--purple, #a855f7) 11%, transparent) 0, transparent 50%);
 }
 
-/* 4 New Dual-Mode v11.8.0 Themes */
+/* 4 New Dual-Mode v11.8.1 Themes */
 [data-theme="emerald_ledger"][data-polarity="dark"] {
   --bg: #07120e; --surface: #0e1f18; --surface-2: #142c22; --sidebar-bg: #091712;
   --border: #1e4234; --border-subtle: #153126; --text: #ebf9f2; --text-secondary: #9ac9b4;
@@ -6480,7 +6480,7 @@ html[data-bg-pattern="aurora_mesh"] body {
   --accent-fg: #ffffff;
 }
 
-/* ---- v11.8.0: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
+/* ---- v11.8.1: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
 .ll-sim-exit-bar {
   position: fixed;
   top: 10px;
@@ -9128,3 +9128,75 @@ html[data-cat-bar="true"] .settings-nav { top: calc(var(--topbar-h, 63px) + var(
    still exist in the DOM so the top-bar category menu can list them. */
 .nav-tree-flat > .nav-tree-head .nav-tree-caret-btn,
 .nav-tree-flat > .nav-tree-children { display: none !important; }
+
+/* =====================================================================
+ * SETTINGS ON SMALL SCREENS (phones, narrow windows, touch)
+ * - the page list collapses behind one button above the page
+ * - grids and fields may shrink below their content, so nothing is clipped off the right edge
+ * - modals fit the visible screen and become a bottom sheet on phones
+ * - touch devices get 40px tap targets
+ * ===================================================================== */
+.settings-nav-toggle { display: none; }
+.ll-desk-note { display: none; }
+
+@media (max-width: 900px) {
+  .settings-nav { max-height: none; overflow: visible; }
+  .settings-nav-toggle {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    width: 100%; min-height: 44px; padding: 8px 12px; text-align: left;
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+  }
+  .settings-nav-toggle-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .settings-nav-toggle-chev { transition: transform 0.15s; flex-shrink: 0; }
+  .settings-nav.nav-open .settings-nav-toggle-chev { transform: rotate(180deg); }
+  .settings-nav:not(.nav-open) > :not(.settings-nav-toggle) { display: none; }
+  .settings-nav.nav-open { max-height: 70vh; max-height: 70dvh; overflow-y: auto; }
+  .settings-nav-btn { min-height: 44px; }
+}
+
+@media (max-width: 820px) {
+  /* 1fr alone cannot shrink below its content: a long input or select pushed whole forms off-screen */
+  .g-3, .g-2, .form-grid, .notes-layout, .acc-grid { grid-template-columns: minmax(0, 1fr); }
+  .settings-shell { grid-template-columns: minmax(0, 1fr); }
+  .settings-pane, .settings-pane .card, .settings-pane .form-field, .settings-pane .list-row > * { min-width: 0; }
+  .settings-pane input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .settings-pane select, .settings-pane textarea { max-width: 100%; }
+  /* long button labels wrap instead of running off the screen */
+  .settings-pane .btn { white-space: normal; max-width: 100%; height: auto; min-height: 36px; text-align: left; line-height: 1.3; }
+  .settings-pane code, .settings-pane .list-sub { overflow-wrap: anywhere; word-break: break-word; }
+  .settings-pane .checkbox-row { min-width: 0; }
+  .settings-pane .checkbox-row > span, .settings-pane .checkbox-row > div { min-width: 0; overflow-wrap: anywhere; }
+  .settings-pane .focus-lvl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-pane form[style*="display:flex"] { flex-wrap: wrap; }
+  .settings-pane [style*="flex:1"] { min-width: 0; }
+  .sb-cust-row, .sb-cust-top, .sb-cust-controls { min-width: 0; }
+  .sb-cust-top { flex-wrap: wrap; }
+  .sb-cust-top select, .sb-cust-row select { min-width: 0; max-width: 100%; }
+  /* a label + button/field row wraps instead of squeezing */
+  .settings-pane .form-field[style*="width:"], .settings-pane .form-field[style*="min-width"],
+  .settings-pane input[style*="min-width"], .settings-pane select[style*="min-width"] { width: 100% !important; min-width: 0 !important; flex: 1 1 100% !important; max-width: 100% !important; }
+  .settings-pane select[style*="max-width"] { max-width: 100% !important; }
+  .ll-desk-note {
+    display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px;
+    font-size: 12.5px; line-height: 1.45; color: var(--text-secondary);
+    background: color-mix(in srgb, var(--amber, #f59e0b) 12%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--amber, #f59e0b) 40%, transparent); border-radius: var(--radius-sm);
+  }
+  .ll-desk-note strong { color: var(--text); }
+}
+
+@media (max-width: 600px) {
+  .modal-backdrop { padding: 0; place-items: end center; }
+  .modal, .modal.wide {
+    max-width: 100%; max-height: 92vh; max-height: 92dvh;
+    border-radius: 16px 16px 0 0; border-bottom: 0;
+  }
+  .modal-actions { position: sticky; bottom: 0; background: var(--surface); padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); flex-wrap: wrap; }
+  .modal-actions .btn { flex: 1 1 120px; justify-content: center; }
+}
+
+@media (pointer: coarse) {
+  .settings-nav-btn, .settings-pane .btn-sm, .settings-pane select, .settings-pane input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-height: 40px; }
+  .settings-pane .checkbox-row input[type="checkbox"], .settings-pane .checkbox-row input[type="radio"] { width: 20px; height: 20px; }
+}
