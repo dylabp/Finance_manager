@@ -45,6 +45,8 @@ from .db import (
     update_settings,
 )
 from .locks import RecordLockedError, assert_unlocked
+from . import ai_providers as _prv
+from .ai_providers import AIError
 
 # ---------------------------------------------------------------------------
 # Constants & Local-Only Secret Store (DATA_DIR/ai_local.json, 0600)
@@ -114,6 +116,9 @@ AI_CONFIG_SETTING_KEYS = (
     "ai_keep_alive",
     "ai_history_limit",
     "ai_timeout_sec",
+    "ai_first_token_sec",
+    "ai_idle_sec",
+    "ai_total_sec",
     "ai_custom_instructions",
     "ai_custom_presets_json",
     "dev_ai_allow_sensitive_access",
@@ -484,6 +489,10 @@ def ensure_ai_tables(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE ai_messages ADD COLUMN thinking_text TEXT DEFAULT ''")
     if "telemetry_json" not in existing_cols:
         conn.execute("ALTER TABLE ai_messages ADD COLUMN telemetry_json TEXT DEFAULT '{}'")
+    if "status" not in existing_cols:  # 'ok' | 'stopped' | 'error'
+        conn.execute("ALTER TABLE ai_messages ADD COLUMN status TEXT DEFAULT 'ok'")
+    if "tool_trace_json" not in existing_cols:
+        conn.execute("ALTER TABLE ai_messages ADD COLUMN tool_trace_json TEXT DEFAULT '[]'")
     conn.execute(
         """CREATE TABLE IF NOT EXISTS ai_automations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -967,11 +976,7 @@ def _normalize_http_url(raw: str, default_url: str = "") -> str:
 
 
 def _is_local_url(url: str) -> bool:
-    try:
-        host = (urlparse(url).hostname or "").lower()
-        return host in ("127.0.0.1", "localhost", "::1") or host.startswith("192.168.") or host.startswith("10.")
-    except Exception:
-        return False
+    return _prv.is_local_url(url)
 
 
 def _http_json(
@@ -1340,246 +1345,173 @@ def start_model_pull(model_name: str, ollama_url: str = "http://127.0.0.1:11434"
 # ---------------------------------------------------------------------------
 
 
+_PROVIDER_MODEL_KEY = {
+    "ollama": "ai_ollama_model",
+    "openai_compat": "ai_openai_model",
+    "anthropic": "ai_anthropic_model",
+    "gemini": "ai_gemini_model",
+}
+_PROVIDER_LABEL = {"ollama": "Ollama", "anthropic": "Anthropic", "gemini": "Gemini"}
+
+
+def _num(settings: dict[str, str], key: str, default: float, lo: float, hi: float, as_int: bool = False) -> Any:
+    try:
+        raw = settings.get(key)
+        v = float(raw if raw not in (None, "") else default)
+        v = max(lo, min(hi, v))
+        return int(v) if as_int else v
+    except (TypeError, ValueError):
+        return int(default) if as_int else default
+
+
+def resolve_cfg(settings: dict[str, str], provider_override: str | None = None, require_model: bool = True) -> dict[str, Any]:
+    """Turn saved settings + the local key store into the plain dict the provider adapters use."""
+    provider = (provider_override or settings.get("ai_active_provider") or "ollama").strip().lower()
+    if provider not in SUPPORTED_PROVIDERS:
+        raise ValueError(f"Unsupported AI provider: {provider}")
+    model = (settings.get(_PROVIDER_MODEL_KEY[provider]) or "").strip()
+    api_key = ""
+    if provider == "ollama":
+        base = _normalize_http_url(settings.get("ai_ollama_url") or "", "http://127.0.0.1:11434")
+        api_key = _get_raw_key("ollama_api_key")
+        if require_model and not model:
+            raise ValueError("No model selected yet. Open AI Setup, pick a model (or pull one), then try again.")
+    elif provider == "openai_compat":
+        base = _normalize_http_url(settings.get("ai_openai_base_url") or "", "https://api.openai.com/v1")
+        api_key = _get_raw_key("openai_api_key")
+        model = model or ("gpt-4o-mini" if not _prv.is_local_url(base) else "")
+        if require_model and not model:
+            raise ValueError("No model selected yet. Pick one of the models your local server reports in AI Setup.")
+        if require_model and not api_key and not _prv.is_local_url(base):
+            raise ValueError("API key not configured for this provider (save it locally in AI Setup).")
+    elif provider == "anthropic":
+        base = _prv.ANTHROPIC_BASE
+        api_key = _get_raw_key("anthropic_api_key")
+        model = model or "claude-sonnet-5-5"
+        if require_model and not api_key:
+            raise ValueError("Anthropic API key not configured (save it locally in AI Setup).")
+    else:
+        base = _prv.GEMINI_BASE
+        api_key = _get_raw_key("gemini_api_key")
+        model = model or "gemini-2.0-flash"
+        if require_model and not api_key:
+            raise ValueError("Gemini API key not configured (save it locally in AI Setup).")
+
+    local = provider == "ollama" and _prv.is_local_url(base) or (provider == "openai_compat" and _prv.is_local_url(base))
+    if provider == "openai_compat":
+        label = "Your local model server" if local else "The API"
+        port = urlparse(base).port
+        if local and port == 1234:
+            label = "LM Studio"
+        elif local and port == 8080:
+            label = "llama.cpp"
+        elif local and port == 1337:
+            label = "Jan"
+    else:
+        label = _PROVIDER_LABEL[provider]
+    keep_alive = str(settings.get("ai_keep_alive") or "5m").strip()[:16]
+    if keep_alive not in ("0", "5m", "15m", "30m", "1h"):
+        keep_alive = "5m"
+    manual_ctx = 0
+    raw_ctx = str(settings.get("ai_num_ctx") or "").strip().lower()
+    if raw_ctx not in ("", "auto", "0"):
+        manual_ctx = _num(settings, "ai_num_ctx", 8192, 1024, 262144, as_int=True)
+    return {
+        "provider": provider,
+        "base": base,
+        "model": model,
+        "api_key": api_key,
+        "label": label,
+        "local": local,
+        "temperature": _num(settings, "ai_temperature", 0.2, 0.0, 1.5),
+        "top_p": _num(settings, "ai_top_p", 0.9, 0.1, 1.0),
+        "max_tokens": _num(settings, "ai_max_tokens", 4096, 128, 32768, as_int=True),
+        "repeat_penalty": _num(settings, "ai_repeat_penalty", 1.1, 0.9, 1.5),
+        "keep_alive": keep_alive,
+        "num_ctx_setting": manual_ctx,
+        "num_ctx": manual_ctx or 8192,
+        "first_token_sec": _num(settings, "ai_first_token_sec", 180 if local else 60, 10, 1800, as_int=True),
+        "idle_sec": _num(settings, "ai_idle_sec", 60, 10, 600, as_int=True),
+        "total_sec": _num(settings, "ai_total_sec", 600, 30, 3600, as_int=True),
+    }
+
+
+_WINDOW_CACHE: dict[tuple[str, str, str], tuple[float, int | None]] = {}
+_OLLAMA_AUTO_CAP = 16384  # KV-cache memory grows with the window; keep "auto" laptop-friendly
+_CLOUD_DEFAULT_WINDOW = 120000
+
+
+def resolve_window(cfg: dict[str, Any]) -> tuple[int, str]:
+    """The context window (tokens) to plan for, and where that number came from."""
+    if cfg.get("num_ctx_setting"):
+        return int(cfg["num_ctx_setting"]), "manual"
+    key = (cfg["provider"], cfg["base"], cfg["model"])
+    hit = _WINDOW_CACHE.get(key)
+    if hit and time.monotonic() - hit[0] < 60:
+        model_ctx = hit[1]
+    else:
+        model_ctx = _prv.model_context_len(cfg)
+        _WINDOW_CACHE[key] = (time.monotonic(), model_ctx)
+    if cfg["provider"] == "ollama":
+        # Ollama allocates whatever num_ctx we send, so cap it; never exceed what the model supports.
+        return max(4096, min(model_ctx or 8192, _OLLAMA_AUTO_CAP)), ("model" if model_ctx else "default")
+    if cfg["local"]:
+        # LM Studio / llama.cpp: the loaded context length is what the server really uses.
+        return max(2048, model_ctx or 4096), ("server" if model_ctx else "default")
+    return min(model_ctx or _CLOUD_DEFAULT_WINDOW, 200000), ("model" if model_ctx else "default")
+
+
 def call_llm(
     settings: dict[str, str],
     messages: list[dict[str, str]],
     system_prompt: str,
     provider_override: str | None = None,
     timeout: float = 90.0,
+    timeouts: dict[str, int] | None = None,
 ) -> dict[str, Any]:
-    provider = (provider_override or settings.get("ai_active_provider") or "ollama").strip().lower()
-    if provider not in SUPPORTED_PROVIDERS:
-        raise ValueError(f"Unsupported AI provider: {provider}")
-
-    def _f(key: str, default: float, lo: float, hi: float) -> float:
-        try:
-            v = float(settings.get(key) if settings.get(key) not in (None, "") else default)
-            return max(lo, min(hi, v))
-        except (TypeError, ValueError):
-            return default
-
-    def _i(key: str, default: int, lo: int, hi: int) -> int:
-        try:
-            v = int(float(settings.get(key) if settings.get(key) not in (None, "") else default))
-            return max(lo, min(hi, v))
-        except (TypeError, ValueError):
-            return default
-
-    temperature = _f("ai_temperature", 0.2, 0.0, 1.5)
-    top_p = _f("ai_top_p", 0.9, 0.1, 1.0)
-    max_tokens = _i("ai_max_tokens", 2048, 128, 8192)
-    num_ctx = _i("ai_num_ctx", 8192, 1024, 32768)
-    repeat_penalty = _f("ai_repeat_penalty", 1.1, 0.9, 1.5)
-    keep_alive = str(settings.get("ai_keep_alive") or "5m").strip()[:16]
-    if keep_alive not in ("0", "5m", "15m", "30m", "1h"):
-        keep_alive = "5m"
-    timeout = float(_i("ai_timeout_sec", int(timeout), 30, 240))
-
+    """Non-streaming convenience wrapper (connection test, automations): collects one full reply."""
+    cfg = resolve_cfg(settings, provider_override)
+    if timeouts:
+        cfg.update(timeouts)
+    cfg["num_ctx"], _ = resolve_window(cfg)
+    msgs: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}] + [
+        {"role": m["role"], "content": m["content"]} for m in messages if m.get("role") in ("user", "assistant")
+    ]
     t0 = time.monotonic()
-    if provider == "ollama":
-        base = _normalize_http_url(settings.get("ai_ollama_url") or "", "http://127.0.0.1:11434")
-        model = (settings.get("ai_ollama_model") or "").strip()
-        if not model:
-            raise ValueError("No Ollama model selected yet. Pick or pull a model in Setup & Providers.")
-        hdrs = {}
-        okey = _get_raw_key("ollama_api_key")
-        if okey:
-            hdrs["Authorization"] = f"Bearer {okey}"
-        chat_msgs = [{"role": "system", "content": system_prompt}] + [
-            {"role": m["role"], "content": m["content"]} for m in messages if m.get("role") in ("user", "assistant")
-        ]
-        st, data = _http_json(
-            "POST",
-            f"{base}/api/chat",
-            {
-                "model": model,
-                "messages": chat_msgs,
-                "stream": False,
-                "keep_alive": 0 if keep_alive == "0" else keep_alive,
-                "options": {
-                    "temperature": temperature,
-                    "top_p": top_p,
-                    "num_predict": max_tokens,
-                    "num_ctx": num_ctx,
-                    "repeat_penalty": repeat_penalty,
-                },
-            },
-            headers=hdrs,
-            timeout=timeout,
-        )
-        if st != 200:
-            err = (data or {}).get("error") if isinstance(data, dict) else str(data)
-            raise RuntimeError(f"Ollama HTTP {st}: {err}")
-        msg_obj = ((data or {}).get("message") or {})
-        raw_text = str(msg_obj.get("content") or "")
-        raw_think = str(msg_obj.get("thinking") or "")
-        text, thinking = _extract_thinking(raw_text, raw_think)
-        latency_ms = int((time.monotonic() - t0) * 1000)
-        p_tok = int((data or {}).get("prompt_eval_count") or 0)
-        c_tok = int((data or {}).get("eval_count") or 0)
-        eval_ns = float((data or {}).get("eval_duration") or 0)
-        load_ns = float((data or {}).get("load_duration") or 0)
-        peval_ns = float((data or {}).get("prompt_eval_duration") or 0)
-        tps = round(c_tok / (eval_ns / 1e9), 1) if (c_tok > 0 and eval_ns > 0) else 0.0
-        telemetry = {
-            "provider": "ollama",
-            "model": model,
-            "latency_ms": latency_ms,
-            "prompt_tokens": p_tok,
-            "completion_tokens": c_tok,
-            "total_tokens": p_tok + c_tok,
-            "tokens_per_sec": tps,
-            "load_duration_ms": round(load_ns / 1e6, 1) if load_ns else 0.0,
-            "prompt_eval_duration_ms": round(peval_ns / 1e6, 1) if peval_ns else 0.0,
-            "eval_duration_ms": round(eval_ns / 1e6, 1) if eval_ns else 0.0,
-            "thinking_chars": len(thinking),
-            "response_chars": len(text),
-            "finish_reason": str((data or {}).get("done_reason") or "stop"),
-        }
-        return {"provider": "ollama", "model": model, "text": text, "thinking": thinking, "latency_ms": latency_ms, "telemetry": telemetry}
-
-    if provider == "openai_compat":
-        base = _normalize_http_url(settings.get("ai_openai_base_url") or "", "https://api.openai.com/v1")
-        model = (settings.get("ai_openai_model") or "gpt-4o-mini").strip()
-        api_key = _get_raw_key("openai_api_key")
-        hdrs = {}
-        if api_key:
-            hdrs["Authorization"] = f"Bearer {api_key}"
-        elif not _is_local_url(base):
-            raise ValueError("OpenAI-Compatible API key not configured (save it locally in Setup & Providers).")
-        chat_msgs = [{"role": "system", "content": system_prompt}] + [
-            {"role": m["role"], "content": m["content"]} for m in messages if m.get("role") in ("user", "assistant")
-        ]
-        st, data = _http_json(
-            "POST",
-            f"{base}/chat/completions",
-            {"model": model, "messages": chat_msgs, "temperature": temperature, "top_p": top_p, "max_tokens": max_tokens},
-            headers=hdrs,
-            timeout=min(timeout, 120.0),
-        )
-        if st != 200:
-            err = ""
-            if isinstance(data, dict):
-                eobj = data.get("error")
-                err = eobj.get("message") if isinstance(eobj, dict) else str(eobj)
-            raise RuntimeError(f"OpenAI-Compatible HTTP {st}: {(err or 'Request failed')[:280]}")
-        choices = (data or {}).get("choices") or []
-        c0 = (choices[0] or {}) if choices else {}
-        m0 = (c0.get("message") or {})
-        text, thinking = _extract_thinking(str(m0.get("content") or ""), str(m0.get("reasoning_content") or ""))
-        latency_ms = int((time.monotonic() - t0) * 1000)
-        usage = (data or {}).get("usage") or {}
-        p_tok = int(usage.get("prompt_tokens") or 0)
-        c_tok = int(usage.get("completion_tokens") or 0)
-        t_tok = int(usage.get("total_tokens") or (p_tok + c_tok))
-        telemetry = {
-            "provider": "openai_compat",
-            "model": model,
-            "latency_ms": latency_ms,
-            "prompt_tokens": p_tok,
-            "completion_tokens": c_tok,
-            "total_tokens": t_tok,
-            "tokens_per_sec": round(c_tok / (latency_ms / 1000.0), 1) if (c_tok > 0 and latency_ms > 0) else 0.0,
-            "thinking_chars": len(thinking),
-            "response_chars": len(text),
-            "finish_reason": str(c0.get("finish_reason") or ""),
-        }
-        return {"provider": "openai_compat", "model": model, "text": text, "thinking": thinking, "latency_ms": latency_ms, "telemetry": telemetry}
-
-    if provider == "anthropic":
-        model = (settings.get("ai_anthropic_model") or "claude-sonnet-4-20250514").strip()
-        api_key = _get_raw_key("anthropic_api_key")
-        if not api_key:
-            raise ValueError("Anthropic API key not configured (save it locally in Setup & Providers).")
-        chat_msgs = [
-            {"role": m["role"], "content": m["content"]} for m in messages if m.get("role") in ("user", "assistant")
-        ]
-        st, data = _http_json(
-            "POST",
-            "https://api.anthropic.com/v1/messages",
-            {"model": model, "system": system_prompt, "max_tokens": max_tokens, "temperature": min(1.0, temperature), "messages": chat_msgs},
-            headers={"x-api-key": api_key, "anthropic-version": "2023-06-01"},
-            timeout=min(timeout, 120.0),
-        )
-        if st != 200:
-            eobj = (data or {}).get("error") if isinstance(data, dict) else None
-            err = eobj.get("message") if isinstance(eobj, dict) else str(eobj or data)
-            raise RuntimeError(f"Anthropic HTTP {st}: {str(err)[:280]}")
-        blocks = (data or {}).get("content") or []
-        raw_txt = "\n".join(str(b.get("text") or "") for b in blocks if isinstance(b, dict) and b.get("type") == "text")
-        raw_thk = "\n".join(str(b.get("thinking") or "") for b in blocks if isinstance(b, dict) and b.get("type") == "thinking")
-        text, thinking = _extract_thinking(raw_txt, raw_thk)
-        latency_ms = int((time.monotonic() - t0) * 1000)
-        usage = (data or {}).get("usage") or {}
-        p_tok = int(usage.get("input_tokens") or 0)
-        c_tok = int(usage.get("output_tokens") or 0)
-        telemetry = {
-            "provider": "anthropic",
-            "model": model,
-            "latency_ms": latency_ms,
-            "prompt_tokens": p_tok,
-            "completion_tokens": c_tok,
-            "total_tokens": p_tok + c_tok,
-            "tokens_per_sec": round(c_tok / (latency_ms / 1000.0), 1) if (c_tok > 0 and latency_ms > 0) else 0.0,
-            "thinking_chars": len(thinking),
-            "response_chars": len(text),
-            "finish_reason": str((data or {}).get("stop_reason") or ""),
-        }
-        return {"provider": "anthropic", "model": model, "text": text, "thinking": thinking, "latency_ms": latency_ms, "telemetry": telemetry}
-
-    # gemini
-    model = (settings.get("ai_gemini_model") or "gemini-2.0-flash").strip()
-    api_key = _get_raw_key("gemini_api_key")
-    if not api_key:
-        raise ValueError("Gemini API key not configured (save it locally in Setup & Providers).")
-    if not re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", model):
-        raise ValueError("Invalid Gemini model identifier.")
-    contents = []
-    for m in messages:
-        if m.get("role") not in ("user", "assistant"):
-            continue
-        contents.append({
-            "role": "model" if m["role"] == "assistant" else "user",
-            "parts": [{"text": m["content"]}],
-        })
-    st, data = _http_json(
-        "POST",
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-        {
-            "system_instruction": {"parts": [{"text": system_prompt}]},
-            "contents": contents,
-            "generationConfig": {"temperature": temperature, "topP": top_p, "maxOutputTokens": max_tokens},
-        },
-        headers={"x-goog-api-key": api_key},
-        timeout=min(timeout, 120.0),
-    )
-    if st != 200:
-        eobj = (data or {}).get("error") if isinstance(data, dict) else None
-        err = eobj.get("message") if isinstance(eobj, dict) else str(eobj or data)
-        raise RuntimeError(f"Gemini HTTP {st}: {str(err)[:280]}")
-    cands = (data or {}).get("candidates") or []
-    parts = (((cands[0] or {}).get("content") or {}).get("parts") or []) if cands else []
-    raw_txt = "\n".join(str(p.get("text") or "") for p in parts if isinstance(p, dict) and not p.get("thought"))
-    raw_thk = "\n".join(str(p.get("text") or "") for p in parts if isinstance(p, dict) and p.get("thought"))
-    text, thinking = _extract_thinking(raw_txt, raw_thk)
+    text_parts: list[str] = []
+    think_parts: list[str] = []
+    done: dict[str, Any] = {}
+    for ev in _prv.stream_chat(cfg, msgs):
+        if ev["type"] == "token":
+            text_parts.append(ev["text"])
+        elif ev["type"] == "thinking":
+            think_parts.append(ev["text"])
+        elif ev["type"] == "done":
+            done = ev
+    text = "".join(text_parts).strip()
+    thinking = "".join(think_parts).strip()
     latency_ms = int((time.monotonic() - t0) * 1000)
-    usage = (data or {}).get("usageMetadata") or {}
-    p_tok = int(usage.get("promptTokenCount") or 0)
-    c_tok = int(usage.get("candidatesTokenCount") or 0)
-    t_tok = int(usage.get("totalTokenCount") or (p_tok + c_tok))
+    u = done.get("usage") or {}
+    p_tok = int(u.get("prompt_tokens") or 0)
+    c_tok = int(u.get("completion_tokens") or 0)
     telemetry = {
-        "provider": "gemini",
-        "model": model,
+        "provider": cfg["provider"],
+        "model": cfg["model"],
         "latency_ms": latency_ms,
+        "ttft_ms": int(done.get("ttft_ms") or 0),
         "prompt_tokens": p_tok,
         "completion_tokens": c_tok,
-        "total_tokens": t_tok,
-        "tokens_per_sec": round(c_tok / (latency_ms / 1000.0), 1) if (c_tok > 0 and latency_ms > 0) else 0.0,
+        "total_tokens": p_tok + c_tok,
+        "tokens_per_sec": float(u.get("tokens_per_sec") or 0.0),
+        "load_duration_ms": float(u.get("load_duration_ms") or 0.0),
+        "prompt_eval_duration_ms": float(u.get("prompt_eval_duration_ms") or 0.0),
+        "eval_duration_ms": float(u.get("eval_duration_ms") or 0.0),
         "thinking_chars": len(thinking),
         "response_chars": len(text),
-        "finish_reason": str(((cands[0] or {}).get("finishReason") or "")) if cands else "",
+        "finish_reason": str(done.get("finish_reason") or ""),
+        "context_window": cfg["num_ctx"],
     }
-    return {"provider": "gemini", "model": model, "text": text, "thinking": thinking, "latency_ms": latency_ms, "telemetry": telemetry}
+    return {"provider": cfg["provider"], "model": cfg["model"], "text": text, "thinking": thinking, "latency_ms": latency_ms, "telemetry": telemetry}
 
 
 def test_provider_connection(settings: dict[str, str], provider_override: str | None = None) -> dict[str, Any]:
@@ -1589,15 +1521,22 @@ def test_provider_connection(settings: dict[str, str], provider_override: str | 
             messages=[{"role": "user", "content": "Reply with exactly: OK"}],
             system_prompt="You are a connectivity test. Reply briefly.",
             provider_override=provider_override,
-            timeout=25.0,
+            timeouts={"first_token_sec": 120, "total_sec": 150},
         )
+        cfg = resolve_cfg(settings, provider_override)
+        window, src = resolve_window(cfg)
         return {
             "ok": True,
             "provider": res["provider"],
             "model": res["model"],
             "latency_ms": res["latency_ms"],
-            "reply": res["text"][:160],
+            "reply": (res["text"] or ("(thinking only: " + res["thinking"][:60] + ")" if res["thinking"] else ""))[:160],
+            "context_window": window,
+            "context_window_source": src,
+            "local": bool(cfg["local"]),
         }
+    except (AIError, ValueError) as exc:
+        return {"ok": False, "error": str(exc)[:320], "code": getattr(exc, "code", "error")}
     except Exception as exc:
         return {"ok": False, "error": str(exc)[:320]}
 
@@ -1865,7 +1804,7 @@ def _build_data_glossary_and_digest(conn: sqlite3.Connection, enabled: set[str])
         except Exception:
             pass
 
-    if "spark" in enabled or "income_work" in enabled:
+    if "jobs_income" in enabled:
         try:
             sp = conn.execute(
                 "SELECT COUNT(*), COALESCE(SUM(base_pay+tips+incentives),0), COALESCE(SUM(tips),0), COALESCE(SUM(mileage),0), COALESCE(SUM(hours_worked),0) FROM spark_entries WHERE week_start >= ?",
@@ -1888,7 +1827,7 @@ def _build_data_glossary_and_digest(conn: sqlite3.Connection, enabled: set[str])
         except Exception:
             pass
 
-    if "disc_golf" in enabled:
+    if "running_disc_golf" in enabled:
         try:
             dgr = conn.execute("SELECT COUNT(*), COUNT(DISTINCT course_name) FROM disc_golf_rounds").fetchone()
             dgd = conn.execute("SELECT COUNT(*) FROM disc_golf_discs WHERE status = 'in_bag'").fetchone()
@@ -1897,7 +1836,7 @@ def _build_data_glossary_and_digest(conn: sqlite3.Connection, enabled: set[str])
         except Exception:
             pass
 
-    if "running" in enabled:
+    if "running_disc_golf" in enabled:
         try:
             rn = conn.execute("SELECT COUNT(*), COALESCE(SUM(distance_mi), 0) FROM runs").fetchone()
             if rn and int(rn[0] or 0) > 0:
@@ -1916,13 +1855,25 @@ def _build_data_glossary_and_digest(conn: sqlite3.Connection, enabled: set[str])
     return "\n".join(out + (digest if len(digest) > 1 else []))
 
 
-def build_context(conn: sqlite3.Connection, settings: dict[str, str], user_prompt: str = "") -> tuple[str, dict[str, Any]]:
+def build_context(
+    conn: sqlite3.Connection,
+    settings: dict[str, str],
+    user_prompt: str = "",
+    budget_chars: int | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """`budget_chars` is the room the model's context window leaves for data; it can only lower the budget."""
     depth_key = str(settings.get("ai_context_depth") or "balanced").strip().lower()
     raw_budget = settings.get("ai_context_budget_chars")
-    if raw_budget not in (None, ""):
-        budget = max(4000, min(200000, int(float(raw_budget))))
+    # The depth preset wins; the typed budget only applies when depth is "custom".
+    if depth_key == "custom" and raw_budget not in (None, ""):
+        try:
+            budget = max(4000, min(200000, int(float(raw_budget))))
+        except (TypeError, ValueError):
+            budget = int(CONTEXT_DEPTH_PRESETS["balanced"]["chars"])
     else:
         budget = int((CONTEXT_DEPTH_PRESETS.get(depth_key) or CONTEXT_DEPTH_PRESETS["balanced"])["chars"])
+    if budget_chars is not None:
+        budget = max(2500, min(budget, int(budget_chars)))
     enabled = get_enabled_domains(settings)
     allow_sens = _sensitive_override_active(settings)
     keywords = _extract_keywords(user_prompt)
@@ -2124,12 +2075,12 @@ ACTION_SPECS: dict[str, dict[str, Any]] = {
     "add_vehicle": {"table": "vehicles", "domain": "vehicles", "risk": "low", "op": "insert"},
     "update_vehicle": {"table": "vehicles", "domain": "vehicles", "risk": "medium", "op": "update"},
     "add_vehicle_maintenance": {"table": "vehicle_maintenance", "domain": "vehicles", "risk": "low", "op": "insert"},
-    "add_spark_entry": {"table": "spark_entries", "domain": "spark", "risk": "low", "op": "insert"},
-    "update_spark_entry": {"table": "spark_entries", "domain": "spark", "risk": "medium", "op": "update"},
-    "add_running_entry": {"table": "runs", "domain": "running", "risk": "low", "op": "insert"},
-    "add_disc_golf_disc": {"table": "disc_golf_discs", "domain": "disc_golf", "risk": "low", "op": "insert"},
-    "update_disc_golf_disc": {"table": "disc_golf_discs", "domain": "disc_golf", "risk": "low", "op": "update"},
-    "update_disc_golf_course": {"table": "disc_golf_courses", "domain": "disc_golf", "risk": "medium", "op": "update"},
+    "add_spark_entry": {"table": "spark_entries", "domain": "jobs_income", "risk": "low", "op": "insert"},
+    "update_spark_entry": {"table": "spark_entries", "domain": "jobs_income", "risk": "medium", "op": "update"},
+    "add_running_entry": {"table": "runs", "domain": "running_disc_golf", "risk": "low", "op": "insert"},
+    "add_disc_golf_disc": {"table": "disc_golf_discs", "domain": "running_disc_golf", "risk": "low", "op": "insert"},
+    "update_disc_golf_disc": {"table": "disc_golf_discs", "domain": "running_disc_golf", "risk": "low", "op": "update"},
+    "update_disc_golf_course": {"table": "disc_golf_courses", "domain": "running_disc_golf", "risk": "medium", "op": "update"},
     "add_upkeep": {"table": "upkeep_items", "domain": "calendar_planner", "risk": "low", "op": "insert"},
     "set_budget": {"table": "budgets", "domain": "budgets_goals", "risk": "low", "op": "upsert"},
     "update_setting": {"table": "settings", "domain": "settings_safe", "risk": "medium", "op": "setting"},
@@ -2666,14 +2617,17 @@ def save_ai_config(body: dict[str, Any]) -> dict[str, Any]:
                 pass
         elif k == "ai_max_tokens":
             try:
-                updates[k] = str(max(128, min(8192, int(v))))
+                updates[k] = str(max(128, min(32768, int(v))))
             except (TypeError, ValueError):
                 pass
         elif k == "ai_num_ctx":
-            try:
-                updates[k] = str(max(1024, min(32768, int(v))))
-            except (TypeError, ValueError):
-                pass
+            if str(v or "").strip().lower() in ("", "auto", "0"):
+                updates[k] = "auto"
+            else:
+                try:
+                    updates[k] = str(max(1024, min(262144, int(float(v)))))
+                except (TypeError, ValueError):
+                    pass
         elif k == "ai_repeat_penalty":
             try:
                 updates[k] = str(round(max(0.9, min(1.5, float(v))), 2))
@@ -2692,6 +2646,15 @@ def save_ai_config(body: dict[str, Any]) -> dict[str, Any]:
                 updates[k] = str(max(30, min(240, int(v))))
             except (TypeError, ValueError):
                 pass
+        elif k in ("ai_first_token_sec", "ai_idle_sec", "ai_total_sec"):
+            lo, hi = {"ai_first_token_sec": (10, 1800), "ai_idle_sec": (10, 600), "ai_total_sec": (30, 3600)}[k]
+            if str(v or "").strip() == "":
+                updates[k] = ""
+            else:
+                try:
+                    updates[k] = str(max(lo, min(hi, int(float(v)))))
+                except (TypeError, ValueError):
+                    pass
         elif k == "ai_custom_instructions":
             updates[k] = str(v or "").strip()[:1200]
         elif k == "ai_custom_presets_json":
@@ -2771,6 +2734,8 @@ def get_bootstrap_bundle(conn: sqlite3.Connection) -> dict[str, Any]:
         "automations": automations,
         "safe_mutable_settings": sorted(SAFE_AI_MUTABLE_SETTINGS),
         "action_types": sorted(ACTION_SPECS.keys()),
+        "local_presets": _prv.LOCAL_PRESETS,
+        "cloud_presets": _prv.CLOUD_PRESETS,
         "conversations": convs,
         "pending_actions": pending,
         "action_log": logs,
@@ -2835,7 +2800,43 @@ def run_automation(conn: sqlite3.Connection, automation_id: int) -> dict[str, An
     return {**res, "automation_id": int(automation_id), "saved_note_id": note_id}
 
 
-def run_chat_turn(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, Any]:
+_CPT: dict[tuple[str, str], float] = {}
+
+
+def _cpt(prov: str, model: str) -> float:
+    """Characters per token for this model, learned from earlier replies (else a conservative default)."""
+    return _CPT.get((prov, model), _prv.DEFAULT_CHARS_PER_TOKEN)
+
+
+def _learn_cpt(prov: str, model: str, prompt_chars: int, prompt_tokens: int) -> None:
+    if prompt_tokens < 200 or prompt_chars < 400:
+        return
+    obs = max(1.8, min(4.5, prompt_chars / prompt_tokens))
+    old = _CPT.get((prov, model))
+    _CPT[(prov, model)] = obs if old is None else round(0.5 * old + 0.5 * obs, 3)
+
+
+def _fit_history(history: list[dict[str, str]], max_tokens: int, cpt: float = _prv.DEFAULT_CHARS_PER_TOKEN) -> list[dict[str, str]]:
+    """Drop the oldest turns until the history fits; always keep the newest message."""
+    kept = list(history)
+    while len(kept) > 1 and sum(_prv.estimate_tokens(m["content"], cpt) + 4 for m in kept) > max_tokens:
+        kept.pop(0)
+    while kept and kept[0]["role"] != "user" and len(kept) > 1:
+        kept.pop(0)  # a conversation must open with the user
+    return kept
+
+
+def run_chat_stream(
+    conn: sqlite3.Connection,
+    body: dict[str, Any],
+    cancel: Any = None,
+) -> Any:
+    """One chat turn as an event stream (see ai_providers for the token/thinking/done shapes).
+
+    Validation problems raise ValueError before the first event. Provider problems are
+    yielded as {"type": "error"} after the user's message is saved. Closing the generator
+    (the client pressed Stop) saves whatever was written so far, marked 'stopped'.
+    """
     ensure_ai_tables(conn)
     settings = get_settings(conn)
     if settings.get("ai_disclaimer_accepted") != "true":
@@ -2843,94 +2844,218 @@ def run_chat_turn(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, A
     prompt = str(body.get("prompt") or "").strip()
     if not prompt:
         raise ValueError("Prompt cannot be empty.")
+    cfg = resolve_cfg(settings)  # ValueError (no model / no key) surfaces before anything is saved
+    prov, mdl = cfg["provider"], cfg["model"]
 
     conv_id = body.get("conversation_id")
     if conv_id:
-        row = conn.execute("SELECT * FROM ai_conversations WHERE id = ?", (int(conv_id),)).fetchone()
-        if not row:
-            conv_id = None
+        row = conn.execute("SELECT id FROM ai_conversations WHERE id = ?", (int(conv_id),)).fetchone()
+        conv_id = int(conv_id) if row else None
     if not conv_id:
         title = prompt[:56] + ("…" if len(prompt) > 56 else "")
-        prov = settings.get("ai_active_provider") or "ollama"
-        mdl = settings.get(f"ai_{prov if prov != 'openai_compat' else 'openai'}_model") or ""
-        cur = conn.execute(
-            "INSERT INTO ai_conversations (title, provider, model) VALUES (?, ?, ?)",
-            (title, prov, mdl),
-        )
+        cur = conn.execute("INSERT INTO ai_conversations (title, provider, model) VALUES (?, ?, ?)", (title, prov, mdl))
         conv_id = int(cur.lastrowid)
-    else:
-        conv_id = int(conv_id)
-
-    conn.execute(
-        "INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, 'user', ?)",
-        (conv_id, prompt),
-    )
+    conn.execute("INSERT INTO ai_messages (conversation_id, role, content) VALUES (?, 'user', ?)", (conv_id, prompt))
     conn.commit()
 
-    prov = (settings.get("ai_active_provider") or "ollama").strip().lower()
-    mdl = settings.get(f"ai_{prov if prov != 'openai_compat' else 'openai'}_model") or ""
-    _set_runtime_phase("building_context", busy=True, provider=prov, model=mdl)
+    t_start = time.monotonic()
+    yield {"type": "start", "conversation_id": conv_id, "provider": prov, "model": mdl, "local": cfg["local"]}
+
+    text_parts: list[str] = []
+    think_parts: list[str] = []
+    manifest: dict[str, Any] = {}
+    window = 0
+    saved = False
+
+    def _save(status: str) -> int:
+        nonlocal saved
+        saved = True
+        text = "".join(text_parts).strip()
+        thinking = "".join(think_parts).strip()
+        if not text and status == "ok":
+            text = "(The model produced no answer. If it spent its whole reply budget thinking, raise “Reply length” in AI settings.)"
+        if not text and not thinking:
+            return 0
+        tel = {"provider": prov, "model": mdl, "latency_ms": int((time.monotonic() - t_start) * 1000), "context_window": window}
+        cur_m = conn.execute(
+            """INSERT INTO ai_messages (conversation_id, role, content, provider, model, context_manifest_json, thinking_text, telemetry_json, status)
+               VALUES (?, 'assistant', ?, ?, ?, ?, ?, ?, ?)""",
+            (conv_id, text or "(stopped before any text)", prov, mdl, json.dumps(manifest), thinking, json.dumps(tel), status),
+        )
+        conn.execute("UPDATE ai_conversations SET provider = ?, model = ?, updated_at = datetime('now') WHERE id = ?", (prov, mdl, conv_id))
+        conn.commit()
+        return int(cur_m.lastrowid)
+
+    inner = None
     try:
-        context_text, manifest = build_context(conn, settings, user_prompt=prompt)
-        sys_prompt = build_system_prompt(context_text, settings)
+        _set_runtime_phase("building_context", busy=True, provider=prov, model=mdl)
+        yield {"type": "phase", "phase": "building_context"}
+        window, window_src = resolve_window(cfg)
+        cfg["num_ctx"] = window
+        reserve = min(int(cfg["max_tokens"]), max(512, window // 2))
+        cpt = _cpt(prov, mdl)
+        base_tokens = _prv.estimate_tokens(build_system_prompt("", settings), cpt) + 120
+        avail = max(600, window - reserve - base_tokens)
 
         try:
             hist_lim = max(2, min(40, int(settings.get("ai_history_limit") or 12)))
         except (TypeError, ValueError):
             hist_lim = 12
         hist_rows = conn.execute(
-            "SELECT role, content FROM ai_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?",
+            "SELECT role, content FROM ai_messages WHERE conversation_id = ? AND role IN ('user','assistant') "
+            "AND COALESCE(status, 'ok') != 'error' ORDER BY id DESC LIMIT ?",
             (conv_id, hist_lim),
         ).fetchall()
-        history = [{"role": r["role"], "content": r["content"]} for r in reversed(hist_rows)]
+        history = _fit_history([{"role": r["role"], "content": r["content"]} for r in reversed(hist_rows)], int(avail * 0.4), cpt)
+        hist_tokens = sum(_prv.estimate_tokens(m["content"], cpt) + 4 for m in history)
+        ctx_chars = max(2500, int((avail - hist_tokens) * cpt))
+        context_text, manifest = build_context(conn, settings, user_prompt=prompt, budget_chars=ctx_chars)
+        if len(context_text) > ctx_chars * 1.15:
+            context_text = context_text[:ctx_chars] + "\n…(trimmed to fit this model's context window)"
+        manifest.update({
+            "context_window": window,
+            "context_window_source": window_src,
+            "reply_reserve_tokens": reserve,
+            "history_tokens": hist_tokens,
+            "est_tokens": _prv.estimate_tokens(context_text, cpt),
+            "char_count": len(context_text),
+        })
+        sys_prompt = build_system_prompt(context_text, settings)
+        used_tokens = _prv.estimate_tokens(sys_prompt, cpt) + hist_tokens
+        prompt_chars = len(sys_prompt) + sum(len(m["content"]) for m in history)
+        yield {"type": "context", "window": window, "window_source": window_src, "used_tokens": used_tokens, "reserve_tokens": reserve,
+               "domains": len(manifest.get("included_domains") or [])}
 
         _set_runtime_phase("thinking", busy=True, provider=prov, model=mdl)
-        resp = call_llm(settings, history, sys_prompt)
-        thinking = str(resp.get("thinking") or "")
-        telemetry = dict(resp.get("telemetry") or {})
-        telemetry.update({
-            "context_chars": int(manifest.get("char_count") or len(context_text)),
-            "context_est_tokens": int(manifest.get("est_tokens") or 0),
-            "context_domains": len(manifest.get("included_domains") or []),
-            "history_messages": len(history),
-            "timestamp": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        })
-        _record_telemetry(telemetry)
-
-        _set_runtime_phase("queuing_actions", busy=True, provider=resp["provider"], model=resp["model"])
-        cur_m = conn.execute(
-            """INSERT INTO ai_messages (conversation_id, role, content, provider, model, context_manifest_json, thinking_text, telemetry_json)
-               VALUES (?, 'assistant', ?, ?, ?, ?, ?, ?)""",
-            (conv_id, resp["text"], resp["provider"], resp["model"], json.dumps(manifest), thinking, json.dumps(telemetry)),
-        )
-        msg_id = int(cur_m.lastrowid)
-        conn.execute(
-            "UPDATE ai_conversations SET provider = ?, model = ?, updated_at = datetime('now') WHERE id = ?",
-            (resp["provider"], resp["model"], conv_id),
-        )
-        conn.commit()
-
-        actions = parse_and_queue_actions(conn, settings, resp["text"], conv_id, msg_id)
-        pending_count = int(conn.execute("SELECT COUNT(*) FROM ai_pending_actions WHERE status = 'pending'").fetchone()[0])
-        _set_runtime_phase("idle", busy=False, provider=resp["provider"], model=resp["model"])
-
-        return {
-            "ok": True,
-            "conversation_id": conv_id,
-            "message": {
-                "id": msg_id,
-                "role": "assistant",
-                "content": resp["text"],
-                "thinking_text": thinking,
-                "telemetry": telemetry,
-                "provider": resp["provider"],
-                "model": resp["model"],
-                "latency_ms": resp["latency_ms"],
-                "context_manifest": manifest,
-            },
-            "proposed_actions": actions,
-            "pending_count": pending_count,
-        }
+        yield {"type": "phase", "phase": "waiting_for_model"}
+        msgs = [{"role": "system", "content": sys_prompt}] + history
+        inner = _prv.stream_chat(cfg, msgs, None, cancel)
+        done: dict[str, Any] = {}
+        first = True
+        for ev in inner:
+            et = ev["type"]
+            if et == "token":
+                if first:
+                    first = False
+                    _set_runtime_phase("writing", busy=True, provider=prov, model=mdl)
+                text_parts.append(ev["text"])
+                yield {"type": "token", "text": ev["text"]}
+            elif et == "thinking":
+                think_parts.append(ev["text"])
+                yield {"type": "thinking", "text": ev["text"]}
+            elif et == "done":
+                done = ev
+    except GeneratorExit:
+        # The client pressed Stop / closed the tab: keep what was written.
+        try:
+            if not saved:
+                _save("stopped")
+        finally:
+            _set_runtime_phase("idle", busy=False, provider=prov, model=mdl)
+            if inner is not None:
+                inner.close()
+        raise
+    except AIError as exc:
+        if exc.code == "cancelled":
+            _save("stopped")
+            _set_runtime_phase("idle", busy=False, provider=prov, model=mdl)
+            yield {"type": "error", "code": "cancelled", "message": "Stopped.", "conversation_id": conv_id}
+            return
+        _save("error") if (text_parts or think_parts) else None
+        _set_runtime_phase("error", busy=False, provider=prov, model=mdl, error=str(exc)[:240])
+        yield {"type": "error", "code": exc.code, "message": str(exc), "conversation_id": conv_id}
+        return
     except Exception as exc:
         _set_runtime_phase("error", busy=False, provider=prov, model=mdl, error=str(exc)[:240])
-        raise
+        yield {"type": "error", "code": "error", "message": f"Unexpected error: {str(exc)[:260]}", "conversation_id": conv_id}
+        return
+    finally:
+        if inner is not None:
+            inner.close()
+
+    u = done.get("usage") or {}
+    p_tok = int(u.get("prompt_tokens") or 0)
+    c_tok = int(u.get("completion_tokens") or 0)
+    latency_ms = int((time.monotonic() - t_start) * 1000)
+    telemetry = {
+        "provider": prov,
+        "model": mdl,
+        "latency_ms": latency_ms,
+        "ttft_ms": int(done.get("ttft_ms") or 0),
+        "prompt_tokens": p_tok,
+        "completion_tokens": c_tok,
+        "total_tokens": p_tok + c_tok,
+        "tokens_per_sec": float(u.get("tokens_per_sec") or 0.0),
+        "load_duration_ms": float(u.get("load_duration_ms") or 0.0),
+        "prompt_eval_duration_ms": float(u.get("prompt_eval_duration_ms") or 0.0),
+        "eval_duration_ms": float(u.get("eval_duration_ms") or 0.0),
+        "thinking_chars": len("".join(think_parts)),
+        "response_chars": len("".join(text_parts)),
+        "finish_reason": str(done.get("finish_reason") or ""),
+        "context_window": window,
+        "context_chars": int(manifest.get("char_count") or 0),
+        "context_est_tokens": int(manifest.get("est_tokens") or 0),
+        "context_domains": len(manifest.get("included_domains") or []),
+        "history_messages": len(history),
+        "timestamp": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    _learn_cpt(prov, mdl, prompt_chars, p_tok)
+    if p_tok and p_tok >= window - 8 and prov == "ollama":
+        telemetry["warning"] = "The prompt filled the whole context window, so the model may have lost the start of it. Raise the window or lower the context depth."
+    _record_telemetry(telemetry)
+
+    text = "".join(text_parts).strip()
+    thinking = "".join(think_parts).strip()
+    _set_runtime_phase("queuing_actions", busy=True, provider=prov, model=mdl)
+    msg_id = _save("ok")
+    conn.execute("UPDATE ai_messages SET telemetry_json = ? WHERE id = ?", (json.dumps(telemetry), msg_id))
+    conn.commit()
+    actions = parse_and_queue_actions(conn, settings, text, conv_id, msg_id)
+    pending_count = int(conn.execute("SELECT COUNT(*) FROM ai_pending_actions WHERE status = 'pending'").fetchone()[0])
+    _set_runtime_phase("idle", busy=False, provider=prov, model=mdl)
+    yield {
+        "type": "done",
+        "ok": True,
+        "conversation_id": conv_id,
+        "message": {
+            "id": msg_id,
+            "role": "assistant",
+            "content": text or "(The model produced no answer.)",
+            "thinking_text": thinking,
+            "telemetry": telemetry,
+            "provider": prov,
+            "model": mdl,
+            "latency_ms": latency_ms,
+            "context_manifest": manifest,
+        },
+        "proposed_actions": actions,
+        "pending_count": pending_count,
+    }
+
+
+def run_chat_turn(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, Any]:
+    """Non-streaming wrapper (kept for older clients and automations): returns the final result."""
+    final: dict[str, Any] | None = None
+    for ev in run_chat_stream(conn, body):
+        if ev["type"] == "error":
+            raise RuntimeError(ev["message"])
+        if ev["type"] == "done":
+            final = ev
+    if not final:
+        raise RuntimeError("The model returned no reply.")
+    return {k: v for k, v in final.items() if k != "type"}
+
+
+def detect_local_servers() -> list[dict[str, Any]]:
+    """Which local model servers are answering right now (Ollama, LM Studio, llama.cpp, Jan)."""
+    return _prv.detect_local()
+
+
+def list_provider_models(settings: dict[str, str], provider: str | None = None) -> dict[str, Any]:
+    """Models the chosen provider offers (needs a saved API key for cloud providers)."""
+    cfg = resolve_cfg(settings, provider, require_model=False)
+    res = _prv.list_models(cfg)
+    res["provider"] = cfg["provider"]
+    res["local"] = cfg["local"]
+    res["selected"] = cfg["model"]
+    return res

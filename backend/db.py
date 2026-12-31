@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.5.1"
+APP_VERSION = "13.6.0"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -385,8 +385,14 @@ DEFAULT_SETTINGS = {
     "ai_ollama_model": "",
     "ai_openai_base_url": "https://api.openai.com/v1",
     "ai_openai_model": "gpt-4o-mini",
-    "ai_anthropic_model": "claude-sonnet-4-20250514",
+    "ai_anthropic_model": "claude-sonnet-5-5",
     "ai_gemini_model": "gemini-2.0-flash",
+    "ai_context_depth": "balanced",
+    "ai_num_ctx": "auto",
+    "ai_max_tokens": "4096",
+    "ai_first_token_sec": "",
+    "ai_idle_sec": "",
+    "ai_total_sec": "",
     "cabinet_sync_enabled": "false",
     "cabinet_blob_sync_enabled": "false",
     "cabinet_theme": "classic_steel",

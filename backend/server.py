@@ -457,6 +457,45 @@ class PulseHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _stream_ai_chat(self, ai_mod: Any, conn: Any, body: dict[str, Any]) -> None:
+        """Stream one AI chat turn as newline-delimited JSON events.
+
+        Validation errors become a normal 400 JSON reply (nothing has been written yet).
+        If the browser disconnects (Stop button), closing the generator stops the model
+        and saves the partial reply."""
+        gen = ai_mod.run_chat_stream(conn, body)
+        try:
+            first = next(gen)  # runs validation + saves the user message
+        except StopIteration:
+            self._send_error("The model returned no reply.", 500)
+            return
+        except (ValueError, RuntimeError) as exc:
+            self._send_error(str(exc), 400)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        def _emit(ev: dict[str, Any]) -> None:
+            self.wfile.write(json.dumps(ev, separators=(",", ":")).encode("utf-8") + b"\n")
+            self.wfile.flush()
+
+        try:
+            _emit(first)
+            for ev in gen:
+                _emit(ev)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            pass  # client went away: fall through to close() which saves the partial reply
+        finally:
+            gen.close()
+
     def _check_local_host_and_origin(self, require_same_origin: bool = False) -> bool:
         """Block DNS-rebinding attacks (foreign Host header) and cross-site CSRF (foreign Origin)."""
         host_hdr = (self.headers.get("Host") or "").strip().lower()
@@ -1162,6 +1201,15 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     if path == "/api/ai/runtime-status":
                         self._send_json(ai_mod.get_runtime_status(st_ai))
+                        return
+                    if path == "/api/ai/detect":
+                        self._send_json({"ok": True, "servers": ai_mod.detect_local_servers()})
+                        return
+                    if path == "/api/ai/models":
+                        try:
+                            self._send_json(ai_mod.list_provider_models(st_ai, str(qs.get("provider") or "").strip() or None))
+                        except ValueError as exc:
+                            self._send_error(str(exc), 400)
                         return
                     if path == "/api/ai/ollama/status":
                         u_ovr = str(qs.get("url") or st_ai.get("ai_ollama_url") or "http://127.0.0.1:11434").strip()
@@ -3096,6 +3144,9 @@ class PulseHandler(BaseHTTPRequestHandler):
                             conn.execute("DELETE FROM ai_conversations WHERE id = ?", (int(m_ai_cdel.group(1)),))
                             conn.commit()
                             self._send_json({"ok": True})
+                            return
+                        if path == "/api/ai/chat/stream":
+                            self._stream_ai_chat(ai_mod, conn, body or {})
                             return
                         if path == "/api/ai/chat":
                             self._send_json(ai_mod.run_chat_turn(conn, body or {}))
