@@ -31,7 +31,7 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent
 SERVER = next((APP.parent / n for n in ("life_ledger_server", "Life_Ledger_Server", "lifeledger-sync-server") if (APP.parent / n).is_dir()), None)
 SKIP_DIRS = {".git", "node_modules", "__pycache__", "pwa", "data", "dist"}
-SKIP_FILES = {"changelog.py", "README.md", "release.py"}  # release.py: its docstring examples must not be rewritten
+SKIP_FILES = {"changelog.py", "README.md", "CHANGELOG.md", "release.py"}  # release.py: its docstring examples must not be rewritten
 TRAILER = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 

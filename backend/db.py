@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.8.2"
+APP_VERSION = "13.8.3"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -161,6 +161,7 @@ DEFAULT_SETTINGS = {
     "social_hidden_json": "{}",
     "social_accept_round_removals": "true",
     "share_course_pins": "true",
+    "dg_round_pins_to_course": "ask",   # ask | always | never: what happens to pins/tees marked during a live round when it finishes
     "dg_basket_pin_check": "true",
     "due_date_overrides_json": "{}",
     "social_auto_v6": "false",

@@ -3085,7 +3085,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.8.2")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.8.3")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8397,7 +8397,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.8.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.8.3")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8511,7 +8511,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.8.2")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.8.3")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9164,7 +9164,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.8.2",
+                  appVersion: diag.app_version || "11.8.3",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -12342,6 +12342,12 @@ window.PulseViews = (function () {
                   ${row("social_accept_round_removals", "🗑 Remove rounds friends delete for everyone", "ON by default. If a friend deletes a round they shared with you and picks Everyone, your copy of it is removed too. Turn off to always keep your copies.", true)}
                   ${row("dg_basket_pin_check", "⛳ Ask if it's a different pin when I hole out", "ON by default. On your phone, if you tap In Basket and your GPS spot is clearly not at the marked pin, it asks whether this is a new, moved or other pin. Stays quiet when GPS is poor.", true)}
                   ${row("share_course_pins", "📍 Share my course pins & tees with the group", "ON by default. Pins and tees you map (or move) on any course go to your server so everyone has the latest. New courses you add are shared too. Turn off to keep your course maps to yourself; nothing is deleted.", true)}
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle)">
+                    <div><div style="font-weight:700;font-size:13px">📍 Pins &amp; tees I mark during a live round (phone)</div><div class="muted" style="font-size:11.5px">While you play, pins and tees you mark stay in your own round, so another player's round on the same course never changes. At the end you choose whether they also go on the course (and sync to everyone). In a shared round the room leader moves pins; anyone can add one. Discarding a round saves nothing.</div></div>
+                    <select id="dg-pins-keep-sel" style="min-width:210px">
+                      ${[["ask", "Ask me at the end (recommended)"], ["always", "Always keep them on the course"], ["never", "Keep them in the round only"]].map(([v, l]) => `<option value="${v}" ${(st.dg_round_pins_to_course || "ask") === v ? "selected" : ""}>${l}</option>`).join("")}
+                    </select>
+                  </div>
                 </div>
               </div>
               <div class="card">
@@ -17748,7 +17754,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.8.2";
+    const appVer = meta.app_version || "11.8.3";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
