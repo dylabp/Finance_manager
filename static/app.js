@@ -219,7 +219,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.8.6"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.8.7"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -25933,7 +25933,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.8.6";
+      s.src = "/ai_assistant.js?v=13.8.7";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -29643,6 +29643,18 @@ Script.complete();`;
     let profileSport = ["runs", "shoes"].includes(initialProfileSub) ? "running" : "";
     let profileSubTab = ["overview", "rounds", "courses", "bag", "runs", "shoes", "recent", "compare"].includes(initialProfileSub) ? initialProfileSub : "overview";
     let roundSearch = "";
+    // Profile Rounds list: the same cards as the Social feed, or the classic dense table (remembered choice).
+    const profileRoundsHtml = (fRounds, author) => {
+      let view = "cards";
+      try { view = localStorage.getItem("ll_social_prof_rounds_view") === "table" ? "table" : "cards"; } catch (_) {}
+      const useCards = view === "cards" && window.LLRoundApp && Comm.profileRoundItem;
+      const sw = window.LLRoundApp ? `<div class="ll-rc-viewsw" role="group" aria-label="Rounds view"><button type="button" class="${useCards ? "on" : ""}" data-comm-prof-view="cards">Cards</button><button type="button" class="${useCards ? "" : "on"}" data-comm-prof-view="table">Table</button></div>` : "";
+      if (useCards) {
+        return `${sw}<div class="ll-rc-list">${fRounds.length ? fRounds.map((rd, ri) => window.LLRoundApp.cardHtml(Comm.profileRoundItem(rd, author), { openAttr: `data-comm-prof-rd="${ri}"`, hideAuthor: true })).join("") : `<div class="muted" style="padding:12px">No shared rounds yet.</div>`}</div>`;
+      }
+      return `${sw}<div class="table-wrap" style="max-height:320px;overflow:auto"><table><thead><tr><th>Date</th><th>Course</th><th class="right">Score</th><th class="right">vs Par</th></tr></thead><tbody>${fRounds.length ? fRounds.map((rd, ri) => `<tr data-comm-prof-rd="${ri}" style="cursor:pointer" title="Open this round"><td class="muted num">${V.esc(rd.date)}</td><td>${V.esc(rd.course_name)}${rd.layout ? ` <span class="muted">(${V.esc(rd.layout)})</span>` : ""}${rd.is_scramble ? ` <span class="badge badge-blue" style="font-size:9px">Scramble</span>` : ""}${Comm.isPartialRound(rd) ? ` <span class="badge badge-amber" style="font-size:9px" title="Some holes were not played. Partial rounds show here but never count in stats, records or boards.">${V.esc(Comm.partialLabel(rd, rd.holes_count))}</span>` : ""}</td><td class="right num">${rd.total_score || "—"}</td><td class="right num"><strong>${Comm.fmtDiff(rd.diff)}</strong></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shared rounds yet.</td></tr>`}</tbody></table></div>`;
+    };
+
 
     const isSelfMember = (m) => Boolean(m && (m.is_self || (myUserId > 0 && Number(m.user_id) === myUserId)));
     const isDummyMember = (m) => Boolean(m && (m.is_dummy || Number(m.user_id) < 0));
@@ -29756,6 +29768,14 @@ Script.complete();`;
               const a = it.author || {};
               const st = it.stats || {};
               const isDG = it.kind === "disc_golf_round" || it.kind === "ace";
+              if (isDG && window.LLRoundApp) {
+                return window.LLRoundApp.cardHtml(it, {
+                  openAttr: `data-comm-open="${fi}"`,
+                  kudosHtml: renderKudosRow(a, it, fi),
+                  companions: Comm.feedCompanions(it, _meCtxSoc),
+                  authorHtml: (au) => `<button type="button" class="link-btn" style="font-weight:800" data-comm-view-profile="${au.user_id}">${V.esc(au.display_name || au.username)}</button>`,
+                });
+              }
               return `<div data-comm-open="${fi}" title="Click to open" style="padding:12px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface-2);cursor:pointer">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                   <div style="display:flex;align-items:center;gap:8px">
@@ -30055,7 +30075,7 @@ Script.complete();`;
                     body = `${kpiGrid}${together.length ? `<div class="muted" style="font-size:12px">🤝 You've played <strong>${together.length}</strong> round${together.length === 1 ? "" : "s"} together. Open <strong>Compare</strong> to see them.</div>` : ""}`;
                   } else if (sub === "rounds") {
                     body = `<input type="search" id="comm-round-search" value="${V.esc(roundSearch)}" placeholder="Search rounds by course or date…" style="width:100%;margin-bottom:8px;padding:6px 10px;font-size:12px" />
-                ${Comm.memberRoundsNote ? Comm.memberRoundsNote(theirRounds, d) : ""}<div class="table-wrap" style="max-height:320px;overflow:auto"><table><thead><tr><th>Date</th><th>Course</th><th class="right">Score</th><th class="right">vs Par</th></tr></thead><tbody>${fRounds.length ? fRounds.map((rd, ri) => `<tr data-comm-prof-rd="${ri}" style="cursor:pointer" title="Open this round"><td class="muted num">${V.esc(rd.date)}</td><td>${V.esc(rd.course_name)}${rd.layout ? ` <span class="muted">(${V.esc(rd.layout)})</span>` : ""}${rd.is_scramble ? ` <span class="badge badge-blue" style="font-size:9px">Scramble</span>` : ""}${Comm.isPartialRound(rd) ? ` <span class="badge badge-amber" style="font-size:9px" title="Some holes were not played. Partial rounds show here but never count in stats, records or boards.">${V.esc(Comm.partialLabel(rd, rd.holes_count))}</span>` : ""}</td><td class="right num">${rd.total_score || "—"}</td><td class="right num"><strong>${Comm.fmtDiff(rd.diff)}</strong></td></tr>`).join("") : `<tr><td colspan="4" class="muted">No shared rounds yet.</td></tr>`}</tbody></table></div>`;
+                ${Comm.memberRoundsNote ? Comm.memberRoundsNote(theirRounds, d) : ""}${profileRoundsHtml(fRounds, d)}`;
                   } else if (sub === "courses") {
                     body = `<div class="table-wrap" style="max-height:340px;overflow:auto"><table><thead><tr><th>Course</th><th class="right">Rounds</th><th class="right">Avg</th><th class="right">Best</th></tr></thead><tbody>${theirCourses.map((c) => `<tr><td>${V.esc(c.course_name)}</td><td class="right num">${c.rounds}</td><td class="right num">${Comm.fmtDiff(c.avg_diff)}</td><td class="right num"><strong>${Comm.fmtDiff(c.best_diff)}</strong></td></tr>`).join("")}</tbody></table></div>`;
                   } else if (sub === "bag") {
@@ -30234,6 +30254,10 @@ Script.complete();`;
           renderBody(undefined);
         };
       });
+      document.querySelectorAll("[data-comm-prof-view]").forEach((b) => {
+        b.onclick = () => { try { localStorage.setItem("ll_social_prof_rounds_view", b.dataset.commProfView); } catch (_) {} renderBody(undefined); };
+      });
+      if (window.LLRoundApp) window.LLRoundApp.bindCards(document);
       document.querySelectorAll("[data-comm-open]").forEach((el) => {
         el.onclick = (ev) => {
           if (ev.target.closest("[data-comm-kudos], [data-comm-cmt-open], [data-comm-view-profile], input, textarea, select") ) return;
