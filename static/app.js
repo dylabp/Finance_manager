@@ -219,7 +219,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.1"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -746,6 +746,15 @@
     const f = e.target && e.target.closest && e.target.closest("#modal-body form");
     if (f) _saveFormDraft(f);
     const t = e.target;
+    if (t && t.matches && window.LL_LENS && (t.matches("[data-lens-start]") || t.matches("[data-lens-cycle]"))) {
+      const L = window.LL_LENS;
+      const cur = L.read(state.meta.settings || {});
+      if (t.matches("[data-lens-start]")) { if (L.isIso(t.value)) saveContactLens(L.setStart(cur, t.value), "Start date saved"); return; }
+      let n = t.value;
+      if (n === "custom") { n = prompt("Replace every how many days? (1-365)", String(cur.cycle)); if (n == null) { renderCurrentView(); return; } }
+      saveContactLens(L.setCycle(cur, n), "Schedule saved");
+      return;
+    }
     if (!t || !t.id) return;
     if (t.id === "chk-spark-auto-dep") {
       const val = t.checked ? "true" : "false";
@@ -1399,6 +1408,17 @@
       await api("/api/settings", { method: "PUT", body: JSON.stringify({ home_launcher_custom_json: raw }) });
     } catch (err) {
       toast(err.message || "Could not save home layout.", true);
+    }
+  }
+
+  /** Contact lens counter: one synced setting (static/contact_lens.js). */
+  async function saveContactLens(next, msg) {
+    try {
+      state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ contact_lens_json: window.LL_LENS.serialize(next) }) });
+      if (msg) toast(msg);
+      renderCurrentView();
+    } catch (err) {
+      toast(err.message || "Could not save.", true);
     }
   }
 
@@ -21324,6 +21344,19 @@ Script.complete();`;
       }).catch((err) => toast(err.message, true));
       return;
     }
+    // Contact lens day counter (Health Overview card + My Day line)
+    const lensNew = e.target.closest("[data-lens-new]");
+    const lensUndo = e.target.closest("[data-lens-undo]");
+    if ((lensNew || lensUndo) && window.LL_LENS) {
+      const L = window.LL_LENS;
+      const st = state.meta.settings || {};
+      const d = new Date();
+      const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const cur = L.read(st);
+      if (lensNew && cur.start && cur.start !== today && !confirm("Start a new pair today? The current pair is saved in history, and you can undo it.")) return;
+      saveContactLens(lensNew ? L.newPair(cur, today) : L.undo(cur), lensNew ? "New pair started" : "Undone");
+      return;
+    }
     if (e.target.closest("#btn-water-presets-manage") || e.target.closest("#btn-water-presets-add")) {
       openHydrationPresetsModal();
       return;
@@ -25898,7 +25931,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.9.0";
+      s.src = "/ai_assistant.js?v=13.9.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

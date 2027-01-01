@@ -26,6 +26,9 @@ window.PulseViews = (function () {
     return `$${s}`;
   };
 
+  /** Bills / Pay in 4 screens leave a $0 amount blank (the stored number is untouched). */
+  const moneyOrBlank = (v, signed = false) => (Math.abs(Number(v || 0)) < 0.005 ? "" : money(v, signed));
+
   const pct = (v, signed = false) => {
     const n = Number(v || 0);
     const s = Math.abs(n).toFixed(1) + "%";
@@ -241,8 +244,8 @@ window.PulseViews = (function () {
                             </div>
                           </div>
                           <div class="list-right">
-                            <div class="num" style="font-weight:700">${money(b.amount)}</div>
-                            ${b.type === "pay_in_4" ? `<button class="link-btn" data-pay-installment="${b.id}">Mark paid</button>` : `<div class="list-sub">${money(b.remaining_balance)} left</div>`}
+                            <div class="num" style="font-weight:700">${moneyOrBlank(b.amount)}</div>
+                            ${b.type === "pay_in_4" ? `<button class="link-btn" data-pay-installment="${b.id}">Mark paid</button>` : (moneyOrBlank(b.remaining_balance) ? `<div class="list-sub">${moneyOrBlank(b.remaining_balance)} left</div>` : "")}
                           </div>
                         </div>`
                       )
@@ -312,7 +315,7 @@ window.PulseViews = (function () {
             <div class="list-row"><span class="secondary">Pending Deposits</span><strong class="num">${money(tot.pending_deposits)}</strong></div>
             <div class="list-row"><span class="secondary">IRAs &amp; Stock Accounts</span><strong class="num pos">${money(tot.investments)}</strong></div>
             <div class="list-row"><span class="secondary">Credit Cards (${tot.credit_utilization}% util.)</span><strong class="num neg">-${money(tot.credit_cards)}</strong></div>
-            <div class="list-row"><span class="secondary">Pay in 4s (BNPL)</span><strong class="num neg">-${money(tot.pay_in_4)}</strong></div>
+            <div class="list-row"><span class="secondary">Pay in 4s (BNPL)</span><strong class="num neg">${tot.pay_in_4 ? "-" + money(tot.pay_in_4) : ""}</strong></div>
             <div class="list-row"><span class="secondary">Student Loans</span><strong class="num neg">-${money(tot.student_loans)}</strong></div>
             <div class="list-row"><span class="secondary">Car &amp; Other Loans</span><strong class="num neg">-${money(tot.car_loans + tot.other_loans)}</strong></div>
           </div>
@@ -1098,8 +1101,8 @@ window.PulseViews = (function () {
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Credit Cards &amp; Pay in 4s</div>
-          <div class="kpi-value neg num">${money(t.credit_cards + t.pay_in_4)}</div>
-          <div class="kpi-meta">CC util: ${t.credit_utilization}% • BNPL: ${money(t.pay_in_4)}</div>
+          <div class="kpi-value neg num">${moneyOrBlank(t.credit_cards + t.pay_in_4)}</div>
+          <div class="kpi-meta">CC util: ${t.credit_utilization}%${t.pay_in_4 ? ` • BNPL: ${money(t.pay_in_4)}` : ""}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Loans (Student + Car + Other)</div>
@@ -2853,20 +2856,6 @@ window.PulseViews = (function () {
         ],
       },
       {
-        label: "App & System",
-        items: [
-          ["updates", "🔄", "Updates"],
-          ["notifications", "🔔", "Notifications"],
-          ["widgets", "🧩", "Widgets"],
-          ["ai", "🤖", "AI Assistant"],
-          ["plugins", "🧰", "Plugins"],
-          ["advanced", "🛠", "Advanced & Server"],
-          ["developer", "🧪", "Developer Mode"],
-          ["bug_reporter", "🐛", "Bug Reporter"],
-          ["about", "ℹ", "About & Help"],
-        ],
-      },
-      {
         label: "Apps & Features",
         items: [
           ["apps", "🧩", "Apps & Modules"],
@@ -2883,6 +2872,20 @@ window.PulseViews = (function () {
           ["gig_work", "🚗", "Gig Work & Mileage"],
           ["mail", "✉", "Mail"],
           ["vault", "🔐", "Safe & Vault"],
+        ],
+      },
+      {
+        label: "App & System",
+        items: [
+          ["updates", "🔄", "Updates"],
+          ["notifications", "🔔", "Notifications"],
+          ["widgets", "🧩", "Widgets"],
+          ["ai", "🤖", "AI Assistant"],
+          ["plugins", "🧰", "Plugins"],
+          ["advanced", "🛠", "Advanced & Server"],
+          ["developer", "🧪", "Developer Mode"],
+          ["bug_reporter", "🐛", "Bug Reporter"],
+          ["about", "ℹ", "About & Help"],
         ],
       },
     ];
@@ -3131,7 +3134,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.9.0")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.9.1")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8283,7 +8286,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.9.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.9.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8397,7 +8400,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.9.0")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.9.1")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9050,7 +9053,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.9.0",
+                  appVersion: diag.app_version || "11.9.1",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -10751,8 +10754,8 @@ window.PulseViews = (function () {
         </div>
         <div class="kpi-card" style="cursor:pointer" data-nav="accounts">
           <div class="kpi-label"><span>Credit &amp; BNPL</span></div>
-          <div class="kpi-value neg num">${money(tot.credit_cards + tot.pay_in_4)}</div>
-          <div class="kpi-meta">Util ${tot.credit_utilization}% • Pay in 4: ${money(tot.pay_in_4)}</div>
+          <div class="kpi-value neg num">${moneyOrBlank(tot.credit_cards + tot.pay_in_4)}</div>
+          <div class="kpi-meta">Util ${tot.credit_utilization}%${tot.pay_in_4 ? ` • Pay in 4: ${money(tot.pay_in_4)}` : ""}</div>
         </div>
         <div class="kpi-card" style="cursor:pointer" data-nav="accounts">
           <div class="kpi-label"><span>Safe to Spend</span></div>
@@ -10794,7 +10797,7 @@ window.PulseViews = (function () {
                         <div class="list-sub">${b.due_date ? `Due ${esc(b.due_date)}` : "Scheduled"} ${b.progress ? `• ${esc(b.progress)}` : ""}</div>
                       </div>
                       <div class="list-right">
-                        <strong class="num">${money(b.amount)}</strong>
+                        <strong class="num">${moneyOrBlank(b.amount)}</strong>
                         ${b.type === "pay_in_4" ? `<div><button class="link-btn" data-pay-installment="${b.id}">Pay</button></div>` : ""}
                       </div>
                     </div>`
@@ -12404,6 +12407,35 @@ window.PulseViews = (function () {
   }
   const _WELL_TAB_TO_SUB = { metrics: "overview", plans: "workouts" };
 
+  /** Health Overview card for the contact lens day counter (state lives in settings.contact_lens_json, see static/contact_lens.js). */
+  function localIsoToday() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+  function renderContactLensCard(st) {
+    const L = window.LL_LENS;
+    if (!L || String((st || {}).feature_contact_lens_enabled) !== "true") return "";
+    const today = localIsoToday();
+    const cur = L.read(st);
+    const sv = L.status(cur, today);
+    const tone = sv.level === "overdue" || sv.level === "due" ? "danger" : sv.level === "soon" ? "warn" : "";
+    const badge = !sv.set || sv.level === "ok" ? "" : `<span class="badge ${sv.level === "ok" ? "badge-green" : sv.level === "soon" ? "badge-amber" : "badge-red"}">${esc(L.label(sv))}</span>`;
+    const presets = L.PRESETS.some(([n]) => n === sv.cycle) ? L.PRESETS : L.PRESETS.concat([[sv.cycle, `${sv.cycle} days`]]);
+    return `<div class="card mb-16" id="lens-card">
+      <div class="card-header" style="flex-wrap:wrap;gap:8px">
+        <div class="card-title">👁 Contact lenses ${badge}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${L.canUndo(cur, today) ? `<button type="button" class="btn btn-ghost btn-sm" data-lens-undo>↩ Undo</button>` : ""}
+          <button type="button" class="btn btn-primary btn-sm" data-lens-new>${sv.set ? "New pair" : "Start a pair"}</button>
+        </div>
+      </div>
+      ${sv.set ? `<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="num" style="font-size:30px;font-weight:800">Day ${sv.day}</span><span class="muted">of ${sv.cycle}${sv.level === "ok" || sv.level === "soon" ? ` • ${sv.daysLeft} day${sv.daysLeft === 1 ? "" : "s"} left` : ""}</span></div>
+        <div class="progress-track mt-12"><div class="progress-fill ${tone}" style="width:${sv.pct}%"></div></div>`
+        : `<div class="muted" style="font-size:12.5px">Track how long you've worn your current pair. Tap Start a pair when you open one.</div>`}
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px;font-size:12.5px">
+        <label class="muted">Opened <input type="date" class="input" data-lens-start value="${esc(cur.start)}" max="${today}" style="width:auto;margin-left:4px" /></label>
+        <label class="muted">Replace every <select class="input" data-lens-cycle style="width:auto;margin-left:4px">${presets.map(([n, l]) => `<option value="${n}" ${n === sv.cycle ? "selected" : ""}>${esc(l)}</option>`).join("")}<option value="custom">Custom…</option></select></label>
+      </div>
+    </div>`;
+  }
+
   function renderWellness(data, state) {
     const s = data.summary;
     const tab = state.wellnessTab || "metrics";
@@ -12524,6 +12556,7 @@ window.PulseViews = (function () {
         </div>
       </div>
 
+      ${tab === "metrics" ? renderContactLensCard(st) : ""}
       ${appleHealthCards}
 
       ${
@@ -13267,6 +13300,7 @@ window.PulseViews = (function () {
    * 19. SUBSCRIPTIONS, AUTO-RENEWALS & RECURRING BILLS
    * ===================================================== */
   function renderSubscriptions(data, state) {
+    const money = moneyOrBlank; // Bills page: $0 stays blank
     const s = data.summary || {};
     const tab = state.subTab || "list";
     const filt = state.subFilter || "all";
@@ -13326,7 +13360,7 @@ window.PulseViews = (function () {
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Paused / Savings</div>
-          <div class="kpi-value pos num">${money(s.paused_savings_mo)}<span style="font-size:13px;color:var(--text-muted)">/mo</span></div>
+          <div class="kpi-value pos num">${s.paused_savings_mo ? `${money(s.paused_savings_mo)}<span style="font-size:13px;color:var(--text-muted)">/mo</span>` : ""}</div>
           <div class="kpi-meta">${s.paused_count} paused item(s)</div>
         </div>
       </div>
@@ -13461,7 +13495,7 @@ window.PulseViews = (function () {
                 (c, idx) => `<div style="margin-bottom:10px">
                   <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
                     <strong>${esc(c.label)}</strong>
-                    <span class="num">${money(c.value)}/mo (${c.pct}%)</span>
+                    <span class="num">${c.value ? `${money(c.value)}/mo (${c.pct}%)` : ""}</span>
                   </div>
                   <div class="progress-bar"><div class="progress-fill" style="width:${c.pct}%;background:${["#ec4899","#ff5000","#3b82f6","#00c805","#a78bfa","#f5b942","#14b8a6"][idx % 7]}"></div></div>
                 </div>`
@@ -13476,7 +13510,7 @@ window.PulseViews = (function () {
                 return `<div style="margin-bottom:12px">
                   <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
                     <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${col};margin-right:6px"></span><strong>${esc(t.label)}</strong></span>
-                    <span class="num">${money(t.value)}/mo (${money(t.value * 12)}/yr)</span>
+                    <span class="num">${t.value ? `${money(t.value)}/mo (${money(t.value * 12)}/yr)` : ""}</span>
                   </div>
                   <div class="progress-bar"><div class="progress-fill" style="width:${t.pct}%;background:${col}"></div></div>
                 </div>`;
@@ -13503,7 +13537,7 @@ window.PulseViews = (function () {
                             <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${esc(c.color_hex || "#ec4899")};margin-right:6px"></span><strong>${esc(c.sub_name || "Deleted item")}</strong><div class="muted" style="font-size:11px">${esc(c.category || "")}${c.transaction_id ? ` • Tx #${c.transaction_id}` : ""}</div></td>
                             <td>${esc(c.account_name || "—")}</td>
                             <td><span class="badge ${c.source === "auto" ? "badge-green" : "badge-blue"}">${c.source === "auto" ? "Auto-Pay" : "Manual"}</span></td>
-                            <td class="right num neg"><strong>-${money(c.amount)}</strong></td>
+                            <td class="right num neg"><strong>${c.amount ? "-" + money(c.amount) : ""}</strong></td>
                           </tr>`
                         )
                         .join("")}
@@ -13671,7 +13705,7 @@ window.PulseViews = (function () {
     // ── Row builders (one per source; each returns a string) ──
     const R = {
       reminder: (r) => `<div class="list-row"><div class="list-left"><input type="checkbox" class="today-check" data-rem-toggle="${r.id}" aria-label="Complete ${esc(r.title)}" /><div><div class="list-title">${r.is_flagged ? "⚑ " : ""}${esc(r.title)}</div><div class="list-sub">${esc(r.list_name)}${r.due_time ? ` • ${esc(r.due_time)}` : ""}</div></div></div><span class="badge ${r.overdue ? "badge-red" : "badge-blue"}">${r.overdue ? "Overdue" : "Today"}</span></div>`,
-      bill: (b) => `<div class="list-row"><div class="today-grow"><div class="list-title today-ellipsis">${esc(b.title)}${b.needs_due_date ? ` <span class="badge badge-amber">Set due date</span>` : ""}</div><div class="list-sub">${esc(b.account)} • ${b.auto_deduct ? "Auto-Pay" : "Manual"}${b.overdue ? ` • <span class="neg">${Math.abs(b.days_until)}d overdue</span>` : " • Due today"}</div></div><div class="today-actions"><strong class="num neg">${money(b.amount)}</strong>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-mark-acc-paid="${b.id}" title="Already paid it somewhere the app can't see? This records no payment and changes no balance.">Mark paid</button><button class="btn btn-ghost btn-sm" data-nav="accounts">Open</button>`}</div></div>`,
+      bill: (b) => `<div class="list-row"><div class="today-grow"><div class="list-title today-ellipsis">${esc(b.title)}${b.needs_due_date ? ` <span class="badge badge-amber">Set due date</span>` : ""}</div><div class="list-sub">${esc(b.account)} • ${b.auto_deduct ? "Auto-Pay" : "Manual"}${b.overdue ? ` • <span class="neg">${Math.abs(b.days_until)}d overdue</span>` : " • Due today"}</div></div><div class="today-actions"><strong class="num neg">${moneyOrBlank(b.amount)}</strong>${b.kind === "subscription" ? `<button class="btn btn-ghost btn-sm" data-quick-pay-sub="${b.id}">Pay</button>` : `<button class="btn btn-ghost btn-sm" data-mark-acc-paid="${b.id}" title="Already paid it somewhere the app can't see? This records no payment and changes no balance.">Mark paid</button><button class="btn btn-ghost btn-sm" data-nav="accounts">Open</button>`}</div></div>`,
       paid: (b) => `<div class="list-row"><div class="today-grow"><div class="list-title today-ellipsis">✓ ${esc(b.title)} <span class="badge badge-green">${b.days_early > 0 ? `Paid early (${b.days_early}d)` : "Paid"}</span></div><div class="list-sub">${b.paid_source === "plaid" ? "via Plaid" : b.paid_source === "import" ? "via Import" : "Recorded"} on ${esc(b.paid_date || b.due_date)}${b.due_date && b.days_early > 0 ? ` • Due ${esc(b.due_date)}` : ""}</div></div><strong class="num pos">${money(b.amount)}</strong></div>`,
       shift: (sh) => `<div class="list-row"><div class="list-left"><span class="today-dot" style="background:${esc(sh.job_color)}"></span><div><div class="list-title">${esc(sh.job_name)}</div><div class="list-sub">${esc(sh.start_time)}–${esc(sh.end_time)} (${sh.hours}h) • ${esc(sh.status)}</div></div></div><strong class="num pos">${money(sh.est_gross)}</strong></div>`,
       assignment: (a) => `<div class="list-row"><div class="list-left"><input type="checkbox" class="today-check" data-toggle-assign="${a.id}" aria-label="Complete ${esc(a.title)}" /><div><div class="list-title">${esc(a.title)}</div><div class="list-sub">${esc(a.course_code)} • ${esc(a.priority)} priority</div></div></div><span class="badge ${a.is_overdue ? "badge-red" : "badge-amber"}">${a.is_overdue ? `${Math.abs(a.days_left)}d late` : "Today"}</span></div>`,
@@ -13697,6 +13731,10 @@ window.PulseViews = (function () {
     const em = data.email_telemetry || {};
     const rt = data.routines_summary || {};
     const sp = data.spark_reminder || {};
+    const _ls = (state && state.meta && state.meta.settings) || {};
+    const _lens = window.LL_LENS && String(_ls.feature_contact_lens_enabled) === "true" ? window.LL_LENS.status(window.LL_LENS.read(_ls), localIsoToday()) : null;
+    const lens = _lens && _lens.set && (_lens.level === "due" || _lens.level === "overdue")
+      ? todayStrip(`👁 <strong>Contact lenses:</strong> ${esc(window.LL_LENS.label(_lens).toLowerCase().replace(/^./, (c) => c.toUpperCase()))}`, `<button type="button" class="btn btn-primary btn-sm" data-lens-new>New pair</button>`, "is-warn") : "";
     const spark = sp.enabled && sp.due_today ? todayStrip(`⚡ <strong>Spark Reminder:</strong> ${esc(sp.message)} <span class="muted">(${esc(sp.schedule)} • Settings → Taxes &amp; Work)</span>`, `<button type="button" class="btn btn-primary btn-sm" data-nav="spark">+ Log Spark</button>`, "is-warn") : "";
     const routines = rt.due_today > 0 ? todayStrip(`🔁 <strong>Routines Today:</strong> <strong class="${rt.pct === 100 ? "pos" : ""}">${rt.completed_today}/${rt.due_today}</strong> (${rt.pct}%) <span class="progress-track today-mini-track"><span class="progress-fill" style="width:${rt.pct}%;background:var(--green)"></span></span>`, `<button type="button" class="btn btn-ghost btn-sm" data-nav="routines">Open Routines →</button>`) : "";
     const mail = simple && em.account_count > 0 ? todayStrip(`✉ <strong>Mail:</strong> ${em.unlocked_count > 0 ? `<strong class="${em.total_unread > 0 ? "pos" : ""}">${em.total_unread} unread</strong> across ${em.unlocked_count}/${em.account_count} unlocked` : `Locked (${em.account_count} configured) — unlock in Mail`}`, `<button type="button" class="btn btn-ghost btn-sm" data-nav="email">${em.unlocked_count > 0 ? "Open Inbox →" : "Unlock Mail →"}</button>`) : "";
@@ -13720,14 +13758,14 @@ window.PulseViews = (function () {
     if (!simple) {
       const items = [
         ...(data.reminders_due || []).map((r) => ({ ico: "☑", t: r.title, sub: r.list_name, bad: r.overdue, nav: "reminders" })),
-        ...(data.bills_due || []).map((b) => ({ ico: "💳", t: b.title, sub: money(b.amount), bad: b.overdue, nav: "accounts" })),
+        ...(data.bills_due || []).map((b) => ({ ico: "💳", t: b.title, sub: moneyOrBlank(b.amount), bad: b.overdue, nav: "accounts" })),
         ...(data.assignments_due || []).map((a) => ({ ico: "📝", t: a.title, sub: a.course_code, bad: a.is_overdue, nav: "assignments" })),
         ...(data.shifts_today || []).map((x) => ({ ico: "💼", t: x.job_name, sub: `${x.start_time}–${x.end_time}`, bad: false, nav: "work_schedule" })),
         ...(data.appointments || []).map((x) => ({ ico: "📅", t: x.title, sub: `${x.date} ${x.time || ""}`.trim(), bad: false, nav: "calendar" })),
         ...(data.upkeep_due || []).map((x) => ({ ico: "🧹", t: x.title, sub: x.interval_label, bad: x.days_left < 0, nav: "schedule" })),
       ];
       const shown = items.slice(0, 10);
-      return `${todaySeg("my_day")}${banner}${spark}${routines}
+      return `${todaySeg("my_day")}${banner}${lens}${spark}${routines}
         <div class="card today-card">
           <div class="card-header"><div class="card-title">Today's list</div></div>
           ${shown.length ? shown.map((it) => `<div class="list-row"><div><div class="list-title">${it.ico} ${esc(it.t)}</div><div class="list-sub">${esc(it.sub || "")}</div></div><div class="today-actions">${it.bad ? `<span class="badge badge-red">Overdue</span>` : ""}<button class="btn btn-ghost btn-sm" data-nav="${it.nav}">Open</button></div></div>`).join("") : `<div class="today-clear">✓ Nothing due today. Enjoy your day!</div>`}
@@ -13757,7 +13795,7 @@ window.PulseViews = (function () {
       ["Reminders", reminders], ["Bills", bills], ["Shifts", shifts], ["Assignments", assigns], ["Appointments & upkeep", upcoming], ["Transactions", txRows], ["Movement", moveRows],
     ].filter(([, rows]) => !rows.length).map(([n]) => n);
 
-    return `${todaySeg("my_day")}${banner}${spark}${routines}${mail}${kpis}
+    return `${todaySeg("my_day")}${banner}${lens}${spark}${routines}${mail}${kpis}
       <div class="grid g-2 mb-16 today-grid">${cards.join("")}</div>
       ${clear.length ? `<div class="today-clear">✓ All clear: ${clear.map(esc).join(", ")}</div>` : ""}`;
   }
@@ -17562,7 +17600,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.9.0";
+    const appVer = meta.app_version || "11.9.1";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -20085,6 +20123,7 @@ window.PulseViews = (function () {
     renderHunterTracker,
     renderEverything,
     money,
+    moneyOrBlank,
     pct,
     esc,
   };

@@ -169,7 +169,7 @@ class SettingsMapTest(unittest.TestCase):
 
     def test_six_sections(self):
         labels = re.findall(r'label: "([^"]+)",\n        items:', self.region)
-        self.assertEqual(labels, ["Online & Social", "Appearance", "Layout & Navigation", "Sync & Data", "App & System", "Apps & Features"])
+        self.assertEqual(labels, ["Online & Social", "Appearance", "Layout & Navigation", "Sync & Data", "Apps & Features", "App & System"])
 
     def test_every_group_item_renders(self):
         for pid in self.group_ids:
@@ -204,7 +204,7 @@ class SettingsMapTest(unittest.TestCase):
             self.assertRegex(MOBILE, r'if \(sub === "%s"\)' % sp, "phone sub-page without a render branch: " + sp)
 
     def test_phone_root_has_six_headers(self):
-        for h in ["1 · Online &amp; Social", "2 · Appearance", "3 · Layout &amp; Navigation", "4 · Sync &amp; Data", "5 · App &amp; System", "6 · Apps &amp; Features"]:
+        for h in ["1 · Online &amp; Social", "2 · Appearance", "3 · Layout &amp; Navigation", "4 · Sync &amp; Data", "5 · Apps &amp; Features", "6 · App &amp; System"]:
             self.assertIn(h, MOBILE)
 
 
