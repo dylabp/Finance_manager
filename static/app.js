@@ -220,7 +220,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.7"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.10.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -747,10 +747,17 @@
     const f = e.target && e.target.closest && e.target.closest("#modal-body form");
     if (f) _saveFormDraft(f);
     const t = e.target;
-    if (t && t.matches && window.LL_LENS && (t.matches("[data-lens-start]") || t.matches("[data-lens-cycle]"))) {
+    if (t && t.matches && window.LL_LENS && (t.matches("[data-lens-start]") || t.matches("[data-lens-cycle]") || t.matches("[data-lens-stock-inp]") || t.matches("[data-lens-reorder]") || t.matches("[data-lens-track-eyes]"))) {
       const L = window.LL_LENS;
       const cur = L.read(state.meta.settings || {});
       if (t.matches("[data-lens-start]")) { if (L.isIso(t.value)) saveContactLens(L.setStart(cur, t.value), "Start date saved"); return; }
+      if (t.matches("[data-lens-track-eyes]")) { saveContactLens(L.setStockMode(cur, t.checked), t.checked ? "Tracking L & R eyes" : "Tracking pairs"); return; }
+      if (t.matches("[data-lens-stock-inp]")) {
+        const eye = t.dataset.lensStockInp;
+        saveContactLens(L.setStock(cur, t.value === "" ? null : t.value, eye), "Supply saved");
+        return;
+      }
+      if (t.matches("[data-lens-reorder]")) { saveContactLens(L.setReorderAt(cur, t.value), "Low-stock alert updated"); return; }
       let n = t.value;
       if (n === "custom") { n = prompt("Replace every how many days? (1-365)", String(cur.cycle)); if (n == null) { renderCurrentView(); return; } }
       saveContactLens(L.setCycle(cur, n), "Schedule saved");
@@ -21673,13 +21680,26 @@ Script.complete();`;
       }).catch((err) => toast(err.message, true));
       return;
     }
-    // Contact lens day counter (Health Overview card + My Day line)
+    // Contact lens day & supply counter (Health tab + My Day strip)
+    const lensCustomApply = e.target.closest("#btn-lens-custom-apply");
+    if (lensCustomApply && window.LL_LENS) {
+      const inp = document.getElementById("inp-lens-custom-days");
+      const val = inp ? Number(inp.value) : 0;
+      if (val >= 1 && val <= 365) saveContactLens(window.LL_LENS.setCycle(window.LL_LENS.read(state.meta.settings || {}), val), `Schedule set to ${Math.round(val)} day(s)`);
+      else toast("Enter a cycle length between 1 and 365 days.", true);
+      return;
+    }
+    const lensAdj = e.target.closest("[data-lens-adj]");
+    if (lensAdj && window.LL_LENS) {
+      const L = window.LL_LENS, cur = L.read(state.meta.settings || {});
+      saveContactLens(L.adjustStock(cur, Number(lensAdj.dataset.lensAdj || 0), lensAdj.dataset.lensEye || "pairs"), "Supply updated");
+      return;
+    }
     const lensCyc = e.target.closest("[data-lens-cyc]");
     if (lensCyc && window.LL_LENS) {
       const L = window.LL_LENS, cur = L.read(state.meta.settings || {});
-      let n = lensCyc.dataset.lensCyc;
-      if (n === "custom") { n = prompt("Replace every how many days? (1-365)", String(cur.cycle)); if (n == null) return; }
-      saveContactLens(L.setCycle(cur, n), "Schedule saved");
+      const n = lensCyc.dataset.lensCyc;
+      saveContactLens(L.setCycle(cur, n), `Schedule set to ${L.cycleLabel(n)}`);
       return;
     }
     const lensNew = e.target.closest("[data-lens-new]");
@@ -26268,7 +26288,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.9.7";
+      s.src = "/ai_assistant.js?v=13.10.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

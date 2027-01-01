@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.9.7"
+APP_VERSION = "13.10.0"
 SCHEMA_VERSION = 38
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -182,6 +182,10 @@ DEFAULT_SETTINGS = {
     "wellness_supplements_enabled": "false",
     "feature_contact_lens_enabled": "false",
     "contact_lens_json": "{}",
+    "cal_show_contact_lenses": "true",
+    "rem_show_contact_lenses": "true",
+    "myday_show_contact_lenses": "true",
+    "notif_contact_lenses": "true",
     "checkin_steps_goal": "8000",
     "checkin_sleep_goal_hrs": "7.5",
     "checkin_auto_meds": "true",

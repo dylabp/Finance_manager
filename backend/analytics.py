@@ -538,6 +538,141 @@ def build_net_worth_series(conn: sqlite3.Connection, range_key: str = "3M") -> l
     return series
 
 
+def _contact_lens_alerts(settings: dict[str, str], today: dt.date | None = None) -> dict[str, Any]:
+    """Compute contact lens replacement & supply alerts (exact mirror of static/contact_lens.js)."""
+    t = today or dt.date.today()
+    enabled = str(settings.get("feature_contact_lens_enabled") or "false").strip().lower() == "true"
+    if not enabled:
+        return {"enabled": False, "set": False, "last_day": "", "run_out_date": "", "stock_level": "untracked", "alerts": []}
+    try:
+        o = json.loads(settings.get("contact_lens_json") or "{}") or {}
+    except Exception:
+        o = {}
+    if not isinstance(o, dict):
+        o = {}
+    try:
+        c_raw = int(round(float(o.get("cycle") if o.get("cycle") not in (None, "") else 14)))
+        cycle = c_raw if 1 <= c_raw <= 365 else 14
+    except Exception:
+        cycle = 14
+
+    def _opt_int(v: Any) -> int | None:
+        if v is None or v == "":
+            return None
+        try:
+            return max(0, min(999, int(round(float(v)))))
+        except Exception:
+            return None
+
+    track_eyes = bool(o.get("trackEyes"))
+    pairs = _opt_int(o.get("pairs"))
+    left = _opt_int(o.get("left"))
+    right = _opt_int(o.get("right"))
+    try:
+        reorder_at = max(0, min(100, int(round(float(o.get("reorderAt") if o.get("reorderAt") not in (None, "") else 2)))))
+    except Exception:
+        reorder_at = 2
+
+    start_s = str(o.get("start") or "").strip()[:10]
+    start_d: dt.date | None = None
+    if len(start_s) == 10:
+        try:
+            start_d = dt.date.fromisoformat(start_s)
+        except ValueError:
+            start_d = None
+
+    day = 0
+    days_left = cycle
+    due_level = "ok"
+    over = 0
+    last_day_s = ""
+    if start_d is not None:
+        day = max(1, (t - start_d).days + 1)
+        days_left = cycle - day
+        soon_win = 0 if cycle <= 1 else (1 if cycle <= 7 else 2)
+        due_level = "overdue" if days_left < 0 else ("due" if days_left == 0 else ("soon" if days_left <= soon_win else "ok"))
+        over = max(0, -days_left)
+        last_day_s = (start_d + dt.timedelta(days=cycle - 1)).isoformat()
+
+    tracking = (left is not None or right is not None) if track_eyes else (pairs is not None)
+    stock_level = "untracked"
+    pairs_left: int | None = None
+    run_out_s = ""
+    stock_summary = ""
+    if tracking:
+        if track_eyes:
+            lv = 0 if left is None else left
+            rv = 0 if right is None else right
+            pairs_left = min(lv, rv)
+            out_eye = "both" if (lv == 0 and rv == 0) else ("left" if lv == 0 else ("right" if rv == 0 else ""))
+        else:
+            pairs_left = 0 if pairs is None else pairs
+            out_eye = "both" if pairs_left == 0 else ""
+        stock_level = "out" if pairs_left == 0 else ("low" if pairs_left <= reorder_at else "ok")
+        base_days = max(0, days_left) if start_d is not None else 0
+        run_out_s = (t + dt.timedelta(days=base_days + pairs_left * cycle)).isoformat()
+        if stock_level == "out":
+            stock_summary = "Out of left eye lenses" if out_eye == "left" else ("Out of right eye lenses" if out_eye == "right" else "Out of contact lenses")
+        elif track_eyes:
+            stock_summary = f"{pairs_left} pair{'s' if pairs_left != 1 else ''} left (L: {left or 0}, R: {right or 0})"
+        else:
+            stock_summary = f"{pairs_left} pair{'s' if pairs_left != 1 else ''} left"
+
+    alerts: list[dict[str, Any]] = []
+    if stock_level == "out":
+        alerts.append({
+            "id": "stock-out",
+            "kind": "stock",
+            "level": "out",
+            "date": t.isoformat(),
+            "title": f"👁 {stock_summary} — reorder now",
+            "detail": f"0 usable pairs remaining ({cycle}-day schedule)",
+            "priority": 4,
+            "color": "#ef4444",
+        })
+    elif stock_level == "low":
+        alerts.append({
+            "id": "stock-low",
+            "kind": "stock",
+            "level": "low",
+            "date": t.isoformat(),
+            "title": f"👁 Low on contacts ({pairs_left} pair{'s' if pairs_left != 1 else ''} left)",
+            "detail": f"Order soon • supply runs out ~{run_out_s}" if run_out_s else "Order soon before you run out",
+            "priority": 3,
+            "color": "#f59e0b",
+        })
+    if start_d is not None and due_level in ("overdue", "due", "soon"):
+        alerts.append({
+            "id": "replace-due",
+            "kind": "due",
+            "level": due_level,
+            "date": t.isoformat() if due_level == "overdue" else last_day_s,
+            "title": (
+                f"👁 Replace contacts ({over}d overdue)"
+                if due_level == "overdue"
+                else ("👁 Replace contact lenses today" if due_level == "due" else f"👁 Replace contacts in {days_left}d")
+            ),
+            "detail": f"{cycle}-day pair • last day {last_day_s}",
+            "priority": 4 if due_level == "overdue" else (3 if due_level == "due" else 2),
+            "color": "#ef4444" if due_level in ("overdue", "due") else "#f59e0b",
+        })
+    return {
+        "enabled": True,
+        "set": start_d is not None,
+        "cycle": cycle,
+        "day": day,
+        "days_left": days_left,
+        "due_level": due_level,
+        "last_day": last_day_s,
+        "tracking": tracking,
+        "pairs_left": pairs_left,
+        "stock_level": stock_level,
+        "stock_summary": stock_summary,
+        "run_out_date": run_out_s,
+        "alerts": alerts,
+    }
+
+
 def _spark_odo_reminder(settings: dict[str, str], today: dt.date | None = None, conn: sqlite3.Connection | None = None) -> dict[str, Any]:
     """Annual December 31st Spark odometer photo reminder (tax mileage proof).
 
@@ -3028,6 +3163,22 @@ def compute_calendar(conn: sqlite3.Connection, year: int | None = None, month: i
             sub_txt = f"Recorded for {yr} ✓" if done_yr == str(yr) else "Annual tax mileage proof — snap odometer photo"
             _add(ds_dec31, "upkeep", "📸 Spark: Odometer Photo", "#f5b942", sub_txt, "spark", None, "", "", "spark_odo")
 
+    # Contact lenses: replacement date, run-out date, and out/low reorder warnings
+    if "wellness" not in disabled:
+        cl = _contact_lens_alerts(settings, today)
+        if cl["enabled"]:
+            if cl["last_day"] and cl["last_day"].startswith(f"{yr:04d}-{mo:02d}"):
+                col_ld = "#ef4444" if cl["due_level"] in ("overdue", "due") else "#38bdf8"
+                _add(cl["last_day"], "upkeep", "👁 Replace Contact Lenses", col_ld, f"{cl['cycle']}-day pair ends", "wellness", None, "", "", "contact_lenses")
+            if cl["due_level"] == "overdue" and today.year == yr and today.month == mo:
+                _add(today.isoformat(), "upkeep", f"👁 Contacts Overdue ({abs(cl['days_left'])}d)", "#ef4444", f"Replace now • ended {cl['last_day']}", "wellness", None, "", "", "contact_lenses")
+            if cl["stock_level"] == "out" and today.year == yr and today.month == mo:
+                _add(today.isoformat(), "upkeep", f"👁 {cl['stock_summary']} — Reorder", "#ef4444", "0 usable pairs remaining", "wellness", None, "", "", "contact_lenses")
+            elif cl["stock_level"] == "low" and today.year == yr and today.month == mo:
+                _add(today.isoformat(), "upkeep", f"👁 Low Contacts ({cl['pairs_left']} left)", "#f59e0b", f"Runs out ~{cl['run_out_date']}" if cl["run_out_date"] else "Order soon", "wellness", None, "", "", "contact_lenses")
+            if cl["run_out_date"] and cl["stock_level"] not in ("out", "untracked") and cl["run_out_date"].startswith(f"{yr:04d}-{mo:02d}"):
+                _add(cl["run_out_date"], "upkeep", "👁 Contacts Supply Runs Out", "#f59e0b", f"Est. last day of {cl['stock_summary']}", "wellness", None, "", "", "contact_lenses")
+
     # Upcoming 30-day agenda (all enabled sources including synced calendars)
     agenda_end_s = (today + dt.timedelta(days=30)).isoformat()
     agenda_items: list[dict[str, Any]] = []
@@ -5375,6 +5526,7 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
         "goals": integration_on(settings, "reminders", "goals"),
         "calendar": integration_on(settings, "reminders", "feeds"),
         "spark_odo": integration_on(settings, "reminders", "spark_odo"),
+        "contact_lenses": integration_on(settings, "reminders", "contact_lenses"),
     }
 
     # Proactively reconcile transfers, Loan # match codes, auto-pays & reminders so Reminders is always accurate
@@ -5591,6 +5743,12 @@ def compute_reminders(conn: sqlite3.Connection) -> dict[str, Any]:
         srem = _spark_odo_reminder(settings, today, conn)
         if not srem["is_done"] and not srem["is_dismissed"] and srem["is_active_window"]:
             _ext("spark_odo", str(srem["year"]), srem["title"], srem["due_date"], "", "Annual Schedule C tax mileage proof", "#f5b942", "📸", 4 if srem["days_until"] <= 3 else 3, "spark")
+
+    # 10. Contact Lenses (replacement due/overdue + low/out reorder alerts)
+    if "wellness" not in disabled:
+        cl_rem = _contact_lens_alerts(settings, today)
+        for al in cl_rem.get("alerts") or []:
+            _ext("contact_lenses", al["id"], al["title"], al["date"], "", al["detail"], al["color"], "👁", al["priority"], "wellness")
 
     all_active = [x for x in items if not x["is_completed"]] + external_items
     smart_counts = {
@@ -5829,6 +5987,19 @@ def compute_my_day(conn: sqlite3.Connection, target_date: str | None = None) -> 
                 "status": "overdue" if rem["days_until"] < 0 else "due_soon",
                 "nav": "spark",
             })
+
+    if "wellness" not in disabled and md_on("contact_lenses"):
+        cl_md = _contact_lens_alerts(settings, today)
+        for al in cl_md.get("alerts") or []:
+            if al["level"] in ("out", "low", "overdue", "due"):
+                upkeep_due.append({
+                    "id": f"contact-lens-{al['id']}",
+                    "title": al["title"],
+                    "interval_label": al["detail"],
+                    "days_left": 0 if al["level"] != "overdue" else -max(1, abs(cl_md["days_left"])),
+                    "status": "overdue" if al["level"] in ("out", "overdue") else "due_soon",
+                    "nav": "wellness",
+                })
         wk_start = (today - dt.timedelta(days=today.weekday())).isoformat()
         for plat in load_gig_platforms(settings):
             if not plat.get("enabled"):

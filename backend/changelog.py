@@ -2,6 +2,18 @@
 
 CHANGELOG = [
     {
+        "version": "13.10.0",
+        "date": "2027-01-01",
+        "channel": "release",
+        "title": "Release v13.10.0 — Contact lenses: supply count, schedules & alerts + Unified Budget & Goals",
+        "highlights": [
+            "Contact lenses: track remaining supply (simple pairs count or separate Left/Right eye counts) with quick -1/+1/+6/+12/+30 buttons, low-stock threshold, and estimated run-out date",
+            "Contact lenses: Daily (1d), Weekly (7d), 2 weeks (14d), Monthly (30d), Quarterly (90d), Yearly (365d) presets plus inline custom days input (no browser prompt); New pair subtracts 1 and Undo restores it",
+            "Contact lenses: replacement dates, run-out date, low-stock and out-of-contacts reorder alerts now appear automatically in Reminders, Calendar, My Day, and desktop Notifications (toggleable via Settings -> Integrations)",
+            "Unified Budget & Goals (#136): merged budgeting into Goals with Plan & Inputs, Summary & Trends, Assign Transactions, zero-dep .xlsx import preview, redistributed inline Smart Detectors, and upgraded auto-categorization (schema v38)",
+        ],
+    },
+    {
         "version": "13.9.7",
         "date": "2027-01-01",
         "channel": "release",

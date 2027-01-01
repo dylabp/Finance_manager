@@ -3142,7 +3142,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.9.7")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.10.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -4195,6 +4195,7 @@ window.PulseViews = (function () {
                 <label class="checkbox-row"><input type="checkbox" name="notif_workouts" ${settings.notif_workouts === "true" ? "checked" : ""} /> Workouts / Running</label>
                 <label class="checkbox-row"><input type="checkbox" name="notif_shopping" ${settings.notif_shopping === "true" ? "checked" : ""} /> Shopping List Nudge</label>
                 <label class="checkbox-row"><input type="checkbox" name="notif_spark_odo" ${settings.notif_spark_odo !== "false" ? "checked" : ""} /> Dec 31 Odometer Photo</label>
+                <label class="checkbox-row"><input type="checkbox" name="notif_contact_lenses" ${settings.notif_contact_lenses !== "false" ? "checked" : ""} /> Contact Lenses (Due / Low / Out)</label>
                 <label class="checkbox-row"><input type="checkbox" name="notif_vehicles" ${settings.notif_vehicles !== "false" ? "checked" : ""} /> Vehicle Maint.</label>
               </div>
               <div class="form-field full" style="margin-top:8px;padding:10px 12px;border:1px solid rgba(245,158,11,0.55);background:rgba(245,158,11,0.08);border-radius:10px">
@@ -8317,7 +8318,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.9.7")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.10.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8431,7 +8432,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.9.7")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.10.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9084,7 +9085,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.9.7",
+                  appVersion: diag.app_version || "11.10.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -12428,21 +12429,55 @@ window.PulseViews = (function () {
     const today = localIsoToday();
     const cur = L.read(st);
     const sv = L.status(cur, today);
+    const si = L.stockInfo(cur, today);
     const bcls = sv.level === "overdue" || sv.level === "due" ? "badge-red" : sv.level === "soon" ? "badge-amber" : "badge-green";
+    const scls = si.level === "out" ? "badge-red" : si.level === "low" ? "badge-amber" : si.tracking ? "badge-green" : "badge-neutral";
     const tone = sv.level === "overdue" || sv.level === "due" ? "danger" : sv.level === "soon" ? "warn" : "";
-    const presets = L.PRESETS.some(([n]) => n === sv.cycle) ? L.PRESETS : L.PRESETS.concat([[sv.cycle, `${sv.cycle} days`]]);
-    const fmtDay = (iso) => { try { return new Date(iso + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }); } catch (e) { return iso; } };
-    const sub = !sv.set ? "" : sv.level === "overdue" ? `Replace them now. The ${sv.cycle}-day schedule ended ${fmtDay(L.lastDay(cur))}.`
+    const presets = L.PRESETS;
+    const isPreset = presets.some(([n]) => n === sv.cycle);
+    const fmtDay = (iso) => { try { return new Date(iso + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: iso.slice(0, 4) !== today.slice(0, 4) ? "numeric" : undefined }); } catch (e) { return iso; } };
+    const sub = !sv.set ? "" : sv.level === "overdue" ? `Replace them now. The ${L.cycleLabel(sv.cycle)} schedule ended ${fmtDay(L.lastDay(cur))}.`
       : sv.level === "due" ? "Today is the last day for this pair." : `${sv.daysLeft} day${sv.daysLeft === 1 ? "" : "s"} left • replace after ${fmtDay(L.lastDay(cur))}`;
     const hero = sv.set
       ? `<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
-          <div><div class="rh-eyebrow">Current pair</div>
+          <div><div class="rh-eyebrow">Current pair · ${esc(L.cycleLabel(sv.cycle))}</div>
             <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="num" style="font-size:52px;line-height:1.05;font-weight:800">Day ${sv.day}</span><span class="muted" style="font-size:18px">of ${sv.cycle}</span></div></div>
           <span class="badge ${bcls}" style="font-size:13px;padding:6px 12px">${esc(L.badge(sv))}</span>
         </div>
         <div class="progress-track mt-12" style="height:12px" role="progressbar" aria-valuemin="0" aria-valuemax="${sv.cycle}" aria-valuenow="${Math.min(sv.day, sv.cycle)}"><div class="progress-fill ${tone}" style="width:${sv.pct}%"></div></div>
         <div class="muted mt-12" style="font-size:13px">${esc(sub)}</div>`
       : `<div class="empty-state" style="padding:8px 0"><div style="font-size:34px">👁</div><div style="font-weight:700;margin:6px 0 4px">No pair started yet</div><div class="muted" style="font-size:13px">Tap Start a pair the day you open a new one. This tab counts the days and tells you when to replace them.</div></div>`;
+    const stockBanner = si.tracking && (si.level === "out" || si.level === "low")
+      ? `<div style="margin-top:12px;padding:10px 12px;border-radius:10px;border-left:3px solid ${si.level === "out" ? "var(--red,#ef4444)" : "var(--amber,#f59e0b)"};background:var(--surface-2);font-size:13px"><strong>${esc(si.summary)}</strong>${si.level === "out" ? " — Reorder now! Also shown in Reminders &amp; Calendar." : ` — runs out ~${esc(fmtDay(si.runOutDate))}. Also shown in Reminders &amp; Calendar.`}</div>`
+      : "";
+    const addBtns = (eye) => {
+      const boxSizes = sv.cycle <= 1 ? [1, 30, 90] : [1, 6, 12];
+      return `<button type="button" class="btn btn-ghost btn-sm" data-lens-adj="-1" data-lens-eye="${eye}" style="min-height:36px">−1</button>`
+        + boxSizes.map((n) => `<button type="button" class="btn btn-ghost btn-sm" data-lens-adj="${n}" data-lens-eye="${eye}" style="min-height:36px">+${n}</button>`).join("");
+    };
+    const supplyBody = cur.trackEyes
+      ? `<div class="grid g-2" style="gap:12px">
+          <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px">
+            <div class="muted" style="font-size:12px;font-weight:700">Left eye (L) lenses</div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
+              <input type="number" min="0" max="999" class="input" data-lens-stock-inp="left" value="${cur.left === null ? "" : cur.left}" placeholder="0" style="width:76px;min-height:38px" />
+              ${addBtns("left")}
+            </div>
+          </div>
+          <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px">
+            <div class="muted" style="font-size:12px;font-weight:700">Right eye (R) lenses</div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
+              <input type="number" min="0" max="999" class="input" data-lens-stock-inp="right" value="${cur.right === null ? "" : cur.right}" placeholder="0" style="width:76px;min-height:38px" />
+              ${addBtns("right")}
+            </div>
+          </div>
+        </div>`
+      : `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <label class="muted" style="font-size:12.5px;display:flex;align-items:center;gap:8px">Pairs on hand
+            <input type="number" min="0" max="999" class="input" data-lens-stock-inp="pairs" value="${cur.pairs === null ? "" : cur.pairs}" placeholder="Not tracking" style="width:105px;min-height:40px" />
+          </label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">${addBtns("pairs")}</div>
+        </div>`;
     const hist = cur.history.slice().reverse();
     return `<div class="card mb-16" id="lens-card">
       <div class="card-header" style="flex-wrap:wrap;gap:8px">
@@ -12453,13 +12488,31 @@ window.PulseViews = (function () {
         </div>
       </div>
       ${hero}
+      ${stockBanner}
+    </div>
+    <div class="card mb-16">
+      <div class="card-header" style="flex-wrap:wrap;gap:8px">
+        <div class="card-title">📦 Contacts supply <span class="badge ${scls}" style="font-size:11.5px;margin-left:6px">${esc(L.stockBadge(si))}</span></div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer">
+          <input type="checkbox" data-lens-track-eyes ${cur.trackEyes ? "checked" : ""} /> Track Left &amp; Right eyes separately
+        </label>
+      </div>
+      ${supplyBody}
+      <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:12.5px">
+        <label class="muted" style="display:flex;align-items:center;gap:6px">Warn when ≤
+          <input type="number" min="0" max="100" class="input" data-lens-reorder value="${cur.reorderAt}" style="width:64px;min-height:34px" /> pair(s)
+        </label>
+        ${si.tracking ? `<span class="muted">${esc(si.summary)}${si.runOutDate && si.level !== "out" ? ` • supply lasts through <strong>${esc(fmtDay(si.runOutDate))}</strong>` : ""}</span>` : `<span class="muted">Enter a count to track supply. Starting a new pair subtracts 1 automatically.</span>`}
+      </div>
+      <div class="muted mt-12" style="font-size:11.5px">Out-of-stock, low-stock &amp; replacement alerts appear automatically in Reminders, Calendar, My Day, and Desktop Notifications (toggle in Settings → Integrations).</div>
     </div>
     <div class="card mb-16">
       <div class="card-header"><div class="card-title">Schedule</div></div>
       <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">
         <label class="muted" style="font-size:12.5px;display:flex;flex-direction:column;gap:4px">Opened on<input type="date" class="input" data-lens-start value="${esc(cur.start)}" max="${today}" style="min-height:40px" /></label>
         <div style="display:flex;flex-direction:column;gap:4px"><span class="muted" style="font-size:12.5px">Replace every</span>
-          <div class="subtabs">${presets.map(([n, l]) => `<button type="button" class="subtab-btn ${n === sv.cycle ? "active" : ""}" data-lens-cyc="${n}" style="min-height:40px">${esc(l)}</button>`).join("")}<button type="button" class="subtab-btn" data-lens-cyc="custom" style="min-height:40px">Custom…</button></div></div>
+          <div class="subtabs" style="flex-wrap:wrap">${presets.map(([n, l]) => `<button type="button" class="subtab-btn ${n === sv.cycle ? "active" : ""}" data-lens-cyc="${n}" style="min-height:38px">${esc(l)}</button>`).join("")}</div></div>
+        <label class="muted" style="font-size:12.5px;display:flex;flex-direction:column;gap:4px">Custom days<span style="display:flex;gap:6px"><input type="number" min="1" max="365" class="input" id="inp-lens-custom-days" value="${isPreset ? "" : sv.cycle}" placeholder="${sv.cycle}" style="width:78px;min-height:38px" /><button type="button" class="btn btn-ghost btn-sm" id="btn-lens-custom-apply" style="min-height:38px">Set</button></span></label>
       </div>
       <div class="muted mt-12" style="font-size:12px">Changes save automatically and sync to your other devices.</div>
     </div>
@@ -13768,9 +13821,11 @@ window.PulseViews = (function () {
     const rt = data.routines_summary || {};
     const sp = data.spark_reminder || {};
     const _ls = (state && state.meta && state.meta.settings) || {};
-    const _lens = window.LL_LENS && String(_ls.feature_contact_lens_enabled) === "true" ? window.LL_LENS.status(window.LL_LENS.read(_ls), localIsoToday()) : null;
-    const lens = _lens && _lens.set && (_lens.level === "due" || _lens.level === "overdue")
-      ? todayStrip(`👁 <strong>Contact lenses:</strong> ${esc(window.LL_LENS.label(_lens).toLowerCase().replace(/^./, (c) => c.toUpperCase()))}`, `<button type="button" class="btn btn-primary btn-sm" data-lens-new>New pair</button>`, "is-warn") : "";
+    const _lensAlerts = window.LL_LENS && String(_ls.feature_contact_lens_enabled) === "true" && _ls.myday_show_contact_lenses !== "false"
+      ? window.LL_LENS.alerts(window.LL_LENS.read(_ls), localIsoToday()).filter((a) => ["out", "low", "due", "overdue"].includes(a.level))
+      : [];
+    const lens = _lensAlerts.length
+      ? todayStrip(_lensAlerts.map((a) => `<strong>${esc(a.title)}</strong>`).join(" · "), `<button type="button" class="btn btn-primary btn-sm" data-lens-new>New pair</button>`, "is-warn") : "";
     const spark = sp.enabled && sp.due_today ? todayStrip(`⚡ <strong>Spark Reminder:</strong> ${esc(sp.message)} <span class="muted">(${esc(sp.schedule)} • Settings → Taxes &amp; Work)</span>`, `<button type="button" class="btn btn-primary btn-sm" data-nav="spark">+ Log Spark</button>`, "is-warn") : "";
     const routines = rt.due_today > 0 ? todayStrip(`🔁 <strong>Routines Today:</strong> <strong class="${rt.pct === 100 ? "pos" : ""}">${rt.completed_today}/${rt.due_today}</strong> (${rt.pct}%) <span class="progress-track today-mini-track"><span class="progress-fill" style="width:${rt.pct}%;background:var(--green)"></span></span>`, `<button type="button" class="btn btn-ghost btn-sm" data-nav="routines">Open Routines →</button>`) : "";
     const mail = simple && em.account_count > 0 ? todayStrip(`✉ <strong>Mail:</strong> ${em.unlocked_count > 0 ? `<strong class="${em.total_unread > 0 ? "pos" : ""}">${em.total_unread} unread</strong> across ${em.unlocked_count}/${em.account_count} unlocked` : `Locked (${em.account_count} configured) — unlock in Mail`}`, `<button type="button" class="btn btn-ghost btn-sm" data-nav="email">${em.unlocked_count > 0 ? "Open Inbox →" : "Unlock Mail →"}</button>`) : "";
@@ -15448,6 +15503,7 @@ window.PulseViews = (function () {
     ["goals", "rem_show_goals", "◎ Goals"],
     ["calendar", "rem_show_calendar", "📅 Calendar Feeds"],
     ["spark_odo", "rem_show_spark_odo", "📸 Spark Dec 31"],
+    ["contact_lenses", "rem_show_contact_lenses", "👁 Contact lenses"],
   ];
 
   const REM_PRIO_META = {
@@ -17676,7 +17732,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.9.7";
+    const appVer = meta.app_version || "11.10.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

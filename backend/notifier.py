@@ -251,7 +251,7 @@ def check_and_send_notifications(force: bool = False, now: dt.datetime | None = 
 
 
 def _check_and_send_locked(force: bool, now: dt.datetime | None) -> dict[str, Any]:
-    from .analytics import _spark_odo_reminder, compute_daily_checkin, compute_my_day
+    from .analytics import _contact_lens_alerts, _spark_odo_reminder, compute_daily_checkin, compute_my_day
 
     s = get_settings()
     if not force and s.get("notif_enabled", "true") != "true":
@@ -330,6 +330,13 @@ def _check_and_send_locked(force: bool, now: dt.datetime | None) -> dict[str, An
             sr = _spark_odo_reminder(s, now.date(), conn)
             if sr["should_notify"]:
                 queued.append((f"spark-odo-{sr['year']}", "Spark Dec 31 Odometer Photo", "Snap your odometer photo for IRS mileage tax proof!", "critical" if sr["days_until"] == 0 else "normal"))
+
+        if s.get("notif_contact_lenses", "true") == "true":
+            cl = _contact_lens_alerts(s, now.date())
+            for al in cl.get("alerts") or []:
+                if al["level"] in ("out", "low", "overdue", "due"):
+                    urg = "critical" if al["level"] in ("out", "overdue") else "normal"
+                    queued.append((f"lens-{al['id']}-{now.date().isoformat()}", al["title"], al["detail"], urg))
 
         if not essentials_only and s.get("notif_gig", "true") == "true":
             now_mins = now.hour * 60 + now.minute
