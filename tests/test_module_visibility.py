@@ -59,7 +59,7 @@ class ModuleVisibilityTests(unittest.TestCase):
             sk = [s["key"] for s in a["subs"]]
             self.assertEqual(len(sk), len(set(sk)), a["key"])
         by = {a["key"]: a for a in r["apps"]}
-        for core in ("my_day", "overview", "transactions", "accounts"):
+        for core in ("overview", "transactions", "accounts"):  # My Day can be switched off since #147 (start page falls back)
             self.assertTrue(by[core]["locked"], core)
         # Settings and privacy can never be switched off
         self.assertTrue(all(s["locked"] for s in by["social"]["subs"] if s["key"] in ("privacy", "profile")))
@@ -106,7 +106,7 @@ class ModuleVisibilityTests(unittest.TestCase):
         ]})["route"]
         self.assertTrue(routes[0]["changed"] and routes[0]["view"] == "disc_golf" and routes[0]["tab"] != "courses")
         self.assertEqual((routes[1]["view"], routes[1]["tab"]), ("wellness", "metrics"))  # first tab that is on
-        self.assertEqual(routes[2]["view"], "my_day")  # app off -> home (My Day, locked on)
+        self.assertEqual(routes[2]["view"], "my_day")  # app off -> home (My Day unless another start page is chosen)
         self.assertEqual(routes[3]["view"], "my_day")
 
     def test_main_switch_keeps_tab_choices(self):

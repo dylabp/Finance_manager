@@ -220,7 +220,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.4"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.5"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -1089,7 +1089,6 @@
   function getDisabledSections() {
     const raw = state.meta.settings.disabled_sections || "";
     const set = new Set(raw.split(",").map((x) => x.trim()).filter(Boolean));
-    set.delete("my_day"); // My Day is the home page and is always on (an old "off" choice is ignored, never deleted)
     return set;
   }
 
@@ -3140,6 +3139,20 @@
 
   /** Desktop field that remembers the open tab of an app's view (LL_MODULES.resolveRoute reads and fixes it). */
   const ROUTE_TAB_FIELD = { wellness: "wellnessTab", school: "schoolTab", disc_golf: "dgTab", vehicles: "vehicleTab", running: "runTab", work: "workTab", metrics: "metricsTab", investments: "invTab", transactions: "txTab", overview: "dashTab", accounts: "acctTab", social: "socialTab" };
+  /** The user's start page (Settings → Apps & Modules): their pick while that app is on, else My Day, else the first app left. */
+  function homeViewKey(st) {
+    const M = window.LL_MODULES;
+    return M && M.homeView ? M.homeView(M.ctxFromSettings(st || (state.meta && state.meta.settings) || {})) : "my_day";
+  }
+  /** Open the start page (boot, logo, Finish button). */
+  function goHome() {
+    state.simpleHome = false;
+    const v = homeViewKey();
+    if (v === "complete_overview") { state.view = "my_day"; state.myDayTab = "overview"; } else state.view = v;
+    guardModuleRoute();
+    return renderCurrentView();
+  }
+
   /** Route safety: if the current view/tab was switched off (Settings → Apps & Modules), land on the app's first tab that is on, or Home. */
   function guardModuleRoute(st) {
     const M = window.LL_MODULES;
@@ -3159,7 +3172,7 @@
     if (stAll.dev_legacy_vault_enabled !== "true") disabled.add("safe_vault");
     if (stAll.dev_everything_tab_enabled !== "true") disabled.add("everything");
     // A plugin view whose plugin was turned off or removed falls back to Life Hub
-    if (window.LL_PLUGINS && window.LL_PLUGINS.isView(state.view) && !window.LL_PLUGINS.active("desktop").some((m) => "plugin:" + m.id === state.view)) state.view = "my_day";
+    if (window.LL_PLUGINS && window.LL_PLUGINS.isView(state.view) && !window.LL_PLUGINS.active("desktop").some((m) => "plugin:" + m.id === state.view)) state.view = homeViewKey(stAll);
     // Redirect gracefully if current view was disabled
     normalizeInvestView();
     normalizeHealthView();
@@ -3169,7 +3182,7 @@
       : state.view === "school" ? (disabled.has("school") && disabled.has("assignments"))
       : state.view === "metrics" ? (disabled.has("metrics") && stAll.feature_trends_enabled !== "true")
       : disabled.has(state.view)) {
-      state.view = "my_day";
+      state.view = homeViewKey(stAll);
     }
     guardModuleRoute(stAll);
     const syncBtnSidebar = document.getElementById("btn-sidebar-sync");
@@ -3195,15 +3208,15 @@
       }
     }
     if (!isSrvStaff && state.view === "server_admin") {
-      state.view = "my_day";
+      state.view = homeViewKey(stAll);
     }
     const cyOn = stAll.feature_cycle_tracker_enabled === "true";
     if (!cyOn && state.view === "cycle_tracker") {
-      state.view = "my_day";
+      state.view = homeViewKey(stAll);
     }
     const dtOn = stAll.feature_diet_tracker_enabled === "true";
     if (!dtOn && state.view === "diet_tracker") {
-      state.view = "my_day";
+      state.view = homeViewKey(stAll);
     }
     const wrNavBtn = document.getElementById("nav-wrapped-btn");
     const wrNavLbl = document.getElementById("nav-wrapped-label");
@@ -3219,7 +3232,7 @@
     const aiOn = stAll.feature_ai_assistant_enabled === "true" || stAll.dev_ai_integration_enabled === "true";
     if (aiNavBtn) aiNavBtn.classList.toggle("hidden", !aiOn);
     if (!aiOn && state.view === "ai_assistant") {
-      state.view = "my_day";
+      state.view = homeViewKey(stAll);
     }
     maybeAutoEnableTrends(stAll);
     maybeSocialAutoV6(stAll);
@@ -3995,7 +4008,7 @@
             const yrStr = String(state.lastData.wrapped.year);
             state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ wrapped_dismissed_year: yrStr, dev_wrapped_force_enabled: "false" }) });
             if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
-            state.view = "my_day";
+            state.view = homeViewKey();
             updateChrome();
             renderCurrentView();
             toast(`Hid ${yrStr} Wrapped tab (re-enable anytime in Settings → Developer Mode).`);
@@ -11711,14 +11724,7 @@
         </div>
         <div class="form-field"><label>Default Starting Page</label>
           <select name="default_start_view">
-            ${[
-              ["my_day", "My Day (Default)"],
-              ["complete_overview", "My Day: Overview tab"],
-              ["overview", "Finance Dashboard"],
-              ["transactions", "Transactions"],
-              ["daily_checkin", "Daily Check-In"],
-              ["calendar", "Calendar"],
-            ].map(([k, lbl]) => `<option value="${k}" ${(s.default_start_view || "my_day") === k ? "selected" : ""}>${lbl}</option>`).join("")}
+            ${(window.LL_MODULES && window.LL_MODULES.homeChoices ? window.LL_MODULES.homeChoices(window.LL_MODULES.ctxFromSettings(s)) : [{ view: "my_day", label: "My Day", icon: "☀" }]).map((c) => `<option value="${c.view}" ${(window.LL_MODULES && window.LL_MODULES.homeView ? window.LL_MODULES.homeView(window.LL_MODULES.ctxFromSettings(s)) : "my_day") === c.view ? "selected" : ""}>${c.icon} ${c.label}${c.view === "my_day" ? " (Default)" : ""}</option>`).join("")}
           </select>
         </div>
         <div class="form-field"><label>Hub Modules Preset</label>
@@ -12376,7 +12382,7 @@
     const L = window.LL_SETUP;
     const s = (state.meta && state.meta.settings) || {};
     const layout = s.layout_mode || "simple";
-    const onHome = (["simple", "simple_sidebar"].includes(layout) && state.simpleHome) || state.view === "my_day";
+    const onHome = (["simple", "simple_sidebar"].includes(layout) && state.simpleHome) || state.view === "my_day" || state.view === homeViewKey(s);
     const sampleUp = (() => { const sb = document.getElementById("sample-data-banner"); return Boolean(sb && !sb.classList.contains("hidden")); })();
     const wanted = Boolean(L && V.setupMerged) && onHome && !sampleUp && s.setup_banner_enabled !== "false" && s.setup_banner_dismissed !== "true";
     if (!wanted) { host.classList.add("hidden"); return; }
@@ -12957,6 +12963,19 @@
         setModuleVisibility(btn.dataset.mvApp, btn.dataset.mvSub || "", btn.getAttribute("aria-checked") !== "true");
       };
     });
+    const startSel = document.getElementById("apps-start-page");
+    if (startSel) {
+      startSel.onchange = async () => {
+        try {
+          const patch = { default_start_view: startSel.value };
+          await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+          Object.assign(state.meta.settings, patch);
+          if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) Object.assign(state.lastData.settingsBundle.settings, patch);
+          toast("Start page saved ✓");
+          rerenderSettingsCached();
+        } catch (err) { toast(err.message, true); }
+      };
+    }
     document.querySelectorAll("[data-apps-expand]").forEach((btn) => {
       btn.onclick = () => {
         state.appsOpen = Object.assign({}, state.appsOpen || {});
@@ -16154,6 +16173,14 @@ Script.complete();`;
     const homeScBtn = document.getElementById("btn-home-sub-shortcuts");
     if (homeScBtn) homeScBtn.onclick = () => openSubShortcutsModal();
     const homeOpenBtn = document.getElementById("btn-home-open-apps");
+    const brandEl = document.querySelector("#sidebar .brand");
+    if (brandEl && !brandEl._homeBound) {
+      brandEl._homeBound = true;
+      brandEl.style.cursor = "pointer";
+      brandEl.setAttribute("role", "link");
+      brandEl.setAttribute("title", "Go to your start page");
+      brandEl.addEventListener("click", () => { goHome(); });
+    }
     if (homeOpenBtn) homeOpenBtn.onclick = () => { state.simpleHome = true; updateChrome(); };
 
     const plCard = document.getElementById("plugins-settings-card");
@@ -16334,7 +16361,7 @@ Script.complete();`;
         state.accounts = [];
         await loadMeta();
         await syncSimBanner();
-        state.view = "my_day";
+        state.view = homeViewKey();
         updateChrome();
         await renderCurrentView();
         toast(simMode === "demo" ? "🧪 Sample-data fresh simulation started! Click Exit Sim (top-right) to return." : "🧪 Blank new-user simulation started! Click Exit Sim (top-right) to return.");
@@ -18377,9 +18404,7 @@ Script.complete();`;
     };
     document.getElementById("sf-finish").onclick = () => {
       closeModal();
-      const sv = (state.meta && state.meta.settings && state.meta.settings.default_start_view) || "my_day";
-      state.view = sv;
-      renderCurrentView();
+      goHome();
     };
   }
 
@@ -26042,7 +26067,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.9.4";
+      s.src = "/ai_assistant.js?v=13.9.5";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -33270,9 +33295,11 @@ Script.complete();`;
         if (tc && tc.pending_e2ee_push) await maybePushTellerSyncChanges();
       } catch {}
     }, 60000);
-    const startView = (state.meta.settings && state.meta.settings.default_start_view) || "my_day";
-    const disabledSet = new Set(((state.meta.settings && state.meta.settings.disabled_sections) || "").split(",").map((x) => x.trim()).filter(Boolean));
-    if (startView && !disabledSet.has(startView)) state.view = startView;
+    {
+      const startView = homeViewKey();
+      if (startView === "complete_overview") { state.view = "my_day"; state.myDayTab = "overview"; } else state.view = startView;
+      guardModuleRoute();
+    }
     await renderCurrentView();
     maybeShowFreshStartSimpleModePopup();
     setTimeout(checkStartupUpdatesPopup, 1200);

@@ -1,9 +1,9 @@
-# LifeLedger (`v13.9.4`)
+# LifeLedger (`v13.9.5`)
 
 > **Disclaimer:** A personal project built for fun and everyday use by me and my friends. AI was used during development. It is free, local-first and open source (GPL-3.0). Your data stays on your own computer unless you choose self-hosted, end-to-end-encrypted sync.
 
-**Current Version:** `v13.9.4` (SQLite schema `v37`)  
-**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.9.4`, bundles Mobile PWA `v13.9.4` at `/m/`)  
+**Current Version:** `v13.9.5` (SQLite schema `v37`)  
+**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.9.5`, bundles Mobile PWA `v13.9.5` at `/m/`)  
 **Full history:** [CHANGELOG.md](CHANGELOG.md) (or the **Changelog** tab inside the app)
 
 ---
@@ -139,7 +139,8 @@ Each connection is labelled *Working · keep*, *Needs reconnect* or *Extra · sa
 
 Newest first. The full grouped history is in [CHANGELOG.md](CHANGELOG.md).
 
-- **`v13.9.4` (Current)** — Contact lenses is now its own Health tab, so it highlights correctly on desktop and phone; Bigger Day counter with status badge, progress bar and replace-after date; Schedule chips (Daily, 2 weeks, Monthly, Custom), past pairs list, instant saves that roll back on error; Fixed an unclosed element in the phone lens card (`Life_Ledger_Server v11.9.4`).
+- **`v13.9.5` (Current)** — Settings → Apps & Modules has a Start page picker (My Day stays the default); My Day can now be turned off; the logo and app launch open your start page; If you turn off your start page app it switches back to My Day, or the first app left; Phone opens to the same start page and has the same picker (`Life_Ledger_Server v11.9.5`).
+- **`v13.9.4`** — Contact lenses is now its own Health tab, so it highlights correctly on desktop and phone; Bigger Day counter with status badge, progress bar and replace-after date; Schedule chips (Daily, 2 weeks, Monthly, Custom), past pairs list, instant saves that roll back on error; Fixed an unclosed element in the phone lens card (`Life_Ledger_Server v11.9.4`).
 - **`v13.9.3`** — Your own name (e.g. from imports) now merges into the single You player; old rows are renamed to You once (#145); Throws and pins only save from a fresh, accurate GPS fix (15 m, waits up to 8 s then flags weak ones); map shows the real accuracy ring and lets you tap to move a throw or pin (#139) (`Life_Ledger_Server v11.9.3`).
 - **`v13.9.2`** — Life Hub Overview is now the Overview tab of My Day, and My Day is the locked home page (#143); Planner joins Reminders and Routines as a tab of Tasks & Planner, one sidebar entry, phone too (#144); Old links, saved start pages and Planner Home tiles still work; Planner stays off by default (`Life_Ledger_Server v11.9.2`).
 - **`v13.9.1`** — Bills, Pay in 4 and Life Hub leave a $0 amount blank instead of showing $0.00 (stored numbers unchanged); Settings: App & System now sits at the bottom of the section list on desktop and phone; New Contact lens day counter in Health: Day X of your replacement cycle, due and overdue warnings, one-tap New pair with Undo, editable start date; off by default (Settings, Apps & Modules, Health) (`Life_Ledger_Server v11.9.1`).

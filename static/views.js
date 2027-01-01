@@ -2733,6 +2733,7 @@ window.PulseViews = (function () {
     const appRow = (a) => {
       const locked = !!(a.master && a.master.locked);
       const on = M.appOn(a.key, ctx);
+      const isHome = M.homeView(ctx) === (M.homeChoices(ctx).find((c) => c.app === a.key) || {}).view;
       const n = M.tabCounts(a.key, ctx);
       const hasSubs = a.subs.length > 1;
       const open = hasSubs && (openMap[a.key] || (q && a.subs.some((x) => x.label.toLowerCase().includes(q))));
@@ -2743,7 +2744,7 @@ window.PulseViews = (function () {
         <div class="apps-head">
           ${hasSubs ? `<button type="button" class="apps-chev ${open ? "open" : ""}" data-apps-expand="${esc(a.key)}" aria-expanded="${open ? "true" : "false"}" aria-label="Show tabs of ${esc(a.label)}">›</button>` : `<span class="apps-chev-gap"></span>`}
           <span class="apps-ico" aria-hidden="true">${esc(a.icon)}</span>
-          <div class="apps-main"><div class="apps-name">${esc(a.label)}</div><div class="apps-desc">${esc(a.desc)} ${count}</div></div>
+          <div class="apps-main"><div class="apps-name">${esc(a.label)}${isHome ? ` <span class="apps-pill" title="Your start page">🏠 Start page</span>` : ""}</div><div class="apps-desc">${esc(a.desc)} ${count}</div></div>
           ${right}
         </div>
         ${hasSubs && open ? `<div class="apps-subs">
@@ -2782,7 +2783,14 @@ window.PulseViews = (function () {
           <button type="button" class="btn btn-ghost btn-sm" data-master-preset="student">🎓 Student + Finance</button>
           <button type="button" class="btn btn-ghost btn-sm" data-master-preset="private_local">🛡 Private Local Only</button>
         </div>
-        <div class="muted" style="font-size:11.5px">Presets only change which apps are on. Your tab choices inside each app are kept. The home page, your accounts and ledger, and Settings always stay on so you can never lock yourself out.</div>
+        <div class="muted" style="font-size:11.5px">Presets only change which apps are on. Your tab choices inside each app are kept. Your accounts, ledger and Settings always stay on so you can never lock yourself out.</div>
+      </div>
+      <div class="card mb-16">
+        <div class="card-header"><div><div class="card-title">🏠 Start page</div>
+          <div class="card-subtitle">The app LifeLedger opens to, and where the logo takes you. My Day is the default. If you turn your start page off, it switches back to My Day (or the first app left).</div></div></div>
+        <select id="apps-start-page" aria-label="Start page" style="max-width:320px">
+          ${M.homeChoices(ctx).map((c) => `<option value="${esc(c.view)}" ${M.homeView(ctx) === c.view ? "selected" : ""}>${esc(c.icon)} ${esc(c.label)}</option>`).join("")}
+        </select>
       </div>
       <div class="apps-find"><input type="search" id="apps-filter" class="apps-filter" placeholder="Find an app or tab…" value="${esc((state && state.appsFilter) || "")}" autocomplete="off" aria-label="Find an app or tab" /></div>
       ${groups || `<div class="card"><div class="muted">No app or tab matches "${esc(q)}".</div></div>`}`;
@@ -3134,7 +3142,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.9.4")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.9.5")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8286,7 +8294,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.9.4")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.9.5")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8400,7 +8408,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.9.4")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.9.5")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9053,7 +9061,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.9.4",
+                  appVersion: diag.app_version || "11.9.5",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17605,7 +17613,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.9.4";
+    const appVer = meta.app_version || "11.9.5";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

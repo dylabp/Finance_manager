@@ -49,13 +49,13 @@ def run_catalog() -> dict:
 
 @unittest.skipUnless(NODE, "node not installed")
 class MyDayTasksPlannerMergeTests(unittest.TestCase):
-    def test_my_day_is_home_locked_with_today_and_overview(self):
+    def test_my_day_is_default_home_with_today_and_overview(self):
         r = run_catalog()
         self.assertEqual(r["fallback"], "my_day")
-        self.assertTrue(r["myDay"]["locked"])
+        self.assertFalse(r["myDay"]["locked"])  # #147: My Day can be switched off
         self.assertEqual(r["myDay"]["subs"], ["today", "overview"])
         self.assertIn("complete_overview", r["myDay"]["views"])
-        self.assertTrue(r["myDayOff"])  # an old "my_day" in disabled_sections is ignored, never a blank home
+        self.assertFalse(r["myDayOff"])  # off means off; the start page falls back (see test_start_page.py)
         self.assertFalse(r["lifeHubApp"])  # no standalone Life Hub or Planner app in the registry
         self.assertEqual(r["oldRoute"]["view"], "complete_overview")  # app.js maps it to My Day > Overview before rendering
         self.assertFalse(r["oldRoute"]["changed"])
