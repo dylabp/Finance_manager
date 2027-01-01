@@ -394,6 +394,13 @@ window.PulseViews = (function () {
   /* =====================================================
    * 2. TRANSACTIONS & CSV/OFX/JSON IMPORTER (Advanced)
    * ===================================================== */
+  /** Is this tab of an app switched on in Settings → Apps & Modules? (true when the catalog is missing, so nothing vanishes by accident) */
+  function modTabOn(state, appKey, subKey) {
+    const M = typeof window !== "undefined" ? window.LL_MODULES : null;
+    if (!M || !M.subOn) return true;
+    try { return M.subOn(appKey, subKey, M.ctxFromSettings((state && state.meta && state.meta.settings) || {})); } catch (e) { return true; }
+  }
+
   // Shared header of the merged Transactions & Bills app: cash-flow + recurring-bill chips and the tab strip.
   // Finance Dashboard tabs: Dashboard · Financial Plans (plans follows its own toggle; one tab = no bar)
   function renderDashHubHeader(state, avail) {
@@ -438,7 +445,7 @@ window.PulseViews = (function () {
     const tb = (key, label) => `<button type="button" class="subtab-btn ${tab === key ? "active" : ""}" data-tx-tab="${key}">${label}</button>`;
     const tabs = [tb("ledger", `Transactions (${esc((tx && tx.count) || 0)})`)];
     if (a.bills) tabs.push(tb("bills", `Bills &amp; Subscriptions${subs ? ` (${esc(s.total_count || 0)})` : ""}`));
-    tabs.push(tb("import", "⇪ Import File (CSV / OFX / JSON)"));
+    if (modTabOn(state, "transactions", "import") || tab === "import") tabs.push(tb("import", "⇪ Import File (CSV / OFX / JSON)"));
     if (a.detectors) tabs.push(tb("detectors", "🛰️ Smart Detectors"));
     return `
       <div class="card mb-16" id="tx-hub-header">
@@ -2267,11 +2274,10 @@ window.PulseViews = (function () {
     if (k4) kpis.push(chip("401(k) &amp; Retirement", money(k4.balance || 0), `Vested ${money(k4.vested_balance || 0)}`));
     if (ira) kpis.push(chip(`IRA limit (${esc(ira.tax_year)})`, `${esc(ira.progress_pct)}%`, `${money(ira.remaining)} left of ${money(ira.limit)}`));
     if (k4) kpis.push(chip(`401(k) limit (${esc(k4.year || "")})`, `${esc(k4.limit_pct || 0)}%`, isAdv && k4.money_left_on_table > 0 ? `Match left on table: ${money(k4.money_left_on_table)}` : `${money(k4.remaining_limit || 0)} left`));
-    const tabs = showTabs ? `
+    const invTabs = [["overview", "Overview"], ["stocks", "Stocks &amp; IRAs"], ["k401", "401(k) &amp; Retirement"]].filter(([k]) => modTabOn(state, "investments", k) || tab === k);
+    const tabs = showTabs && invTabs.length > 1 ? `
       <div class="subtabs" style="margin-top:12px">
-        <button type="button" class="subtab-btn ${tab === "overview" ? "active" : ""}" data-inv-tab="overview">Overview</button>
-        <button type="button" class="subtab-btn ${tab === "stocks" ? "active" : ""}" data-inv-tab="stocks">Stocks &amp; IRAs</button>
-        <button type="button" class="subtab-btn ${tab === "k401" ? "active" : ""}" data-inv-tab="k401">401(k) &amp; Retirement</button>
+        ${invTabs.map(([k, l]) => `<button type="button" class="subtab-btn ${tab === k ? "active" : ""}" data-inv-tab="${k}">${l}</button>`).join("")}
       </div>` : "";
     return `
       <div class="card mb-16" id="inv-hub-header">
@@ -2287,10 +2293,10 @@ window.PulseViews = (function () {
   }
 
   /* ---- Work & Gigs hub: one app = Overview · Shifts · Gigs · Jobs & Pay · Time off ---- */
-  function workHubTabs(has) {
+  function workHubTabs(has, state) {
     const parts = [has.shifts, has.gigs, has.pay].filter(Boolean).length;
     const t = [];
-    if (parts >= 2) t.push(["overview", "Overview"]);
+    if (parts >= 2 && modTabOn(state, "work", "overview")) t.push(["overview", "Overview"]);
     if (has.shifts) t.push(["shifts", "Shifts"]);
     if (has.gigs) t.push(["gigs", "Gigs"]);
     if (has.pay) t.push(["pay", "Jobs & Pay"]);
@@ -2538,42 +2544,6 @@ window.PulseViews = (function () {
   /* =====================================================
    * 9. SETTINGS, RULES, BACKUPS & ADVANCED SERVER
    * ===================================================== */
-  const OPTIONAL_SECTIONS = [
-    ["my_day", "My Day at a Glance", "Hub", "Calm daily sheet showing everything due, scheduled & overdue today"],
-    ["daily_checkin", "Daily Check-In", "Hub", "Fast end-of-day log for transactions, wellness, habits & reflection"],
-    ["email", "Mail (Zero-Storage)", "Hub", "Live multi-account IMAP/SMTP client — zero emails saved on disk, encrypted passwords only"],
-    ["metrics", "Metrics & Trends: Money tab", "Finance", "Multi-chart money analytics, savings rate & spending breakdowns (the Trends tab has its own switch)"],
-    ["subscriptions", "Subscriptions & Bills", "Finance", "Auto-renewals, recurring bills & automatic account pulls"],
-    ["credit", "Credit (tab of Accounts & Debts)", "Finance", "Log Equifax / Experian / TransUnion scores yourself + live card utilization & paydown targets"],
-    ["investments", "IRAs & Stocks", "Finance", "Holdings, daily price history, 1D gains/losses & IRA limits"],
-    ["goals", "Goals", "Finance", "Custom savings goals, fun items & target pace calculator"],
-    ["financial_plans", "Finance Dashboard: Financial Plans", "Finance", "Debt payoff, school, car, savings, home & retirement plans (a tab of the Finance Dashboard)"],
-    ["spark", "Work & Gigs: Gig earnings", "Income", "Gig pay, tips, mileage & IRS deduction tracker (Walmart Spark, DoorDash, Instacart, Uber…)"],
-    ["paystubs", "Work & Gigs: Jobs & Paystubs", "Income", "Multiple W-2 jobs, hourly/salary rates & biweekly paystubs"],
-    ["work_schedule", "Work & Gigs: Shifts & Time off", "Income", "Shift assignments, repeating schedules, PTO & estimated pay"],
-    ["taxes", "Taxes", "Income", "In-depth 2026 federal, SE & state tax estimate"],
-    ["school", "School", "School", "Classes, grades, degree plan, costs, scholarships & linked loans"],
-    ["assignments", "Homework (inside School)", "School", "Homework, exams, priority sorting & per-class checkboxes"],
-    ["vehicles", "Vehicles", "Vehicles", "Garage, odometer, repeating maintenance & service records"],
-    ["schedule", "Home Upkeep", "Life & Assets", "Long-interval home jobs & renewals (lives inside Routines when that is on)"],
-    ["notes", "Notes", "Life & Assets", "Folders, tags, account-linked notes & reminders"],
-    ["ai_assistant", "AI Assistant", "System", "Ask about your money, schedule and health with a local model or your own API key; it looks things up and every change goes through review"],
-    ["file_cabinet", "File Cabinet", "Tools & Security", "Virtual filing cabinet for files, scans, PDFs & receipts (local-first, opt-in E2EE sync & double encryption)"],
-    ["safe_vault", "Legacy Vault", "Developer", "Legacy encrypted safe (disabled by default — data stays preserved; replaced by File Cabinet)"],
-    ["passwords", "Passwords", "Life & Assets", "Zero-knowledge local password manager & generator sharing your vault lock"],
-    ["disc_golf", "Disc Golf", "Hobbies", "My Bag, flight numbers, multi-player rounds & metrics"],
-    ["wellness", "Wellness", "Health", "Workouts, streaks, weight, sleep, water, steps & mood trends"],
-    ["diet_tracker", "Diet Tracker", "Health", "Full-fledged calorie, macro, food library, hydration, intermittent fasting & TDEE tracker (off by default)"],
-    ["medications", "Medications", "Health", "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
-    ["running", "Running Log", "Hobbies", "Offline Strava-style runs, GPS import (GPX/TCX), splits, PRs & shoes"],
-    ["everything", "Everything (Full Archive)", "System", "Scrollable top-to-bottom full database archive tab"],
-    ["calendar", "Calendar Summary", "Footer", "Bottom sidebar button aggregating every date into one calendar"],
-    ["planner", "Planner", "Hub", "Day time-block, 7-day weekly board & agenda linked to Calendar & Reminders"],
-    ["reminders", "Reminders", "Hub", "Apple Reminders / Todoist-style tasks with toggleable hub due feeds"],
-    ["routines", "Routines", "Hub", "Daily chores, workout routines, morning/evening resets, study blocks & streaks"],
-    ["shopping", "Shopping List", "Hub", "Multi-store grocery & shopping lists with smart add, aisle grouping & trip estimates"],
-  ];
-
   // ── Integrations Hub: which modules feed which destination (catalog: integrations_catalog.js) ──
   function intSlotOn(settings, slot) {
     const raw = settings[slot.key];
@@ -2705,7 +2675,7 @@ window.PulseViews = (function () {
         <section class="sh-group" data-setup-group="${esc(g.id)}">
           <div class="sh-group-hdr"><div><span aria-hidden="true">${esc(g.icon)}</span> <strong>${esc(g.label)}</strong> <span class="muted sh-group-n">${okN} of ${gi.length - gi.filter((it) => (merged[it.id] || {}).state === "off").length} set up</span></div><div class="muted sh-group-blurb">${esc(g.blurb)}</div></div>
           <div class="sh-rows">${live.map(rowHtml).join("")}</div>
-          ${off.length ? `<details class="sh-off" ${expandOff ? "open" : ""}><summary>Turned off (${off.length}). Turn on in Settings → Turn Sections On/Off</summary><div class="sh-rows">${off.map(rowHtml).join("")}</div></details>` : ""}
+          ${off.length ? `<details class="sh-off" ${expandOff ? "open" : ""}><summary>Turned off (${off.length}). Turn on in Settings → Apps & Modules</summary><div class="sh-rows">${off.map(rowHtml).join("")}</div></details>` : ""}
         </section>`;
     }).join("");
 
@@ -2736,10 +2706,84 @@ window.PulseViews = (function () {
    *  - `{tab, sub}` entries are sidebar shortcuts straight to one in-page sub-tab (General's Optional Modules, Health & Disc Golf; Setup Hub's Look per Section). */
   const SETTINGS_TAB_ALIAS = {
     customize: { tab: "topbar" },
-    general_modules: { tab: "general", sub: "modules" },
-    general_tracking: { tab: "general", sub: "tracking" },
+    sections: { tab: "apps" },
+    general_tracking: { tab: "apps" },
+    general_modules: { tab: "general", sub: "modules" }, // now "Extras" (Year in Review + Smart Forms); cycle/diet/wellness switches live in Apps & Modules
     look_sections: { tab: "region_setup", sub: "look" },
   };
+
+  /** Settings → Apps & Modules: one place to switch every app and every tab on or off (catalog: module_catalog.js). Nothing is ever deleted. */
+  function renderAppsModules(settings, state) {
+    const M = typeof window !== "undefined" ? window.LL_MODULES : null;
+    if (!M || !M.APPS) return `<div class="card"><div class="muted">The apps list did not load. Reload the app.</div></div>`;
+    const ctx = M.ctxFromSettings(settings);
+    const q = String((state && state.appsFilter) || "").trim().toLowerCase();
+    const openMap = (state && state.appsOpen) || {};
+    const sw = (on, attrs, label, off) => `<button type="button" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${esc(label)}" class="int-switch apps-sw ${on ? "on" : ""}" ${attrs}${off ? " disabled" : ""}><span class="int-knob"></span></button>`;
+    const subRow = (a, sub, appIsOn) => {
+      const choice = M.subChoice(a.key, sub.key, ctx);
+      const right = sub.locked
+        ? `<span class="apps-pill">Always on</span>`
+        : sw(choice, `data-mv-app="${esc(a.key)}" data-mv-sub="${esc(sub.key)}"`, `${sub.label} in ${a.label}`, !appIsOn);
+      return `<div class="apps-sub ${choice ? "" : "is-off"}"><span class="apps-sub-ico" aria-hidden="true">${esc(sub.icon || "")}</span><span class="apps-sub-name">${esc(sub.label)}</span>${right}</div>`;
+    };
+    const appRow = (a) => {
+      const locked = !!(a.master && a.master.locked);
+      const on = M.appOn(a.key, ctx);
+      const n = M.tabCounts(a.key, ctx);
+      const hasSubs = a.subs.length > 1;
+      const open = hasSubs && (openMap[a.key] || (q && a.subs.some((x) => x.label.toLowerCase().includes(q))));
+      const count = hasSubs ? `<span class="apps-count">${on ? `${n.on} of ${n.total} tabs` : `${n.total} tabs`}</span>` : "";
+      const extra = a.key === "health" && on && M.subChoice("health", "hydration", ctx) ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-settings-water-presets">⚙ Drink Presets &amp; Goal</button>` : "";
+      const right = locked ? `<span class="apps-pill">Always on</span>` : sw(on, `data-mv-app="${esc(a.key)}"`, `${a.label} app`, false);
+      return `<div class="apps-row ${on ? "" : "is-off"}" data-app-row="${esc(a.key)}">
+        <div class="apps-head">
+          ${hasSubs ? `<button type="button" class="apps-chev ${open ? "open" : ""}" data-apps-expand="${esc(a.key)}" aria-expanded="${open ? "true" : "false"}" aria-label="Show tabs of ${esc(a.label)}">›</button>` : `<span class="apps-chev-gap"></span>`}
+          <span class="apps-ico" aria-hidden="true">${esc(a.icon)}</span>
+          <div class="apps-main"><div class="apps-name">${esc(a.label)}</div><div class="apps-desc">${esc(a.desc)} ${count}</div></div>
+          ${right}
+        </div>
+        ${hasSubs && open ? `<div class="apps-subs">
+          ${on ? "" : `<div class="apps-note">This app is off. Your tab choices are kept and come back when you turn it on.</div>`}
+          ${(() => {
+            let html = "", grp = "";
+            a.subs.forEach((sub) => {
+              if ((sub.group || "") !== grp) { grp = sub.group || ""; if (grp) html += `<div class="apps-grp">${grp === "tracking" ? "📊 Daily tracking" : esc(grp)}</div>`; }
+              html += subRow(a, sub, on || locked);
+            });
+            return html;
+          })()}
+          ${extra ? `<div class="apps-extra">${extra}</div>` : ""}
+        </div>` : ""}
+      </div>`;
+    };
+    const groups = M.GROUPS.map(([gid, glabel]) => {
+      const apps = M.APPS.filter((a) => a.group === gid && (!q || `${a.label} ${a.desc} ${a.subs.map((x) => x.label).join(" ")}`.toLowerCase().includes(q)));
+      if (!apps.length) return "";
+      return `<div class="apps-group"><div class="apps-group-title">${esc(glabel)}</div><div class="apps-list">${apps.map(appRow).join("")}</div></div>`;
+    }).join("");
+    return `
+      <div class="card mb-16" style="border-left:4px solid var(--blue)">
+        <div class="card-header" style="flex-wrap:wrap;gap:10px">
+          <div>
+            <div class="card-title">🧩 Apps &amp; Modules</div>
+            <div class="card-subtitle">Turn off what you don't use. Each app has a main switch, and the arrow opens its tabs (Sleep, Mood, Compare…). <strong>Nothing is ever deleted</strong>: turn something back on and it is all still there.</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-desktop-redo-setup">🧭 Redo Interface Setup</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <button type="button" class="btn btn-primary btn-sm" data-master-preset="minimal">🌱 Minimal (Basics Only)</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-master-preset="all">✦ Everything On</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-master-preset="finance">💰 Finance Only</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-master-preset="everyday">☀ Everyday Life</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-master-preset="student">🎓 Student + Finance</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-master-preset="private_local">🛡 Private Local Only</button>
+        </div>
+        <div class="muted" style="font-size:11.5px">Presets only change which apps are on. Your tab choices inside each app are kept. The home page, your accounts and ledger, and Settings always stay on so you can never lock yourself out.</div>
+      </div>
+      <div class="apps-find"><input type="search" id="apps-filter" class="apps-filter" placeholder="Find an app or tab…" value="${esc((state && state.appsFilter) || "")}" autocomplete="off" aria-label="Find an app or tab" /></div>
+      ${groups || `<div class="card"><div class="muted">No app or tab matches "${esc(q)}".</div></div>`}`;
+  }
 
   function renderSettings(settings, rules, budgets, categories, importLogs, diagnostics, state, categoryObjs = []) {
     // Old page ids and "shortcut" sidebar entries resolve to a real page (+ optional in-page sub-tab).
@@ -2792,7 +2836,6 @@ window.PulseViews = (function () {
           ["topbar", "🔝", "Top Bar & Menus"],
           ["home", "🏠", "Home Screen"],
           ["search", "🔍", "Search"],
-          ["sections", "🗂", "Show / Hide Apps"],
         ],
       },
       {
@@ -2826,9 +2869,9 @@ window.PulseViews = (function () {
       {
         label: "Apps & Features",
         items: [
-          ["general", "⚙", "General & Switches"],
-          ["general_modules", "🧩", "Optional Modules"],
-          ["general_tracking", "♥", "Health & Wellness"],
+          ["apps", "🧩", "Apps & Modules"],
+          ["general", "⚙", "General"],
+          ["general_modules", "✨", "Extras (Wrapped & Forms)"],
           ["disc_golf", "🥏", "Disc Golf"],
           ["modes", "🎚", "Detail Modes"],
           ["integrations", "🔗", "Integrations"],
@@ -2900,14 +2943,13 @@ window.PulseViews = (function () {
       ai: ["ai", "ai assistant", "assistant", "ollama", "local model", "api key", "openai", "claude", "anthropic", "llm", "chat", "opt in", "enable ai", "privacy ai", "blocked domains"],
       plugins: ["plugin", "plugins", "add-on", "addon", "extension", "private", "custom", "plugins folder", "loader"],
       general_modules: ["optional modules", "modules", "cycle tracker", "period tracker", "diet tracker", "wrapped", "year in review", "smart forms", "form fields", "saved suggestions", "autocomplete", "previews", "protect manual", "sync overwrite"],
-      general_tracking: ["health", "wellness", "medications", "titration", "supplements", "hydration", "water bottle", "sleep", "steps", "weight", "mood"],
       disc_golf: ["disc golf", "live round", "essentials", "gps", "scramble", "tee", "pin", "basket", "made in basket", "shot tracker", "mulligan", "water hazard", "provisional", "bag", "flight", "throw style", "courses", "social friend", "send rounds", "udisc"],
       look_sections: ["look per app", "look per section", "section layout", "section color", "accent", "layout per section", "wizard", "customize app"],
       sidebar_style: ["sidebar color", "rename", "nav color", "icon color", "custom names", "menu names", "accent dot"],
       icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png", "pwa icon", "server icon", "sync theme"],
       general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches", "cycle tracker", "period tracker", "diet tracker", "nutrition", "wrapped", "year in review", "smart forms", "form fields", "protect manual", "sync overwrite", "saved suggestions", "autocomplete", "smart detector", "recurring", "auto recognize", "loan payment", "medications", "titration", "dose change", "glp-1", "taper", "supplements", "hydration", "water bottle"],
       region_setup: ["setup hub", "finish setup", "get started", "getting started", "status", "configured", "not set up", "needs attention", "connect", "wizard", "checklist", "new user", "region", "regional", "units", "locale", "country", "currency", "euro", "gbp", "cad", "jpy", "miles", "kilometers", "km", "pounds", "kg", "celsius", "fahrenheit", "timezone", "date format", "time format", "12h", "24h", "number format", "guided setup", "setup studio", "tour", "onboarding", "per section", "section layout", "section color"],
-      sections: ["turn on", "turn off", "sections on off", "enable", "disable", "hide tab", "master switch", "modules", "disc golf", "running", "workouts", "wellness", "medications", "routines", "shopping list", "school", "work", "spark", "vehicles", "email", "mail", "vault", "lockdown", "joint", "household", "sync", "calendar", "anger", "401k"],
+      apps: ["apps", "modules", "turn on", "turn off", "on off", "enable", "disable", "hide", "show", "hide tab", "sub tab", "sub-tab", "subtab", "tabs", "master switch", "feature switches", "health", "wellness", "sleep", "steps", "activity", "weight", "body", "hydration", "water", "mood", "supplements", "medications", "cycle tracker", "period tracker", "diet tracker", "disc golf", "courses", "people", "running", "workouts", "school", "homework", "work", "gigs", "spark", "jobs", "vehicles", "taxes", "social", "compare", "feed", "boards", "friends", "routines", "reminders", "planner", "shopping", "notes", "mail", "email", "passwords", "file cabinet", "ai", "household", "everything", "vault", "lockdown", "sync", "notifications", "developer", "minimal", "presets", "student", "finance only", "anger", "401k"],
       categories: ["category pack", "basic", "advanced", "max", "clean slate", "budget", "tags", "emoji", "group", "income category", "expense category", "rules"],
       graphs: ["chart", "analytics", "sparkline", "trend", "line graph", "bar chart", "pie", "forecast", "net worth chart", "tooltip", "analyst"],
       finance: ["accounts", "credit card", "utilization", "subscriptions", "recurring bills", "recurring transaction", "smart detector", "smart detectors", "cash advance", "auto recognize", "loan payment", "auto categorize", "duplicate", "fee alert", "price hike", "quick pay", "bank app link", "credit helper", "credit monitoring", "alert parser", "goals", "savings", "debt", "pay in 4", "401k", "ira", "roth", "investments", "brokerage", "budget", "cashflow", "net worth", "shopping prices"],
@@ -2984,8 +3026,8 @@ window.PulseViews = (function () {
       plugins: ["Private add-ons that live outside the app (off by default).", "Only needed if you or someone you trust built a plugin."],
       sidebar_style: ["Rename sidebar groups and recolor menu items to your taste.", "Purely cosmetic."],
       icons: ["Change the app icon and menu icons.", ""],
-      general: ["Everyday basics: currency, dates, your Home screen and optional modules.", "Start with currency and date format — everything else is optional."],
-      sections: ["Turn whole parts of the app on or off (Disc Golf, Running, Meds, School…).", "Hiding a section never deletes its data."],
+      general: ["Everyday basics: currency, dates and your Home screen. Apps and tabs are switched on or off in Apps & Modules.", "Start with currency and date format — everything else is optional."],
+      apps: ["Turn whole apps on or off (Health, Disc Golf, School…) and switch their individual tabs (Mood, Sleep, Compare…) on or off.", "Hiding something never deletes its data. Turn an app back on and your tab choices are still there."],
       region_setup: ["One place to set up and check every feature: each row shows whether it is working and opens the guided setup.", "Start with the Recommended items. Everything else is optional."],
       widgets: ["Small always-visible widgets for your desktop or taskbar.", "Optional."],
       finance: ["Settings for accounts, credit cards, subscriptions and recurring bills.", ""],
@@ -3089,7 +3131,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.8.9")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.9.0")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -3757,7 +3799,7 @@ window.PulseViews = (function () {
           <div class="muted" style="font-size:12px;line-height:1.7">
             <button type="button" class="link-btn" data-settings-tab="general">General &amp; Switches</button> — the page that opens when the app starts.<br>
             <button type="button" class="link-btn" data-settings-tab="layouts">App Layout</button> — Home Icon Hub, sidebar, top bar or dock.<br>
-            <button type="button" class="link-btn" data-settings-tab="sections">Show / Hide Apps</button> — which apps appear at all.
+            <button type="button" class="link-btn" data-settings-tab="apps">Apps &amp; Modules</button> — which apps appear at all.
           </div>
         </div>`
           : tab === "sidebar_style"
@@ -6819,155 +6861,23 @@ window.PulseViews = (function () {
           </form>
         </div>
         `
-          : tab === "sections"
-          ? `
-        <div class="card">
-          <div class="card-header" style="flex-wrap:wrap">
-            <div>
-              <div class="card-title">Enable / Disable Sections</div>
-              <div class="card-subtitle">Hide sections you (or a friend!) don't need. <strong>No data is ever deleted</strong> — re-enabling brings everything right back, and core Accounts/Loans stay intact.</div>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-ghost btn-sm" data-section-preset="all">Enable All</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-section-preset="finance_only">Finance Only</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-section-preset="student">Finance + School</button>
-            </div>
-          </div>
-          <form id="sections-toggle-form">
-            <div class="grid g-2">
-              ${OPTIONAL_SECTIONS.map(([key, title, grp, desc]) => {
-                const enabled = !disabledSet.has(key);
-                const cbId = `sec-cb-${key}`;
-                return `<div class="section-card-row ${enabled ? "" : "is-disabled"}" data-section-row="${esc(key)}">
-                  <label for="${cbId}" style="flex:1;cursor:pointer">
-                    <div style="display:flex;align-items:center;gap:7px">
-                      <strong style="font-size:13.5px">${esc(title)}</strong>
-                      <span class="badge badge-neutral" style="font-size:10px">${esc(grp)}</span>
-                    </div>
-                    <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(desc)}</div>
-                  </label>
-                  <input type="checkbox" id="${cbId}" class="section-enable-cb" value="${esc(key)}" ${enabled ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--green);margin-top:2px;flex-shrink:0;cursor:pointer" />
-                </div>`;
-              }).join("")}
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle)">
-              <span class="muted" style="font-size:12px">Core pages (<strong>Complete Overview</strong>, <strong>Finance Dashboard</strong>, <strong>Transactions</strong>, <strong>Accounts &amp; Debts</strong>, and <strong>Settings</strong>) always stay visible.</span>
-              <button type="submit" class="btn btn-primary">Save Visible Sections</button>
-            </div>
-          </form>
-        </div>
-        `
+          : tab === "apps"
+          ? renderAppsModules(settings, state)
           : tab === "general"
           ? (() => {
-            const masterGroups = [
-              {
-                title: "Platform, Security & Sync",
-                kind: "feature",
-                items: [
-                  ["feature_sync_enabled", "🔄 Cloud E2EE Sync", "Optional encrypted backup & multi-device sync with Life_Ledger_Server."],
-                  ["feature_lockdown_enabled", "🛡️ Lockdown Ledger", "Encrypt & lock selected personal data categories with a passphrase."],
-                  ["dev_legacy_vault_enabled", "🔐 Legacy Safe & Vault (Dev)", "Disabled by default — legacy data stays preserved. Use File Cabinet instead."],
-                  ["feature_joint_enabled", "👥 Household & Joint", "Household members, shared accounts, job assignment & split tracking."],
-                  ["feature_mail_enabled", "✉ Built-in Mail Client", "Optional live IMAP/SMTP email client inside LifeLedger."],
-                  ["feature_social_enabled", "🌐 Social (friends & feed)", "See friends' rounds, runs and workouts on your sync server. Off hides Social and the profile links; your own data and links are kept."],
-                  ["feature_hub_viewer_enabled", "🌐 Personal Hub Viewer", "In-app launcher for custom sites & world maps."],
-                  ["feature_notifications_enabled", "🔔 Notifications & Autostart", "Desktop reminders & silent login background service."],
-                  ["feature_dev_mode_enabled", "🧪 Developer Mode", "SQLite inspector, diagnostics & indicator test tools."],
-                ],
-              },
-              {
-                title: "Hub & Daily Productivity",
-                kind: "section",
-                items: [
-                  ["my_day", "☀ My Day", "Calm daily glance showing due items & schedules."],
-                  ["daily_checkin", "✓ Daily Check-In", "Morning / midday / evening habits, sleep & shift log."],
-                  ["planner", "🗓 Planner", "Day time-block & weekly board linked to Calendar."],
-                  ["calendar", "📅 Calendar", "Master calendar aggregating every date."],
-                  ["reminders", "☑ Reminders", "Task lists with toggleable due feeds."],
-                  ["routines", "🔁 Routines", "Daily chores, checklists, timers & streaks (a tab inside Reminders & Tasks)."],
-                  ["shopping", "🛒 Shopping List", "Multi-store grocery lists with aisles & trip estimates."],
-                  ["notes", "✎ Notes", "Folders, tags & linked personal notes."],
-                ],
-              },
-              {
-                title: "Finance, Work & Taxes",
-                kind: "section",
-                items: [
-                  ["metrics", "∿ Metrics & Trends: Money tab", "A tab of Metrics & Trends — multi-chart money analytics & savings rates."],
-                  ["subscriptions", "↻ Transactions & Bills: Bills & Subscriptions", "A tab of Transactions & Bills — recurring bills, auto-pay tracking & charge history."],
-                  ["credit", "★ Credit Monitoring", "Equifax / Experian / TransUnion scores & utilization."],
-                  ["investments", "↗ Investments: Stocks & IRAs", "A tab of Investments & Retirement — holdings, prices, 1D moves & IRA caps."],
-                  ["k401", "🏛 Investments: 401(k) & Retirement", "A tab of Investments & Retirement — contributions, employer match & projections."],
-                  ["goals", "◎ Savings Goals", "Targets & progress pace calculators."],
-                  ["financial_plans", "🗺️ Finance Dashboard: Financial Plans", "A tab of the Finance Dashboard — debt payoff, school, car, savings, home & retirement roadmaps."],
-                  ["spark", "⚡ Work & Gigs: Gigs", "Gig pay (Spark, DoorDash…), tips, mileage & IRS deductions."],
-                  ["paystubs", "◫ Work & Gigs: Jobs & Paystubs", "Multiple jobs, hourly/salary & paystubs."],
-                  ["work_schedule", "◴ Work & Gigs: Shifts & Time off", "Shifts, PTO/time off & projected pay."],
-                  ["taxes", "§ Tax Center & Estimator", "Filing checklist + federal/SE/state estimates."],
-                ],
-              },
-              {
-                title: "School",
-                kind: "section",
-                items: [
-                  ["school", "🎓 School", "Classes, grades, degree plan, semesters, costs & aid."],
-                  ["assignments", "📝 Homework (tab in School)", "Homework, exams & priority sorting."],
-                ],
-              },
-              {
-                title: "Vehicles & Home",
-                kind: "section",
-                items: [
-                  ["vehicles", "🚗 Vehicles", "Garage, repeating maintenance & service records."],
-                  ["schedule", "🏠 Home Upkeep", "Long-interval home jobs & renewals (shows inside Routines)."],
-                ],
-              },
-              {
-                title: "Tools & Security",
-                kind: "section",
-                items: [
-                  ["passwords", "🔑 Passwords", "Zero-knowledge password manager (uses Vault lock)."],
-                ],
-              },
-              {
-                title: "Health, Fitness & Hobbies",
-                kind: "section",
-                items: [
-                  ["medications", "💊 Medications", "Apple Health-style meds, doses & refills."],
-                  ["wellness", "♥ Wellness", "Sleep, water, steps, mood & workouts."],
-                  ["running", "🏃 Running Log", "Offline GPS runs, splits, PBs & shoes."],
-                  ["disc_golf", "🥏 Disc Golf", "Rounds, courses, bag & scorecards."],
-                  ["everything", "∞ Everything Archive", "Top-to-bottom full database view."],
-                ],
-              },
-            ];
-            const GEN_SUBS = [["basics", "👤 Basics & Budgets"], ["modules", "🧩 Optional Modules"], ["tracking", "♥ Wellness"], ["master", "🎚 Feature Switches"]];
+            const GEN_SUBS = [["basics", "👤 Basics & Budgets"], ["modules", "✨ Extras"]];
             return `
         ${ssBar("general", GEN_SUBS)}
         ${ssOpen("general", GEN_SUBS, "modules")}
         <div class="card mb-16" style="border-left:4px solid var(--blue)">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">🧩 Optional Modules, Previews &amp; Form Behavior</div>
-              <div class="card-subtitle">All working optional features live here in normal Settings. Finance automations (<strong>Smart Detectors</strong>, <strong>Recurring Detector</strong>, <strong>Auto-Recognize Loan Payments</strong>, <strong>Quick-Pay</strong> &amp; <strong>Credit Helper</strong>) live in <strong>Settings → Finance, Subs &amp; Credit</strong>.</div>
+              <div class="card-title">✨ Extras: Year in Review &amp; Form Behavior</div>
+              <div class="card-subtitle">Apps and their tabs (Cycle &amp; Diet trackers, Wellness metrics, Disc Golf…) are switched on or off in <strong>Apps &amp; Modules</strong>. Finance automations (<strong>Smart Detectors</strong>, <strong>Recurring Detector</strong>, <strong>Auto-Recognize Loan Payments</strong>, <strong>Quick-Pay</strong> &amp; <strong>Credit Helper</strong>) live in <strong>Settings → Finance, Subs &amp; Credit</strong>.</div>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" data-goto-settings-tab="finance">💳 Finance Automations →</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-primary btn-sm" data-settings-tab="apps">🧩 Apps &amp; Modules →</button><button type="button" class="btn btn-ghost btn-sm" data-goto-settings-tab="finance">💳 Finance Automations →</button></div>
           </div>
           <div class="opt-mod-grid">
-            <div class="opt-mod-tile">
-              <div>
-                <label class="checkbox-row" style="font-size:13px;font-weight:700"><input type="checkbox" id="chk-feature-cycle-enabled" ${settings.feature_cycle_tracker_enabled === "true" ? "checked" : ""} /> 🌸 Cycle &amp; Period Tracker</label>
-                <div class="muted" style="font-size:11.5px;margin-top:5px;line-height:1.4">Private local-first period, fertility, symptom, intimacy, IUD &amp; contraception tracker tied into <strong>Reminders</strong>, <strong>Calendar</strong>, and <strong>Medications</strong>.</div>
-              </div>
-              ${settings.feature_cycle_tracker_enabled === "true" ? `<div><button type="button" class="btn btn-primary btn-sm" data-goto-view="cycle_tracker">🌸 Open Cycle Tracker →</button></div>` : `<div class="muted" style="font-size:11px">Off by default • Private &amp; E2EE synced</div>`}
-            </div>
-            <div class="opt-mod-tile">
-              <div>
-                <label class="checkbox-row" style="font-size:13px;font-weight:700"><input type="checkbox" id="chk-feature-diet-enabled" ${settings.feature_diet_tracker_enabled === "true" ? "checked" : ""} /> 🥗 Diet &amp; Nutrition Tracker</label>
-                <div class="muted" style="font-size:11.5px;margin-top:5px;line-height:1.4">Calories, macros (P/C/F/Fiber/Sugar/Sodium), water sync, 60+ offline staple foods, Copy Yesterday, fasting timer, 14-day trends &amp; TDEE calculator.</div>
-              </div>
-              ${settings.feature_diet_tracker_enabled === "true" ? `<div><button type="button" class="btn btn-primary btn-sm" data-goto-view="diet_tracker">🥗 Open Diet Tracker →</button></div>` : `<div class="muted" style="font-size:11px">Off by default • E2EE synced</div>`}
-            </div>
             <div class="opt-mod-tile">
               <div>
                 <div style="font-weight:700;font-size:13px;margin-bottom:4px">✨ Year in Review ("LifeLedger Wrapped")</div>
@@ -6990,81 +6900,6 @@ window.PulseViews = (function () {
               </div>
             </div>
           </div>
-        </div>
-        ${ssClose}
-
-        ${ssOpen("general", GEN_SUBS, "tracking")}
-        <div class="card mb-16" style="border-left:4px solid #06b6d4">
-          <div class="card-header" style="flex-wrap:wrap;gap:8px;margin-bottom:8px">
-            <div>
-              <div class="card-title">♥ Wellness Tracking Switches</div>
-              <div class="card-subtitle">Disable any daily health metric you don't want to track. Hidden metrics disappear across Wellness &amp; Check-In without deleting saved history.</div>
-            </div>
-            ${settings.wellness_hydration_enabled !== "false" ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-settings-water-presets">⚙ Drink Presets &amp; Goal</button>` : ""}
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:14px">
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_hydration_enabled" ${settings.wellness_hydration_enabled !== "false" ? "checked" : ""} /> 💧 Hydration / Water</label>
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_sleep_enabled" ${settings.wellness_sleep_enabled !== "false" ? "checked" : ""} /> 😴 Sleep</label>
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_steps_enabled" ${settings.wellness_steps_enabled !== "false" ? "checked" : ""} /> 👣 Steps</label>
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_weight_enabled" ${settings.wellness_weight_enabled !== "false" ? "checked" : ""} /> ⚖️ Body / Weight</label>
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_mood_enabled" ${settings.wellness_mood_enabled !== "false" ? "checked" : ""} /> 🙂 Mind &amp; Mood</label>
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="wellness_supplements_enabled" ${settings.wellness_supplements_enabled === "true" ? "checked" : ""} /> 🧪 Supplements (Bicarb, Creatine, Vitamins…)</label>
-          </div>
-        </div>
-
-        <div class="card mb-16" style="border-left:4px solid #22c55e">
-          <div class="card-header" style="flex-wrap:wrap;gap:8px;margin-bottom:0">
-            <div>
-              <div class="card-title">🥏 Disc Golf settings moved</div>
-              <div class="card-subtitle">Live round rules, GPS, courses and friends now have their own page.</div>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" data-settings-tab="disc_golf">Open Disc Golf settings →</button>
-          </div>
-        </div>
-        ${ssClose}
-
-        ${ssOpen("general", GEN_SUBS, "master")}
-        <div class="card mb-16" style="border-left:4px solid var(--green)">
-          <div class="card-header" style="flex-wrap:wrap;gap:10px">
-            <div>
-              <div class="card-title">Master Control Center — Feature Switches <span class="badge badge-green">v4.0</span></div>
-              <div class="card-subtitle">Turn <strong>any</strong> LifeLedger module or platform feature completely ON or OFF. Disabled features disappear everywhere across the sidebar, Settings &amp; Mobile app — <strong>zero data is ever deleted</strong>.</div>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-desktop-redo-setup">🧭 Redo Interface Setup</button>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-            <button type="button" class="btn btn-primary btn-sm" data-master-preset="minimal">🌱 Minimal (Basics Only)</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-master-preset="all">✦ Everything On</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-master-preset="finance">💰 Finance Only</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-master-preset="everyday">☀ Everyday Life</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-master-preset="student">🎓 Student + Finance</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-master-preset="private_local">🛡 Private Local Only</button>
-          </div>
-          <div class="muted" style="font-size:11.5px;margin-bottom:10px">New users (and unused modules on existing accounts) start minimal with only core basics enabled. Turn on anything below anytime — <strong>zero data is ever deleted</strong>.</div>
-          <form id="master-features-form" style="display:flex;flex-direction:column;gap:16px">
-            ${masterGroups.map((grp) => `
-              <div>
-                <div style="font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;opacity:0.78;margin-bottom:8px">${esc(grp.title)}</div>
-        <div class="grid g-2">
-                  ${grp.items.map(([k, title, desc]) => {
-                    const defaultOnFeat = new Set(["feature_sync_enabled", "feature_notifications_enabled", "feature_social_enabled"]);
-                    const enabled = grp.kind === "feature"
-                      ? (defaultOnFeat.has(k) ? settings[k] !== "false" : settings[k] === "true")
-                      : !disabledSet.has(k);
-                    const cls = grp.kind === "feature" ? "master-feature-cb" : "master-sec-cb";
-                    const attr = grp.kind === "feature" ? `data-master-key="${k}"` : `data-master-sec="${k}"`;
-                    return `<label class="section-card-row ${enabled ? "" : "is-disabled"}" style="cursor:pointer;display:flex;gap:10px;align-items:flex-start">
-                      <div style="flex:1">
-                        <div style="font-weight:700;font-size:13px">${esc(title)}</div>
-                        <div class="muted" style="font-size:11.5px;margin-top:2px">${esc(desc)}</div>
-                      </div>
-                      <input type="checkbox" class="${cls}" name="${k}" ${attr} ${enabled ? "checked" : ""} style="width:19px;height:19px;accent-color:var(--green);margin-top:2px;flex-shrink:0;cursor:pointer" />
-                    </label>`;
-                  }).join("")}
-                </div>
-              </div>
-            `).join("")}
-          </form>
         </div>
         ${ssClose}
 
@@ -8448,7 +8283,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.8.9")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.9.0")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8562,7 +8397,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.8.9")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.9.0")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9215,7 +9050,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.8.9",
+                  appVersion: diag.app_version || "11.9.0",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -11433,12 +11268,12 @@ window.PulseViews = (function () {
       <div class="card mb-16">
         <div class="card-header" style="margin-bottom:0;flex-wrap:wrap;gap:10px">
           <div class="subtabs">
-            <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-dg-tab="metrics">Overview</button>
-            <button class="subtab-btn ${tab === "rounds" ? "active" : ""}" data-dg-tab="rounds">Rounds (${s.rounds_played})</button>
-            <button class="subtab-btn ${tab === "courses" ? "active" : ""}" data-dg-tab="courses">Courses (${(data.course_presets || []).length})</button>
-            <button class="subtab-btn ${tab === "people" || tab === "social" ? "active" : ""}" data-dg-tab="people">People${pendingTagCount ? ` <span class="badge badge-green" style="font-size:9px;margin-left:3px">${pendingTagCount}</span>` : ""}</button>
-            <button class="subtab-btn ${tab === "pbs" || tab === "analytics" ? "active" : ""}" data-dg-tab="${tab === "analytics" ? "analytics" : "pbs"}">Stats</button>
-            <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">Bag (${bag.in_bag_count})</button>
+            ${modTabOn(state, "disc_golf", "metrics") ? `<button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-dg-tab="metrics">Overview</button>` : ""}
+            ${modTabOn(state, "disc_golf", "rounds") ? `<button class="subtab-btn ${tab === "rounds" ? "active" : ""}" data-dg-tab="rounds">Rounds (${s.rounds_played})</button>` : ""}
+            ${modTabOn(state, "disc_golf", "courses") ? `<button class="subtab-btn ${tab === "courses" ? "active" : ""}" data-dg-tab="courses">Courses (${(data.course_presets || []).length})</button>` : ""}
+            ${modTabOn(state, "disc_golf", "people") ? `<button class="subtab-btn ${tab === "people" || tab === "social" ? "active" : ""}" data-dg-tab="people">People${pendingTagCount ? ` <span class="badge badge-green" style="font-size:9px;margin-left:3px">${pendingTagCount}</span>` : ""}</button>` : ""}
+            ${modTabOn(state, "disc_golf", "pbs") ? `<button class="subtab-btn ${tab === "pbs" || tab === "analytics" ? "active" : ""}" data-dg-tab="${tab === "analytics" ? "analytics" : "pbs"}">Stats</button>` : ""}
+            ${modTabOn(state, "disc_golf", "bag") ? `<button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">Bag (${bag.in_bag_count})</button>` : ""}
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn btn-ghost btn-sm" id="btn-dg-collab-open">🤝 Collab</button>
@@ -12522,14 +12357,24 @@ window.PulseViews = (function () {
     if (!M) return "";
     const subs = M.subsOn("health", M.ctxFromSettings((state && state.meta && state.meta.settings) || {}));
     const cnt = counts || {};
-    return `<div class="subtabs">${subs.map((sub) => {
+    const btn = (sub, active, labelOverride) => {
       const d = sub.desktop;
-      const label = `${esc(sub.icon)} ${esc(sub.label)}${cnt[sub.key] != null ? ` (${esc(cnt[sub.key])})` : ""}`;
-      const cls = `subtab-btn ${activeKey === sub.key ? "active" : ""}`;
+      const label = labelOverride || `${esc(sub.icon)} ${esc(sub.label)}${cnt[sub.key] != null ? ` (${esc(cnt[sub.key])})` : ""}`;
+      const cls = `subtab-btn ${active ? "active" : ""}`;
       return d.view === "wellness"
         ? `<button type="button" class="${cls}" data-well-tab="${esc(d.tab)}">${label}</button>`
         : `<button type="button" class="${cls}" data-nav="${esc(d.view)}">${label}</button>`;
-    }).join("")}</div>`;
+    };
+    // Sleep, Activity, Body, Hydration and Mood share ONE "Daily tracking" tab; its metrics show as a small second row while it is open
+    const items = M.groupedSubs(subs);
+    let second = "";
+    const row = items.map((it) => {
+      if (!it.group) return btn(it.sub, activeKey === it.sub.key);
+      const inGroup = it.members.some((m) => m.key === activeKey);
+      if (inGroup) second = `<div class="subtabs health-tracking-row">${it.members.map((m) => btn(m, activeKey === m.key)).join("")}</div>`;
+      return btn(it.first, inGroup, `${esc(it.icon)} ${esc(it.label)}`);
+    }).join("");
+    return `<div class="subtabs">${row}</div>${second}`;
   }
   /** The same bar as a card, for the Meds / Cycle / Diet pages so they read as tabs of Health. */
   function renderHealthHubHeader(state, activeKey) {
@@ -12609,7 +12454,7 @@ window.PulseViews = (function () {
         <div class="card-header" style="flex-wrap:wrap;gap:8px">
           <div>
             <div class="card-title">♥ Health Summary <span class="badge badge-green">Today</span></div>
-            <div class="card-subtitle">Toggle individual metrics anytime in <strong>Settings → Features &amp; Modules</strong>.</div>
+            <div class="card-subtitle">Toggle individual metrics anytime in <strong>Settings → Apps &amp; Modules</strong>.</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             ${hydrationOn ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-water-presets-manage">⚙ Drink Presets</button>` : ""}
@@ -12855,11 +12700,11 @@ window.PulseViews = (function () {
       <div class="card mb-16">
         <div class="card-header" style="margin-bottom:0;flex-wrap:wrap;gap:10px">
           <div class="subtabs">
-            <button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-run-tab="metrics">Overview &amp; Metrics</button>
-            <button class="subtab-btn ${tab === "activities" ? "active" : ""}" data-run-tab="activities">Activities (${s.total_runs || 0})</button>
-            <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-run-tab="pbs">Personal Bests</button>
-            <button class="subtab-btn ${tab === "shoes" ? "active" : ""}" data-run-tab="shoes">My Shoes (${shoes.length})</button>
-            <button class="subtab-btn ${tab === "import" ? "active" : ""}" data-run-tab="import">⇪ Import &amp; Garmin</button>
+            ${modTabOn(state, "running", "metrics") ? `<button class="subtab-btn ${tab === "metrics" ? "active" : ""}" data-run-tab="metrics">Overview &amp; Metrics</button>` : ""}
+            ${modTabOn(state, "running", "activities") ? `<button class="subtab-btn ${tab === "activities" ? "active" : ""}" data-run-tab="activities">Activities (${s.total_runs || 0})</button>` : ""}
+            ${modTabOn(state, "running", "pbs") ? `<button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-run-tab="pbs">Personal Bests</button>` : ""}
+            ${modTabOn(state, "running", "shoes") ? `<button class="subtab-btn ${tab === "shoes" ? "active" : ""}" data-run-tab="shoes">My Shoes (${shoes.length})</button>` : ""}
+            ${modTabOn(state, "running", "import") ? `<button class="subtab-btn ${tab === "import" ? "active" : ""}" data-run-tab="import">⇪ Import &amp; Garmin</button>` : ""}
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             ${data.garmin && data.garmin.connected ? `<button class="btn btn-ghost btn-sm" id="btn-garmin-sync-top">⟳ Sync Garmin</button>` : ""}
@@ -17717,7 +17562,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.8.9";
+    const appVer = meta.app_version || "11.9.0";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -17732,7 +17577,7 @@ window.PulseViews = (function () {
         ],
         actions: [
           `<button type="button" class="btn btn-primary btn-sm" data-help-settings="general">⚙ Open General Settings</button>`,
-          `<button type="button" class="btn btn-ghost btn-sm" data-help-settings="sections">🗂 Show / Hide Sections</button>`,
+          `<button type="button" class="btn btn-ghost btn-sm" data-help-settings="apps">🗂 Apps &amp; Modules</button>`,
         ],
       },
       {

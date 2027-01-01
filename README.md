@@ -1,9 +1,9 @@
-# LifeLedger (`v13.8.9`)
+# LifeLedger (`v13.9.0`)
 
 > **Disclaimer:** A personal project built for fun and everyday use by me and my friends. AI was used during development. It is free, local-first and open source (GPL-3.0). Your data stays on your own computer unless you choose self-hosted, end-to-end-encrypted sync.
 
-**Current Version:** `v13.8.9` (SQLite schema `v37`)  
-**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.8.9`, bundles Mobile PWA `v13.8.9` at `/m/`)  
+**Current Version:** `v13.9.0` (SQLite schema `v37`)  
+**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.9.0`, bundles Mobile PWA `v13.9.0` at `/m/`)  
 **Full history:** [CHANGELOG.md](CHANGELOG.md) (or the **Changelog** tab inside the app)
 
 ---
@@ -139,7 +139,8 @@ Each connection is labelled *Working · keep*, *Needs reconnect* or *Extra · sa
 
 Newest first. The full grouped history is in [CHANGELOG.md](CHANGELOG.md).
 
-- **`v13.8.9` (Current)** — Made in Basket now finishes the hole and moves to the next one; a holed hole is locked (Undo basket reopens it); Live round Essentials view: distance to basket, score and shot tracker, everything else under More (toggle in Settings → Disc Golf); Stats and Analytics merged into one Stats tab; Disc Golf settings moved into Settings; Rounds screen: removed the import button and filters (Search stays); Typed player names never auto-link to Social accounts; pick the friend instead (`Life_Ledger_Server v11.8.9`).
+- **`v13.9.0` (Current)** — New Settings → Apps & Modules page on desktop and phone: a main switch per app and a switch per tab (Mood, Sleep, Compare, Courses…), with search and presets; Turning an app off never deletes data and your tab choices are kept for when it comes back; Settings and privacy tabs can never be switched off; Switches sync across devices, and a phone can override them for itself; Health & Wellness groups Sleep, Activity, Body, Hydration and Mood under one Daily tracking tab so the sidebar is shorter; Navigation, search and links skip hidden tabs and fall back to the first visible one; old scattered toggles removed (`Life_Ledger_Server v11.9.0`).
+- **`v13.8.9`** — Made in Basket now finishes the hole and moves to the next one; a holed hole is locked (Undo basket reopens it); Live round Essentials view: distance to basket, score and shot tracker, everything else under More (toggle in Settings → Disc Golf); Stats and Analytics merged into one Stats tab; Disc Golf settings moved into Settings; Rounds screen: removed the import button and filters (Search stays); Typed player names never auto-link to Social accounts; pick the friend instead (`Life_Ledger_Server v11.8.9`).
 - **`v13.8.8`** — Meds view is now one grid column that cannot grow wider than the screen (iPhone clipping of + buttons, Dose/Hist/Edit, Undo); Includes pending disc golf round app edits (`Life_Ledger_Server v11.8.8`).
 - **`v13.8.7`** — Social feed and profile rounds are now rich cards: to-par badge, throws, round time, cardmates, a GPS course sketch and a shaped hole-by-hole strip (side by side on desktop, Scorecard | GPS Map switch on the phone); Open Round App: Scorecard with per-hole distances, GPS Map with hole pills, and Stats (scoring bar, fairway, C1/C2 putting, scramble, OB) with a player selector for cardmates; Maps inside posts no longer trap page scrolling (one finger scrolls, two fingers or Ctrl + wheel move the map); Profile Rounds can show Cards or the classic Table, remembered per device; Shared round detail now carries hole distances and round time (additive; older apps and servers just hide them) (`Life_Ledger_Server v11.8.7`).
 - **`v13.8.6`** — Phone: Meds, Check-In and every card with button rows now wrap inside the card at 360-390px instead of running off the right edge; Phone: the floating + button no longer covers the bottom card's buttons; Phone: status pills in row titles (1/2, Due today) are no longer cut off (`Life_Ledger_Server v11.8.6`).

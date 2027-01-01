@@ -2,6 +2,19 @@
 
 CHANGELOG = [
     {
+        "version": "13.9.0",
+        "date": "2026-12-31",
+        "channel": "release",
+        "title": "Release v13.9.0 — Apps & Modules: one place to turn apps and tabs on or off",
+        "highlights": [
+            "New Settings → Apps & Modules page on desktop and phone: a main switch per app and a switch per tab (Mood, Sleep, Compare, Courses…), with search and presets",
+            "Turning an app off never deletes data and your tab choices are kept for when it comes back; Settings and privacy tabs can never be switched off",
+            "Switches sync across devices, and a phone can override them for itself",
+            "Health & Wellness groups Sleep, Activity, Body, Hydration and Mood under one Daily tracking tab so the sidebar is shorter",
+            "Navigation, search and links skip hidden tabs and fall back to the first visible one; old scattered toggles removed",
+        ],
+    },
+    {
         "version": "13.8.9",
         "date": "2026-12-31",
         "channel": "release",

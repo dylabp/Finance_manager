@@ -76,7 +76,7 @@ def compute_setup_status(conn: sqlite3.Connection) -> dict[str, Any]:
     except Exception:  # never let one helper break the page
         cfg = {}
     if not _is_true(s, "feature_sync_enabled", "true"):
-        items["account"] = _st("off", "Cloud sync is turned off in Turn Sections On/Off")
+        items["account"] = _st("off", "Cloud sync is turned off in Apps & Modules")
     elif cfg.get("has_token") and cfg.get("server_url"):
         last = str(cfg.get("last_sync_status") or "")
         if last.lower().startswith(("error", "fail")):

@@ -83,8 +83,8 @@
     { group: "Settings", icon: "🤖", title: "Settings → AI Assistant", subtitle: "Turn the optional AI assistant on or off", view: "settings", settingsTab: "ai", kw: "ai assistant ollama api key local model openai opt in enable ai llm chat" },
     { group: "Settings", icon: "🧰", title: "Settings → Plugins", subtitle: "Private add-ons (off by default)", view: "settings", settingsTab: "plugins", kw: "plugin plugins add-on addon extension private loader" },
     { group: "Settings", icon: "🖼", title: "Settings → App Icons", subtitle: "Custom taskbar, dock, PWA & server icons", view: "settings", settingsTab: "icons", kw: "app icon custom icon upload icon taskbar favicon logo pwa icon server icon" },
-    { group: "Settings", icon: "⚙", title: "Settings → General & Features", subtitle: "Currency, cycle/diet trackers, supplements, hydration & saved suggestions", view: "settings", settingsTab: "general", kw: "general currency date format cycle tracker diet tracker supplements hydration water bottle saved suggestions autocomplete titration dose change" },
-    { group: "Settings", icon: "◫", title: "Settings → Sections & Modules", subtitle: "Enable/disable modules & customize sidebar", view: "settings", settingsTab: "sections", kw: "sections modules hide sidebar customize" },
+    { group: "Settings", icon: "⚙", title: "Settings → General", subtitle: "Currency, date format, Year in Review & saved suggestions", view: "settings", settingsTab: "general", kw: "general currency date format cycle tracker diet tracker supplements hydration water bottle saved suggestions autocomplete titration dose change" },
+    { group: "Settings", icon: "◫", title: "Settings → Apps & Modules", subtitle: "Turn apps and their tabs (Mood, Sleep, Compare…) on or off", view: "settings", settingsTab: "apps", kw: "apps modules sections tabs sub tabs subtabs hide show turn off on disable enable sidebar customize health disc golf social cycle diet mood sleep" },
     { group: "Settings", icon: "🔔", title: "Settings → Notifications & Autostart", subtitle: "Alerts, quiet hours, Off / Background / Full App startup", view: "settings", settingsTab: "notifications", kw: "notifications autostart background startup login alerts" },
     { group: "Settings", icon: "🧩", title: "Settings → Widgets", subtitle: "KDE Plasma 6, Rainmeter skins & iPhone Scriptable widgets", view: "settings", settingsTab: "widgets", kw: "widgets kde plasma bottom bar strip taskbar rainmeter windows skin iphone ios scriptable custom fields data fields" },
     { group: "Settings", icon: "🔗", title: "Settings → Integrations (Garmin / UDisc)", subtitle: "UDisc scramble/doubles, GPS pin/tee maps & Garmin sync", view: "settings", settingsTab: "integrations", kw: "integrations garmin udisc stride gpx fit scramble doubles team round gps map satellite pin tee 9 hole even" },
@@ -187,6 +187,14 @@
     return VIRTUAL_CATS.find((k) => k.key === key) || catalog().find((k) => k.key === key) || { key, label: key, icon: "•" };
   }
 
+  /** A page / result that points at a tab switched off in Settings → Apps & Modules is left out of search (its data is kept). */
+  function routeHidden(view, subtab) {
+    const M = window.LL_MODULES;
+    if (!M || !M.resolveRoute || !view) return false;
+    try { return M.resolveRoute({ view: view, tab: subtab || "" }, M.ctxFromSettings(getSettingsCb() || {})).changed; } catch (e) { return false; }
+  }
+  function visibleRows(rows) { return (rows || []).filter((r) => !routeHidden(r && r.view, r && r.subtab)); }
+
   /** Pages and Settings are matched in the browser with the same scorer the server uses. */
   function matchStatic(q) {
     const R = rank();
@@ -196,6 +204,7 @@
     for (const it of STATIC_ITEMS) {
       const key = it.group === "Settings" ? "settings" : "pages";
       if (!catOn(key)) continue;
+      if (it.group === "Pages" && routeHidden(it.view, it.subtab)) continue;
       const sc = R.score(q, it.title, [[it.subtitle || "", 2], [it.kw || "", 2]], null, today, it.group === "Pages" ? 4 : 0);
       if (sc == null) continue;
       out[key].push(Object.assign({}, it, { cat: key, score: sc, id: null }));
@@ -389,7 +398,7 @@
       if (!res.ok || seq !== S.seq) return;
       const data = await res.json();
       const prev = offset > 0 && S.catData[key] ? S.catData[key].rows : [];
-      S.catData[key] = { rows: prev.concat(data.results || []), count: data.count || 0, hasMore: Boolean(data.has_more) };
+      S.catData[key] = { rows: prev.concat(visibleRows(data.results)), count: data.count || 0, hasMore: Boolean(data.has_more) };
       render(activeEl, false);
     } catch {}
   }
@@ -432,6 +441,7 @@
         const res = await fetch(`/api/search?q=${encodeURIComponent(S.q)}`, { signal: abortCtrl.signal });
         if (!res.ok || seq !== S.seq) return;
         S.server = await res.json();
+        if (S.server) { ["top", "results"].forEach((k) => { if (Array.isArray(S.server[k])) S.server[k] = visibleRows(S.server[k]); }); }
         if (S.tab !== "all" && S.tab !== "pages" && S.tab !== "settings") fetchCat(S.tab, 0);
         render(targetEl, false);
       } catch (err) {

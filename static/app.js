@@ -219,7 +219,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.8.9"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.0"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -1439,6 +1439,44 @@
       return true;
     }
     return false;
+  }
+
+  /** Is this tab of an app on in Settings → Apps & Modules? (true when the catalog is missing) */
+  function modSubOn(appKey, subKey) {
+    const M = window.LL_MODULES;
+    if (!M || !M.subOn) return true;
+    try { return M.subOn(appKey, subKey, M.ctxFromSettings((state.meta && state.meta.settings) || {})); } catch (e) { return true; }
+  }
+  window.__llSocialTabOn = (k) => modSubOn("social", k);
+
+  /** The ONE way to switch an app or a tab on/off (Settings → Apps & Modules, wizards, presets call through here).
+   *  Writes the settings that already sync; never touches data. Returns true when something changed. */
+  async function setModuleVisibility(appKey, subKey, on) {
+    const M = window.LL_MODULES;
+    if (!M || !M.changesFor) return false;
+    const st = state.meta.settings || {};
+    const r = M.changesFor(M.ctxFromSettings(st), { app: appKey, sub: subKey || undefined, on: !!on });
+    if (r.refused === "locked") { toast("That one always stays on, so you can never lock yourself out.", true); return false; }
+    if (r.refused === "last_tab") { toast("Keep at least one tab on, or turn the whole app off instead.", true); return false; }
+    const { patch } = M.applyChanges(st, r.changes);
+    if (!Object.keys(patch).length) return false;
+    try {
+      const prevDis = new Set(String(st.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
+      const newFeats = Object.keys(patch).filter((k) => k.startsWith("feature_") && patch[k] === "true" && st[k] !== "true");
+      await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
+      Object.assign(state.meta.settings, patch);
+      if (state.lastData.settingsBundle && state.lastData.settingsBundle.settings) Object.assign(state.lastData.settingsBundle.settings, patch);
+      const newSecs = [];
+      if (typeof patch.disabled_sections === "string") {
+        const next = new Set(patch.disabled_sections.split(",").map((x) => x.trim()).filter(Boolean));
+        prevDis.forEach((k) => { if (!next.has(k)) newSecs.push(k); });
+      }
+      if (newSecs.length || newFeats.length) await _unhideHomeKeysForSections(newSecs, newFeats);
+      updateChrome();
+      if (state.view === "settings") rerenderSettingsCached(); else renderCurrentView();
+      toast(on ? "Turned on ✓" : "Hidden everywhere (your data is kept)");
+      return true;
+    } catch (err) { toast(err.message, true); return false; }
   }
 
   function openHiddenHomeAppsModal(dis) {
@@ -2785,8 +2823,12 @@
       const sig = subs.map((x) => x.key).join(",");
       if (kidsEl.dataset.sig !== sig) {
         kidsEl.dataset.sig = sig;
-        kidsEl.innerHTML = subs.map((sub) => {
-          const d = sub.desktop;
+        kidsEl.innerHTML = M.groupedSubs(subs).map((it) => {
+          if (it.group) {
+            const f = it.first.desktop;
+            return `<button class="nav-tree-child" data-view="${esc2(f.view)}" data-subtab="${esc2(f.tab)}" data-subtab-group="${esc2(it.members.map((x) => x.desktop.tab).join(","))}" data-module-sub="${esc2(M.subId(app, it.first))}">${esc2(it.icon)} ${esc2(it.label)}</button>`;
+          }
+          const sub = it.sub, d = sub.desktop;
           return `<button class="nav-tree-child" data-view="${esc2(d.view)}"${d.tab ? ` data-subtab="${esc2(d.tab)}"` : ""}${d.tabAlso ? ` data-subtab-also="${esc2(d.tabAlso)}"` : ""} data-module-sub="${esc2(M.subId(app, sub))}">${esc2(sub.icon)} ${esc2(sub.label)}</button>`;
         }).join("");
       }
@@ -3058,6 +3100,20 @@
     try { localStorage.setItem("ll_inv_tab", tab); } catch {}
   }
 
+  /** Desktop field that remembers the open tab of an app's view (LL_MODULES.resolveRoute reads and fixes it). */
+  const ROUTE_TAB_FIELD = { wellness: "wellnessTab", school: "schoolTab", disc_golf: "dgTab", vehicles: "vehicleTab", running: "runTab", work: "workTab", metrics: "metricsTab", investments: "invTab", transactions: "txTab", overview: "dashTab", accounts: "acctTab", social: "socialTab" };
+  /** Route safety: if the current view/tab was switched off (Settings → Apps & Modules), land on the app's first tab that is on, or Home. */
+  function guardModuleRoute(st) {
+    const M = window.LL_MODULES;
+    if (!M || !M.resolveRoute || state.view === "settings") return;
+    const f = ROUTE_TAB_FIELD[state.view];
+    const r = M.resolveRoute({ view: state.view, tab: f ? (state[f] || "") : "" }, M.ctxFromSettings(st || (state.meta && state.meta.settings) || {}));
+    if (!r.changed) return;
+    state.view = r.view;
+    const f2 = ROUTE_TAB_FIELD[r.view];
+    if (f2 && r.tab) state[f2] = r.tab;
+  }
+
   function updateChrome() {
     const disabled = getDisabledSections();
     const stAll = (state.meta && state.meta.settings) || {};
@@ -3077,6 +3133,7 @@
       : disabled.has(state.view)) {
       state.view = "complete_overview";
     }
+    guardModuleRoute(stAll);
     const syncBtnSidebar = document.getElementById("btn-sidebar-sync");
     if (syncBtnSidebar) {
       syncBtnSidebar.classList.toggle("hidden", stAll.feature_sync_enabled === "false");
@@ -3191,7 +3248,7 @@
     document.querySelectorAll(".nav-tree-child").forEach((c) => {
       const subMatch =
         (c.dataset.view === "disc_golf" && state.view === "disc_golf" && c.dataset.subtab === state.dgTab) ||
-        (c.dataset.view === "wellness" && state.view === "wellness" && (c.dataset.subtab === state.wellnessTab || (c.dataset.subtabAlso && c.dataset.subtabAlso === state.wellnessTab))) ||
+        (c.dataset.view === "wellness" && state.view === "wellness" && (c.dataset.subtab === state.wellnessTab || (c.dataset.subtabAlso && c.dataset.subtabAlso === state.wellnessTab) || (c.dataset.subtabGroup && c.dataset.subtabGroup.split(",").includes(state.wellnessTab)))) ||
         (c.dataset.view === "school" && state.view === "school" && c.dataset.subtab === (state.schoolTab || "overview")) ||
         (c.dataset.view === "vehicles" && state.view === "vehicles" && c.dataset.subtab === (["garage", "maintenance", "records"].includes(state.vehicleTab) ? state.vehicleTab : "garage")) ||
         (!c.dataset.subtab && c.dataset.view === state.view);
@@ -3534,7 +3591,7 @@
         state.lastData.work_schedule = shiftD;
         state.jobs = (payD && payD.jobs) || (shiftD && shiftD.jobs) || [];
         state.gigPlatformList = getDesktopGigPlatforms();
-        const tabs = V.workHubTabs(has);
+        const tabs = V.workHubTabs(has, state);
         let tab = state.workTab;
         if (!tabs.some((t) => t[0] === tab)) tab = tabs[0] ? tabs[0][0] : "overview";
         setWorkTab(tab);
@@ -12772,53 +12829,28 @@
       };
     }
 
-    const secForm = document.getElementById("sections-toggle-form");
-    if (secForm) {
-      const saveSections = async (showToast = true) => {
-        const prevDis = new Set(String(state.meta.settings.disabled_sections || "").split(",").map((x) => x.trim()).filter(Boolean));
-        const disabled = Array.from(secForm.querySelectorAll(".section-enable-cb"))
-          .filter((cb) => !cb.checked)
-          .map((cb) => cb.value);
-        const newlyEnabled = [...prevDis].filter((k) => !disabled.includes(k));
-        try {
-          state.meta.settings = await api("/api/settings", {
-            method: "PUT",
-            body: JSON.stringify({ disabled_sections: disabled.join(",") }),
-          });
-          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
-          if (newlyEnabled.length) await _unhideHomeKeysForSections(newlyEnabled, []);
-          updateChrome();
-          if (showToast) toast(disabled.length ? `Saved! ${disabled.length} section(s) hidden (data preserved).` : "All sections enabled!");
-        } catch (err) {
-          toast(err.message, true);
-        }
+    // Settings → Apps & Modules: every app / tab switch goes through setModuleVisibility
+    document.querySelectorAll("[data-mv-app]").forEach((btn) => {
+      btn.onclick = () => {
+        if (btn.disabled) return;
+        setModuleVisibility(btn.dataset.mvApp, btn.dataset.mvSub || "", btn.getAttribute("aria-checked") !== "true");
       };
-      secForm.querySelectorAll(".section-enable-cb").forEach((cb) => {
-        cb.onchange = () => {
-          const row = cb.closest(".section-card-row");
-          if (row) row.classList.toggle("is-disabled", !cb.checked);
-          saveSections(true);
-        };
-      });
-      secForm.onsubmit = async (e) => {
-        e.preventDefault();
-        await saveSections(true);
+    });
+    document.querySelectorAll("[data-apps-expand]").forEach((btn) => {
+      btn.onclick = () => {
+        state.appsOpen = Object.assign({}, state.appsOpen || {});
+        state.appsOpen[btn.dataset.appsExpand] = !state.appsOpen[btn.dataset.appsExpand];
+        rerenderSettingsCached();
       };
-      document.querySelectorAll("[data-section-preset]").forEach((btn) => {
-        btn.onclick = async () => {
-          const preset = btn.dataset.sectionPreset;
-          const financeOnlyOff = new Set(["school", "assignments", "vehicles", "schedule", "notes", "spark", "work_schedule", "disc_golf", "wellness", "running", "daily_checkin"]);
-          const studentOff = new Set(["vehicles", "schedule", "notes", "spark", "disc_golf"]);
-          secForm.querySelectorAll(".section-enable-cb").forEach((cb) => {
-            if (preset === "all") cb.checked = true;
-            else if (preset === "finance_only") cb.checked = !financeOnlyOff.has(cb.value);
-            else if (preset === "student") cb.checked = !studentOff.has(cb.value);
-            const row = cb.closest(".section-card-row");
-            if (row) row.classList.toggle("is-disabled", !cb.checked);
-          });
-          await saveSections(true);
-        };
-      });
+    });
+    const appsFilter = document.getElementById("apps-filter");
+    if (appsFilter) {
+      appsFilter.oninput = () => {
+        state.appsFilter = appsFilter.value;
+        rerenderSettingsCached();
+        const again = document.getElementById("apps-filter");
+        if (again) { again.focus(); try { again.setSelectionRange(again.value.length, again.value.length); } catch (_) {} }
+      };
     }
 
     const sForm = document.getElementById("settings-form");
@@ -13031,22 +13063,6 @@
         renderCurrentView();
       } catch (err) { toast(err.message, true); }
     };
-    document.querySelectorAll(".master-feature-cb").forEach((cb) => {
-      cb.onchange = () => {
-        const key = cb.dataset.masterKey;
-        const val = cb.checked ? "true" : "false";
-        _applyMasterUpdate({ [key]: val }, cb.checked ? "Feature enabled ✓" : "Feature hidden everywhere (data kept safe)");
-      };
-    });
-    document.querySelectorAll(".master-sec-cb").forEach((cb) => {
-      cb.onchange = () => {
-        const sec = cb.dataset.masterSec;
-        const cur = new Set(String(state.meta.settings.disabled_sections || "").split(",").map((s) => s.trim()).filter(Boolean));
-        if (cb.checked) cur.delete(sec);
-        else cur.add(sec);
-        _applyMasterUpdate({ disabled_sections: [...cur].join(",") }, cb.checked ? "Module enabled ✓" : "Module hidden everywhere (data kept safe)");
-      };
-    });
     const ALL_MASTER_SEC_KEYS = ["my_day","daily_checkin","planner","calendar","reminders","routines","shopping","notes","metrics","subscriptions","credit","investments","k401","goals","spark","paystubs","work_schedule","taxes","school","assignments","vehicles","schedule","passwords","medications","wellness","running","disc_golf","everything"];
     document.querySelectorAll("[data-master-preset]").forEach((btn) => {
       btn.onclick = () => {
@@ -16261,44 +16277,6 @@ Script.complete();`;
         toast("Restored Year Wrapped tab ✓");
       };
     }
-    const cyChk = document.getElementById("chk-feature-cycle-enabled");
-    if (cyChk) {
-      cyChk.onchange = async () => {
-        const nv = cyChk.checked ? "true" : "false";
-        try {
-          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ feature_cycle_tracker_enabled: nv }) });
-          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
-          updateChrome();
-          rerenderSettingsCached();
-          toast(nv === "true" ? "🌸 Cycle & Period Tracker enabled in sidebar!" : "Cycle Tracker hidden (data preserved).");
-        } catch (err) { toast(err.message, true); }
-      };
-    }
-    const dtChk = document.getElementById("chk-feature-diet-enabled");
-    if (dtChk) {
-      dtChk.onchange = async () => {
-        const nv = dtChk.checked ? "true" : "false";
-        try {
-          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ feature_diet_tracker_enabled: nv }) });
-          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
-          updateChrome();
-          rerenderSettingsCached();
-          toast(nv === "true" ? "🥗 Diet & Nutrition Tracker enabled in sidebar!" : "Diet Tracker hidden (all data preserved).");
-        } catch (err) { toast(err.message, true); }
-      };
-    }
-    document.querySelectorAll("[data-well-toggle]").forEach((chk) => {
-      chk.onchange = async () => {
-        const key = chk.dataset.wellToggle;
-        const nv = chk.checked ? "true" : "false";
-        try {
-          state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ [key]: nv }) });
-          if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
-          rerenderSettingsCached();
-          toast(chk.checked ? "Wellness metric enabled!" : "Wellness metric hidden (saved data preserved).");
-        } catch (err) { toast(err.message, true); }
-      };
-    });
     const setWaterBtn = document.getElementById("btn-settings-water-presets");
     if (setWaterBtn) setWaterBtn.onclick = () => openHydrationPresetsModal();
     const expLoanBtn = document.getElementById("btn-exp-auto-loan-pay");
@@ -25920,7 +25898,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.8.9";
+      s.src = "/ai_assistant.js?v=13.9.0";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -29615,6 +29593,8 @@ Script.complete();`;
     const validTabs = ["profile", "feed", "members", "compare", "boards", "friends", "privacy"];
     const normInit = initialTab === "members" && !preselectUserId ? "feed" : initialTab;
     let activeTab = validTabs.includes(normInit) ? normInit : (preselectUserId ? "members" : "feed");
+    // A tab switched off in Apps & Modules never leaves you on a blank page: fall back to the first Social tab that is on
+    if (!modSubOn("social", activeTab)) activeTab = ["feed", "members", "boards", "friends", "compare"].find((k) => modSubOn("social", k)) || "privacy";
     let members = [];
     let feedItems = [];
     let feedFilter = "all";
@@ -29729,11 +29709,11 @@ Script.complete();`;
       const tabBar = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
           <div class="subtabs" style="flex-wrap:wrap">
-            <button type="button" class="subtab-btn ${activeTab === "feed" ? "active" : ""}" data-comm-nav="feed">📰 Feed</button>
-            <button type="button" class="subtab-btn ${activeTab === "members" ? "active" : ""}" data-comm-nav="members">🌐 People (${otherMembers.length})</button>
-            <button type="button" class="subtab-btn ${activeTab === "compare" ? "active" : ""}" data-comm-nav="compare">⚔ Compare</button>
-            <button type="button" class="subtab-btn ${activeTab === "boards" ? "active" : ""}" data-comm-nav="boards">🏆 Boards</button>
-            <button type="button" class="subtab-btn ${activeTab === "friends" ? "active" : ""}" data-comm-nav="friends">👥 Friends${pendCnt ? ` (${pendCnt})` : ""}</button>
+            ${modSubOn("social", "feed") ? `<button type="button" class="subtab-btn ${activeTab === "feed" ? "active" : ""}" data-comm-nav="feed">📰 Feed</button>` : ""}
+            ${modSubOn("social", "members") ? `<button type="button" class="subtab-btn ${activeTab === "members" ? "active" : ""}" data-comm-nav="members">🌐 People (${otherMembers.length})</button>` : ""}
+            ${modSubOn("social", "compare") ? `<button type="button" class="subtab-btn ${activeTab === "compare" ? "active" : ""}" data-comm-nav="compare">⚔ Compare</button>` : ""}
+            ${modSubOn("social", "boards") ? `<button type="button" class="subtab-btn ${activeTab === "boards" ? "active" : ""}" data-comm-nav="boards">🏆 Boards</button>` : ""}
+            ${modSubOn("social", "friends") ? `<button type="button" class="subtab-btn ${activeTab === "friends" ? "active" : ""}" data-comm-nav="friends">👥 Friends${pendCnt ? ` (${pendCnt})` : ""}</button>` : ""}
             <button type="button" class="subtab-btn ${activeTab === "privacy" ? "active" : ""}" data-comm-nav="privacy">🔒 Privacy</button>
             <button type="button" class="subtab-btn ${activeTab === "profile" ? "active" : ""}" data-comm-nav="profile">👤 My Profile</button>
           </div>

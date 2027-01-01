@@ -16,10 +16,13 @@ def _settings_region(src):
     a = src.index("function renderSettings(")
     m = re.search(r"\n  function (?!renderSettings)\w+\(", src[a + 100:])
     gs = src.index("function renderGlobalSearchCard")
-    return src[a:a + 100 + m.start()] + src[gs:src.index("function renderHealthTabs")]
+    am = src.index("function renderAppsModules(")  # Settings -> Apps & Modules page (its own function, before renderSettings)
+    return src[a:a + 100 + m.start()] + src[gs:src.index("function renderHealthTabs")] + src[am:a]
 
 
 # Controls (form field names and element ids) the Settings pages had before the reorganisation.
+# (Apps & Modules replaced the scattered on/off switches: the old sections form, Master Control Center form and the
+# cycle/diet checkboxes are gone on purpose; every switch now lives on the Apps & Modules page.)
 FROZEN_NAMES = ['age_50_plus', 'analyst_density', 'apply_quota_to_users', 'auth_mode', 'auto_backup_dir',
  'auto_backup_enabled', 'auto_backup_interval_hours', 'auto_backup_keep_count',
  'auto_fetch_stock_prices', 'auto_log_paystub_tx', 'auto_log_spark_tx',
@@ -112,7 +115,7 @@ FROZEN_IDS = ['acct-adv-details', 'adv-history-acc-sel', 'advanced-settings-form
  'budget-add-form', 'chk-adv-fw-autoprompt', 'chk-auto-update-10m', 'chk-auto-update-main',
  'chk-br-autosync', 'chk-br-enabled', 'chk-br-fab', 'chk-dev-anger-enabled',
  'chk-dev-gulp-enabled', 'chk-dev-hub-sidebar', 'chk-dev-hunter-enabled',
- 'chk-feature-cycle-enabled', 'chk-feature-diet-enabled', 'chk-fw-autoprompt',
+ 'chk-fw-autoprompt',
  'chk-plaid-clean-desc', 'chk-plaid-secondary-enabled', 'chk-plaid-sync-e2ee',
  'chk-priv-bcast-en', 'chk-priv-br-en', 'chk-priv-footer', 'chk-priv-mail-cache',
  'chk-priv-mail-imgs', 'chk-priv-srv-alerts', 'chk-simple-auto-bak', 'chk-simple-auto-sync',
@@ -133,14 +136,14 @@ FROZEN_IDS = ['acct-adv-details', 'adv-history-acc-sel', 'advanced-settings-form
  'lbl-ui-blur', 'ld-confirm-inp', 'ld-custom-pass-wrap', 'ld-preset-all', 'ld-preset-money',
  'ld-remember-engage', 'ld-secret-fb', 'ld-secret-inp', 'ld-secret-meter',
  'lockdown-engage-form', 'lockdown-scopes-form', 'mail-settings-tab-form',
- 'master-features-form', 'notif-settings-form', 'plaid-config-form', 'plaid-direct-cid',
+ 'notif-settings-form', 'plaid-config-form', 'plaid-direct-cid',
  'plaid-direct-env', 'plaid-direct-sec', 'plaid-proxy-url', 'plaid-secondary-form',
  'plugins-settings-card', 'prot-add-date-wrap', 'prot-add-form', 'prot-add-id-wrap',
  'prot-add-scope', 'prot-add-tbl', 'prot-auto-act', 'prot-auto-shifts', 'prot-auto-tx',
  'prot-rules-form', 'restore-backup-input', 'rng-card-opacity', 'rng-card-radius',
  'rng-font-scale', 'rng-ly-gap', 'rng-ly-pad', 'rng-sidebar-w', 'rng-ui-blur', 'rule-add-form',
  'saved-layouts-list', 'saved-themes-list', 'sb-cust-grid', 'sb-custom-add-form',
- 'sb-custom-list', 'sb-hdr-list', 'sb-subtabs-card', 'sections-toggle-form', 'sel-bg-pattern',
+ 'sb-custom-list', 'sb-hdr-list', 'sb-subtabs-card', 'sel-bg-pattern',
  'sel-border-style', 'sel-br-mode', 'sel-br-pos', 'sel-br-tel', 'sel-card-style',
  'sel-font-family', 'sel-ly-cols', 'sel-max-w', 'sel-plaid-link-slot', 'sel-priv-bcast-titles',
  'sel-priv-br-tel', 'sel-shadow-style', 'sel-simple-focus-lvl', 'sel-ui-border-style',

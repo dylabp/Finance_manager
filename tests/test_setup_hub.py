@@ -88,7 +88,7 @@ class Catalog(unittest.TestCase):
     def test_progress_and_labels(self) -> None:
         self.assertEqual(self.c["progress"], {"done": 2, "total": 4})
         self.assertEqual(self.c["labels"], ["Set up", "Open", "Fix", "Turn on…", "Open"])
-        self.assertEqual(self.c["launchOff"], "tab:sections", "an off item must send people to the section switches, never enable it")
+        self.assertEqual(self.c["launchOff"], "tab:apps", "an off item must send people to the section switches, never enable it")
         self.assertEqual(self.c["launchTodo"], "fn:easySync")
         self.assertEqual(self.c["launchOk"], "tab:online_account")
 
