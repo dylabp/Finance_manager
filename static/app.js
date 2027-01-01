@@ -220,7 +220,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.2"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.3"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -9331,7 +9331,23 @@
         const cp = presets.find((c) => String(c.name || "").trim().toLowerCase() === String(rd.course_name || "").trim().toLowerCase());
         let pins = {};
         if (cp && cp.hole_pins_json) { try { pins = typeof cp.hole_pins_json === "string" ? JSON.parse(cp.hole_pins_json) : cp.hole_pins_json; } catch {} }
-        window.LifeLedgerMapPicker.mountShotMap(inlineMapEl, { round: rd, coursePins: pins, distUnit: (cp && cp.distance_unit) || "ft", height: 320 });
+        window.LifeLedgerMapPicker.mountShotMap(inlineMapEl, {
+          round: rd, coursePins: pins, distUnit: (cp && cp.distance_unit) || "ft", height: 320,
+          // A throw that landed off the map can be moved: tap it, press Move, tap where it really was (course tees/pins are edited in the course editor).
+          editable: true,
+          canMove: (h) => h.kind === "shot",
+          onMove: async (h, pos) => {
+            try {
+              const tp = pins[String(h.hole)] || {};
+              const res = await api(`/api/disc-golf/rounds/${rd.id}/shots/move`, {
+                method: "POST",
+                body: JSON.stringify({ idx: h.idx, lat: pos.lat, lng: pos.lng, tee: tp.tee_lat != null && tp.tee_lng != null ? { lat: tp.tee_lat, lng: tp.tee_lng } : null }),
+              });
+              if (res && res.shot_log_json) rd.shot_log_json = res.shot_log_json;
+              toast("Throw moved ✓");
+            } catch (err) { toast(err.message || "Could not move that throw.", true); }
+          },
+        });
       }
       const detExc = document.getElementById("dg-det-exclude");
       if (detExc) detExc.onclick = async () => {
@@ -9894,6 +9910,7 @@
                 rounds: preview.rounds || [],
                 allow_duplicates: Boolean(allowDup && allowDup.checked),
                 me_player: document.getElementById("udisc-me-select")?.value || "",
+                me_aliases: Array.from(deskSelfSet()),
               }),
             });
             closeModal();
@@ -9971,7 +9988,48 @@
     };
   }
 
+  // ── Disc golf: the account owner is ONE player ("You"). Rules live in static/community.js (selfNameSet / planSelfCleanup);
+  // the phone has the same step (mobileNormalizeSelf). Opening a NEW round folds an old "Dylan" (username / display name /
+  // an imported spelling my history flags as me) into "You" once; a second run finds nothing to do. ──
+  function deskSelfData() {
+    const dg = state.lastData.disc_golf || {};
+    const scores = [];
+    (dg.rounds || []).forEach((rd) => (rd.scores || []).forEach((sc) => scores.push({ ...sc, round_id: sc.round_id != null ? sc.round_id : rd.id })));
+    return { scores, savedPeople: dg.saved_people || [] };
+  }
+  function deskSelfSet() {
+    const Comm = window.LifeLedgerCommunity;
+    if (!Comm || typeof Comm.selfNameSet !== "function") return new Set(["you", "me", "myself"]);
+    const d = deskSelfData();
+    return Comm.selfNameSet(deskMeContext(), d.scores, d.savedPeople);
+  }
+  async function deskNormalizeSelf() {
+    const Comm = window.LifeLedgerCommunity;
+    if (!Comm || typeof Comm.planSelfCleanup !== "function") return 0;
+    if (!state.lastData.disc_golf) state.lastData.disc_golf = await api("/api/disc-golf");
+    const d = deskSelfData();
+    const plan = Comm.planSelfCleanup(d, Comm.selfNameSet(deskMeContext(), d.scores, d.savedPeople));
+    if (!plan.markMePeopleIds.length && !plan.scoreUpdates.length) return 0;
+    await api("/api/disc-golf/normalize-me", {
+      method: "POST",
+      body: JSON.stringify({ people_ids: plan.markMePeopleIds, scores: plan.scoreUpdates.map((u) => ({ id: u.id, player_name: u.player_name, team_members_json: u.team_members_json })) }),
+    });
+    state.lastData.disc_golf = await api("/api/disc-golf");
+    if (plan.scoreUpdates.length) toast(`Merged your other name into You (${plan.scoreUpdates.length} past score${plan.scoreUpdates.length === 1 ? "" : "s"}).`);
+    return plan.scoreUpdates.length;
+  }
+
   function openDiscRoundModal(existing = null) {
+    if (existing) return openDiscRoundModalImpl(existing);
+    deskNormalizeSelf().catch(() => 0).then(() => openDiscRoundModalImpl(null));
+  }
+
+  function openDiscRoundModalImpl(existing = null) {
+    // Me = ONE player. Any spelling of me (strict set) is "You"; two picks of me never make two rows.
+    const CommSelf = window.LifeLedgerCommunity;
+    const selfSetRm = deskSelfSet();
+    const isSelfRm = (nm) => (CommSelf && CommSelf.isSelfName ? CommSelf.isSelfName(nm, selfSetRm) : String(nm || "").trim().toLowerCase() === "you");
+    const samePlayerRm = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase() || (isSelfRm(a) && isSelfRm(b));
     const existingHasHoles = Boolean(existing && (existing.scores || []).some((sc) => (sc.hole_scores || "").trim().length > 0));
     let scoreMode = existingHasHoles ? "holes" : "quick";
     let holesCount = Math.max(1, Number((existing && existing.holes_count) || 18));
@@ -10053,10 +10111,12 @@
     })();
     const getTeamMemberPool = () => {
       const set = new Set();
+      const keys = new Set();
+      const addN = (x) => { const nm = isSelfRm(x) ? "You" : x; const k = nm.toLowerCase(); if (!keys.has(k)) { keys.add(k); set.add(nm); } };
       playersState.forEach((p) => {
-        String(p.name || "").split(/\s*\+\s*|\s+&\s+|\s+\/\s+/).map((x) => x.trim()).filter((x) => x && x.length >= 2).forEach((x) => set.add(x));
+        String(p.name || "").split(/\s*\+\s*|\s+&\s+|\s+\/\s+/).map((x) => x.trim()).filter((x) => x && (x.length >= 2 || isSelfRm(x))).forEach(addN);
       });
-      ((state.lastData.disc_golf && state.lastData.disc_golf.saved_people) || []).forEach((p) => { if (p.name) set.add(p.name); });
+      ((state.lastData.disc_golf && state.lastData.disc_golf.saved_people) || []).forEach((p) => { if (p.name) addN(p.name); });
       return Array.from(set);
     };
 
@@ -10229,7 +10289,7 @@
           ${(() => {
             const dgData = state.lastData.disc_golf || {};
             const cPresets = dgData.course_presets || [];
-            const pPresets = dgData.saved_people || [];
+            const pPresets = CommSelf && CommSelf.foldSelfPlayers ? CommSelf.foldSelfPlayers(dgData.saved_people || [], selfSetRm) : (dgData.saved_people || []);
             return `
               <div class="form-field full keep-basic">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
@@ -10241,7 +10301,7 @@
                 </div>
                 ${cPresets.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${cPresets.map((c, idx) => `<button type="button" class="btn btn-ghost btn-sm" data-dg-pick-course="${idx}">📍 ${V.esc(c.name)} (${c.holes_count}h / P${c.course_par})</button>`).join("")}</div>` : ""}
                 ${pPresets.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${pPresets.map((p) => {
-                  const inR = playersState.some((pl) => String(pl.name || "").trim().toLowerCase() === String(p.name).toLowerCase());
+                  const inR = playersState.some((pl) => samePlayerRm(pl.name, p.name));
                   return `<button type="button" class="btn ${inR ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-pick-person="${V.esc(p.name)}" data-dg-pick-me="${p.is_me ? 1 : 0}">👤 ${V.esc(p.name)}${p.is_me ? " ★" : ""}</button>`;
                 }).join("")}</div>` : `<span class="muted" style="font-size:11.5px">Save courses &amp; regular teammates once for 1-click rounds!</span>`}
               </div>`;
@@ -10355,12 +10415,12 @@
       form.querySelectorAll("[data-dg-pick-person]").forEach((b) => {
         b.onclick = () => {
           captureCurrent();
-          const nm = b.dataset.dgPickPerson;
-          const idx = playersState.findIndex((p) => String(p.name || "").trim().toLowerCase() === nm.toLowerCase());
+          const nm = isSelfRm(b.dataset.dgPickPerson) ? "You" : b.dataset.dgPickPerson;
+          const idx = playersState.findIndex((p) => samePlayerRm(p.name, nm));
           if (idx >= 0) {
             if (playersState.length > 1) playersState.splice(idx, 1);
           } else {
-            playersState.push({ name: nm, is_me: b.dataset.dgPickMe === "1", total_score: formMeta.course_par, aces: 0, birdies: 0, pars: 0, bogeys: 0, ob_strokes: 0, hole_scores: [...holePars] });
+            playersState.push({ name: nm, is_me: b.dataset.dgPickMe === "1" || nm === "You", total_score: formMeta.course_par, aces: 0, birdies: 0, pars: 0, bogeys: 0, ob_strokes: 0, hole_scores: [...holePars] });
           }
           renderRoundModal();
         };
@@ -10534,6 +10594,28 @@
       form.onsubmit = async (e) => {
         e.preventDefault();
         captureCurrent();
+        // Any spelling of me becomes "You" (solo rows and inside "A + B" teams); me on the card twice cannot be saved.
+        playersState.forEach((p) => {
+          const nm = String(p.name || "").trim();
+          if (!nm || !CommSelf || !CommSelf.isSelfName) return;
+          const youFor = (x) => (/\(\s*cali/i.test(x) ? "You (Cali)" : "You");
+          const parts = nm.split(/\s*\+\s*|\s+&\s+|\s+\/\s+/).map((x) => x.trim()).filter(Boolean);
+          if (parts.length >= 2) {
+            if (!parts.some((x) => isSelfRm(x))) return;
+            const seenT = new Set();
+            p.name = parts.map((x) => (isSelfRm(x) ? youFor(x) : x)).filter((x) => { const k = x.toLowerCase(); if (seenT.has(k)) return false; seenT.add(k); return true; }).join(" + ");
+            p.is_me = true;
+          } else if (isSelfRm(nm)) {
+            p.name = youFor(nm);
+            p.is_me = true;
+          }
+        });
+        const soloMe = playersState.filter((p) => String(p.name || "").trim() && (!CommSelf || !CommSelf.splitTeamNames || CommSelf.splitTeamNames(p.name).length < 2) && (p.is_me || isSelfRm(p.name)));
+        if (soloMe.length > 1) {
+          toast("You're on this card twice. Remove one of your rows (it can be renamed \"You\").", true);
+          renderRoundModal();
+          return;
+        }
         const submitPars = customPars ? holePars : Array.from({ length: holesCount }, () => 3);
         const payload = {
           course_name: formMeta.course_name.trim(),
@@ -20890,7 +20972,7 @@ Script.complete();`;
       const tid = Number(tag.id);
       const myProf = (state.lastData.community && state.lastData.community.my_profile) || {};
       const scs = (Array.isArray(tag.scores) ? tag.scores : []).map((sc) => ({
-        player_name: sc.is_recipient ? (myProf.display_name || sc.player_name) : (sc.is_me ? (tag.from_username || sc.player_name) : sc.player_name),
+        player_name: sc.is_recipient ? "You" : (sc.is_me ? (tag.from_username || sc.player_name) : sc.player_name),
         is_me: sc.is_recipient ? 1 : 0,
         total_score: Number(sc.total_score || 0),
         hole_scores: sc.hole_scores || "",
@@ -25944,7 +26026,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.9.2";
+      s.src = "/ai_assistant.js?v=13.9.3";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -30428,7 +30510,7 @@ Script.complete();`;
             try { CommIn.linkPlayer(_senderName, _senderM || { user_id: tag.from_user_id, username: tag.from_username || "", display_name: _senderName }); } catch (_) {}
           }
           const scs = rawScs.map((sc, idx) => ({
-            player_name: idx === _recIdx ? (myProf.display_name || sc.player_name) : (sc.is_me ? (_senderName || sc.player_name) : sc.player_name),
+            player_name: idx === _recIdx ? "You" : (sc.is_me ? (_senderName || sc.player_name) : sc.player_name),
             is_me: idx === _recIdx ? 1 : 0,
             total_score: Number(sc.total_score || 0),
             hole_scores: sc.hole_scores || "",
@@ -31828,12 +31910,15 @@ Script.complete();`;
               const pe = ensureHolePinEntry(idx);
               const lat = Math.round(pos.coords.latitude * 1e6) / 1e6;
               const lng = Math.round(pos.coords.longitude * 1e6) / 1e6;
-              if (kind === "tee") { pe.tee_lat = lat; pe.tee_lng = lng; toast(`Hole ${idx + 1} Tee GPS set!`); }
-              else { pe.positions[pe.active] = { ...(pe.positions[pe.active] || {}), lat, lng }; toast(`Hole ${idx + 1} Pin ${pe.active} GPS set!`); }
+              const accFt = Math.round((pos.coords.accuracy || 0) * 3.28084);
+              const weak = accFt > 49;   // worse than ~15 m: a desktop's location is often Wi-Fi based, so say so
+              const accTxt = accFt ? ` (±${accFt} ft${weak ? ", weak: check it on the map" : ""})` : "";
+              if (kind === "tee") { pe.tee_lat = lat; pe.tee_lng = lng; toast(`Hole ${idx + 1} Tee GPS set${accTxt}!`, weak); }
+              else { pe.positions[pe.active] = { ...(pe.positions[pe.active] || {}), lat, lng }; toast(`Hole ${idx + 1} Pin ${pe.active} GPS set${accTxt}!`, weak); }
               renderModal();
             },
             (err) => toast(err.message || "Could not get GPS fix — paste lat,lng from Google Maps instead.", true),
-            { enableHighAccuracy: true, timeout: 12000 }
+            { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
           );
         };
       });

@@ -5711,8 +5711,45 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True, "me_name": target_name, "mode": mode, "me_names": sorted(me_set)})
                     return
 
+                if path == "/api/disc-golf/normalize-me":
+                    # Applies the client's plan (static/community.js planSelfCleanup) so the account owner is ONE player ("You").
+                    # Only ids the client lists are touched; is_me is only ever SET here, never cleared.
+                    ppl_ids = [int(x) for x in (body.get("people_ids") or []) if str(x).lstrip("-").isdigit()]
+                    upd_in = body.get("scores") or []
+                    if not isinstance(upd_in, list):
+                        upd_in = []
+                    people_marked = 0
+                    scores_updated = 0
+                    for pid in ppl_ids:
+                        people_marked += conn.execute("UPDATE saved_people SET is_me = 1 WHERE id = ? AND is_active = 1 AND is_me = 0", (pid,)).rowcount
+                    for u in upd_in:
+                        if not isinstance(u, dict) or not str(u.get("id", "")).isdigit():
+                            continue
+                        new_name = " ".join(str(u.get("player_name") or "").split())
+                        if not new_name:
+                            continue
+                        tm_raw = u.get("team_members_json")
+                        if isinstance(tm_raw, list):
+                            tm_raw = json.dumps([str(x).strip() for x in tm_raw if str(x).strip()])
+                        if isinstance(tm_raw, str) and tm_raw.strip():
+                            try:
+                                if not isinstance(json.loads(tm_raw), list):
+                                    tm_raw = None
+                            except Exception:
+                                tm_raw = None
+                        else:
+                            tm_raw = None
+                        if tm_raw is not None:
+                            rc = conn.execute("UPDATE disc_golf_scores SET player_name = ?, is_me = 1, team_members_json = ? WHERE id = ?", (new_name, tm_raw, int(u["id"]))).rowcount
+                        else:
+                            rc = conn.execute("UPDATE disc_golf_scores SET player_name = ?, is_me = 1 WHERE id = ?", (new_name, int(u["id"]))).rowcount
+                        scores_updated += rc
+                    conn.commit()
+                    self._send_json({"ok": True, "people_marked": people_marked, "scores_updated": scores_updated})
+                    return
+
                 if path == "/api/disc-golf/cleanup/apply":
-                    del_ids = [int(x) for x in (body.get("delete_round_ids") or []) if str(x).isdigit()]
+                    del_ids =[int(x) for x in (body.get("delete_round_ids") or []) if str(x).isdigit()]
                     deleted = 0
                     for rid in del_ids:
                         conn.execute("DELETE FROM disc_golf_scores WHERE round_id = ?", (rid,))
@@ -5952,16 +5989,23 @@ class PulseHandler(BaseHTTPRequestHandler):
                         return
                     allow_dup = bool(body.get("allow_duplicates"))
                     me_player = (body.get("me_player") or "").strip().lower()
+                    def _canon_me(s: Any) -> str:
+                        # Same normaliser as /api/people: case, spacing and punctuation never make "Sam" and "sam." two people.
+                        return " ".join(re.sub(r"[^a-z0-9\s]+", " ", str(s or "").lower()).split())
                     me_aliases = {
-                        str(r["name"] or "").strip().lower()
+                        _canon_me(r["name"])
                         for r in conn.execute("SELECT name FROM saved_people WHERE is_active = 1 AND is_me = 1").fetchall()
-                        if str(r["name"] or "").strip()
+                        if _canon_me(r["name"])
                     }
                     if me_player:
-                        me_aliases.add(me_player)
+                        me_aliases.add(_canon_me(me_player))
+                    # The app also sends its strict self-name set (username, Social display name, a name my history flags as me).
+                    for extra_me in (body.get("me_aliases") or []) if isinstance(body.get("me_aliases"), list) else []:
+                        if _canon_me(extra_me):
+                            me_aliases.add(_canon_me(extra_me))
                     me_aliases.update({"you", "me"})
                     def _is_me_tok(tok: str) -> bool:
-                        return tok.strip().lower() in me_aliases
+                        return _canon_me(tok) in me_aliases
                     existing_keys = {
                         (r["date"], (r["course_name"] or "").strip().lower(), (r["layout"] or "").strip().lower())
                         for r in conn.execute("SELECT date, course_name, layout FROM disc_golf_rounds").fetchall()
@@ -6410,6 +6454,67 @@ class PulseHandler(BaseHTTPRequestHandler):
                                     s["ignore_missing"] = True
                         conn.execute("UPDATE disc_golf_rounds SET shot_log_json=? WHERE id=?", (json.dumps(shots), rid))
                         conn.commit()
+                    self._send_json({"ok": True, "shot_log_json": json.dumps(shots)})
+                    return
+
+                m_mv = re.fullmatch(r"/api/disc-golf/rounds/(\d+)/shots/move", path)
+                if m_mv:
+                    # Nudge ONE throw to where it really was (issue #139: the map's tap-to-move). Re-measures that hole's distances
+                    # the same way the live round does: from the previous positioned throw, else from the tee the client sends.
+                    import math as _math_mv
+                    rid = int(m_mv.group(1))
+                    row = conn.execute("SELECT shot_log_json FROM disc_golf_rounds WHERE id=?", (rid,)).fetchone()
+                    if not row:
+                        self._send_error("Round not found", 404)
+                        return
+                    try:
+                        shots = json.loads(row["shot_log_json"] or "[]")
+                    except Exception:
+                        shots = []
+                    idx = _to_int(body.get("idx"), -1)
+                    try:
+                        new_lat, new_lng = float(body.get("lat")), float(body.get("lng"))
+                    except (TypeError, ValueError):
+                        self._send_error("lat and lng are required")
+                        return
+                    if not (-90 <= new_lat <= 90 and -180 <= new_lng <= 180):
+                        self._send_error("lat/lng out of range")
+                        return
+                    if not isinstance(shots, list) or idx is None or idx < 0 or idx >= len(shots) or not isinstance(shots[idx], dict):
+                        self._send_error("Shot not found", 404)
+                        return
+                    shot = shots[idx]
+                    shot["lat"], shot["lng"] = round(new_lat, 6), round(new_lng, 6)
+                    for k in ("gps_low", "gps_acc_ft", "far_from_hole", "missing_tee_gps"):
+                        shot.pop(k, None)
+                    shot["gps_adjusted"] = True
+
+                    def _feet(a_lat: float, a_lng: float, b_lat: float, b_lng: float) -> int:
+                        r_e = 6371000.0
+                        p1, p2 = _math_mv.radians(a_lat), _math_mv.radians(b_lat)
+                        dp, dl = _math_mv.radians(b_lat - a_lat), _math_mv.radians(b_lng - a_lng)
+                        h = _math_mv.sin(dp / 2) ** 2 + _math_mv.cos(p1) * _math_mv.cos(p2) * _math_mv.sin(dl / 2) ** 2
+                        return int(round(r_e * 2 * _math_mv.atan2(_math_mv.sqrt(h), _math_mv.sqrt(1 - h)) * 3.28084))
+
+                    tee_in = body.get("tee") if isinstance(body.get("tee"), dict) else {}
+                    try:
+                        tee = (float(tee_in.get("lat")), float(tee_in.get("lng")))
+                    except (TypeError, ValueError):
+                        tee = None
+                    hole_no = shot.get("hole")
+                    prior: list[dict[str, Any]] = []
+                    for s2 in shots:
+                        if not isinstance(s2, dict) or s2.get("hole") != hole_no:
+                            continue
+                        if s2.get("lat") is not None and s2.get("lng") is not None and not s2.get("far_from_hole"):
+                            from_tee = bool(s2.get("is_practice") and (s2.get("lie") == "Tee Shot" or not any(not x.get("is_mulligan") for x in prior)))
+                            pg = next((x for x in reversed(prior) if not x.get("is_tree_reshoot") and not x.get("is_mulligan") and x.get("lat") is not None and x.get("lng") is not None), None)
+                            ref = tee if (from_tee or pg is None) else (float(pg["lat"]), float(pg["lng"]))
+                            if ref is not None:
+                                s2["dist_ft"] = _feet(ref[0], ref[1], float(s2["lat"]), float(s2["lng"]))
+                        prior.append(s2)
+                    conn.execute("UPDATE disc_golf_rounds SET shot_log_json=? WHERE id=?", (json.dumps(shots), rid))
+                    conn.commit()
                     self._send_json({"ok": True, "shot_log_json": json.dumps(shots)})
                     return
 
