@@ -364,69 +364,37 @@ def _build_category_suggestions(
     txns: list[dict[str, Any]],
     dismissed: set[tuple[str, str]],
 ) -> list[dict[str, Any]]:
-    rules = load_rules(conn)
-    merchant_cats: dict[str, Counter[str]] = defaultdict(Counter)
-    for tx in txns:
-        if tx.get("is_transfer"):
-            continue
-        cat = str(tx.get("category") or "").strip()
-        if cat.lower() in UNCATEGORIZED_LABELS:
-            continue
-        key, _ = _norm_merchant(tx)
-        if key:
-            merchant_cats[key][cat] += 1
+    from .category_matcher import build_merchant_profiles, load_category_rules, suggest_for_tx
 
-    learned: dict[str, tuple[str, str, int]] = {}
-    for key, cnt in merchant_cats.items():
-        top_cat, top_n = cnt.most_common(1)[0]
-        total = sum(cnt.values())
-        if top_n >= 2 and (top_n / total) >= 0.75:
-            conf = "high" if (top_n >= 3 and (top_n / total) >= 0.85) else "medium"
-            learned[key] = (top_cat, conf, top_n)
-
+    rules = load_category_rules(conn, include_disabled=False)
+    profiles = build_merchant_profiles(txns)
     suggestions: list[dict[str, Any]] = []
     for tx in txns:
-        if tx.get("is_transfer"):
+        sug = suggest_for_tx(tx, rules, profiles, allow_already_categorized=False)
+        if not sug:
             continue
-        if int(tx.get("manual_override") or 0) == 1:
-            continue
-        cur_cat = str(tx.get("category") or "").strip()
-        if cur_cat.lower() not in UNCATEGORIZED_LABELS:
-            continue
-        desc = str(tx.get("description") or tx.get("merchant") or "")
-        key, disp = _norm_merchant(tx)
-        sug_cat = ""
-        conf = ""
-        reason = ""
-
-        if rules:
-            r_cat, _, _ = apply_rules(desc, rules, fallback_cat="", default_type=str(tx.get("type") or "expense"))
-            if r_cat and r_cat.lower() not in UNCATEGORIZED_LABELS:
-                sug_cat = r_cat
-                conf = "high"
-                reason = "Matches category rule"
-        if not sug_cat and key in learned:
-            sug_cat, conf, top_n = learned[key]
-            reason = f"{top_n} past '{disp}' txns"
-        if not sug_cat:
-            continue
-        fp = _fp("cat_suggest", tx.get("id"), sug_cat)
+        fp = _fp("cat_suggest", sug["transaction_id"], sug["suggested_category"])
         if ("cat_suggest", fp) in dismissed:
             continue
         suggestions.append({
             "kind": "cat_suggest",
             "fingerprint": fp,
-            "transaction_id": int(tx.get("id") or 0),
-            "date": str(tx.get("date") or ""),
-            "description": str(tx.get("description") or ""),
-            "merchant": disp,
-            "amount": round(abs(float(tx.get("amount") or 0)), 2),
-            "current_category": cur_cat or "Other",
-            "suggested_category": sug_cat,
-            "confidence": conf,
-            "reason": reason,
+            "transaction_id": sug["transaction_id"],
+            "date": sug["date"],
+            "description": sug["description"],
+            "merchant": sug["merchant"],
+            "amount": sug["amount"],
+            "current_category": sug["current_category"],
+            "suggested_category": sug["suggested_category"],
+            "confidence": sug["confidence"],
+            "reason": sug["reason"],
+            "source": sug.get("source") or "",
+            "rule_id": sug.get("rule_id"),
+            "budget_line_id": sug.get("budget_line_id"),
+            "suggested_pattern": sug.get("suggested_pattern") or "",
         })
-    suggestions.sort(key=lambda x: (0 if x["confidence"] == "high" else 1, x["date"]))
+    conf_order = {"high": 0, "medium": 1, "low": 2}
+    suggestions.sort(key=lambda x: (conf_order.get(x["confidence"], 2), x["date"]))
     return suggestions[:100]
 
 

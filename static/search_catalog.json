@@ -189,12 +189,42 @@
     },
     {
       "key": "goals",
-      "label": "Goals & Plans",
+      "label": "Budget & Goals",
       "icon": "◎",
       "group": "money",
       "default_on": true,
       "order": 13,
       "sources": [
+        {
+          "table": "budget_lines",
+          "title": [
+            "name"
+          ],
+          "fields": {
+            "category": 2,
+            "section": 1,
+            "notes": 1
+          },
+          "gate": {
+            "sec": [
+              "goals"
+            ]
+          },
+          "sub": [
+            "category",
+            "section"
+          ],
+          "order": "name ASC",
+          "nav": {
+            "view": "goals"
+          },
+          "m": {
+            "tab": "goals",
+            "nav": {
+              "tab": "goals"
+            }
+          }
+        },
         {
           "table": "goals",
           "title": [

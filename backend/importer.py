@@ -471,15 +471,28 @@ def load_rules(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return [dict(r) for r in conn.execute("SELECT * FROM category_rules ORDER BY priority DESC, id ASC").fetchall()]
 
 
-def apply_rules(description: str, rules: list[dict[str, Any]], fallback_cat: str = "", default_type: str = "expense") -> tuple[str, str, int]:
-    low = (description or "").lower()
-    for r in rules:
-        pat = (r.get("pattern") or "").lower().strip()
-        if pat and pat in low:
-            cat = r["category"]
-            tp = r.get("tx_type") or default_type
-            ded = int(r.get("is_tax_deductible") or 0)
-            return cat, tp, ded
+def apply_rules(
+    description: str,
+    rules: list[dict[str, Any]],
+    fallback_cat: str = "",
+    default_type: str = "expense",
+    *,
+    merchant: str = "",
+    account_id: int | None = None,
+    amount: float = 0.0,
+) -> tuple[str, str, int]:
+    if rules:
+        from .category_matcher import match_rules_for_tx
+        matched = match_rules_for_tx(
+            description=description or "",
+            merchant=merchant or "",
+            rules=rules,
+            tx_type=default_type or "expense",
+            account_id=account_id,
+            amount=amount,
+        )
+        if matched:
+            return matched["category"], (matched["tx_type"] or default_type), int(matched["is_tax_deductible"] or 0)
     return (fallback_cat or ("Other Income" if default_type == "income" else "Other")), default_type, 0
 
 

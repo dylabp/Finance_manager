@@ -160,7 +160,7 @@
     subscriptions: ["Subscriptions & Bills", () => "Auto-renewals, recurring bills & automatic account pulls"],
     credit: ["Credit Monitoring", () => "Manual Equifax, Experian & TransUnion tracking + utilization targets"],
     accounts: ["Accounts & Debts", () => "Checking, savings, deposits, credit cards, Pay in 4s & loans"],
-    goals: ["Goals", () => "Custom savings goals, fun items & target pace calculator"],
+    goals: ["Budget & Goals", () => "Unified monthly budget, goals, debt targets, Excel import & smart transaction assignment"],
     school: ["School", () => ({
       overview: "Deadlines, today's classes, grades & degree progress",
       assignments: "Track homework, exams & projects by class, priority & due date",
@@ -3743,7 +3743,6 @@
         const hasDet = state.meta.settings.exp_smart_detectors_enabled === "true";
         let tab = state.txTab;
         if (tab === "bills" && !hasBills) tab = "ledger";
-        if (tab === "detectors" && !hasDet) tab = "ledger";
         if (!["ledger", "bills", "import", "detectors"].includes(tab)) tab = "ledger";
         state.txTab = tab;
         const [txData, accData, subs] = await Promise.all([
@@ -3756,17 +3755,19 @@
         state.lastData.subscriptions = subs;
         const hubHead = V.renderTxHubHeader(txData, subs, state, { bills: hasBills, detectors: hasDet });
         if (tab === "bills") {
-          content.innerHTML = hubHead + V.renderModuleModeStrip("subscriptions", subs, state) + V.renderSubscriptions(subs, state);
+          content.innerHTML = hubHead + '<div id="bills-inline-detectors"></div>' + V.renderModuleModeStrip("subscriptions", subs, state) + V.renderSubscriptions(subs, state);
           requestAnimationFrame(() => {
             drawSubscriptionCharts(subs);
             wireSubscriptionUI();
+            if (window.LLBudgetGoals) window.LLBudgetGoals.mountInlineStrip(document.getElementById("bills-inline-detectors"), "bills", api, toast, renderCurrentView);
           });
         } else if (tab === "detectors") {
           content.innerHTML = hubHead + '<div id="tx-hub-detectors"></div>';
           renderSmartDetectorsInto(document.getElementById("tx-hub-detectors"));
         } else {
-          content.innerHTML = hubHead + V.renderTransactions(txData, state.accounts, state.meta.categories, state);
+          content.innerHTML = hubHead + '<div id="ledger-inline-detectors"></div>' + V.renderTransactions(txData, state.accounts, state.meta.categories, state);
           bindTransactionViewEvents();
+          if (window.LLBudgetGoals) window.LLBudgetGoals.mountInlineStrip(document.getElementById("ledger-inline-detectors"), "ledger", api, toast, renderCurrentView);
         }
       } else if (state.view === "accounts") {
         // Accounts & Debts = tabs Accounts · Credit (Credit follows its own on/off switch; its data is never touched)
@@ -3781,13 +3782,19 @@
           const data = await api("/api/accounts");
           state.accounts = data.accounts;
           state.lastData.accounts = data;
-          content.innerHTML = V.renderAcctHubHeader(state, { credit: hasCredit }) + V.renderAccounts(data, state);
+          content.innerHTML = V.renderAcctHubHeader(state, { credit: hasCredit }) + '<div id="accounts-inline-detectors"></div>' + V.renderAccounts(data, state);
+          if (window.LLBudgetGoals) window.LLBudgetGoals.mountInlineStrip(document.getElementById("accounts-inline-detectors"), "accounts", api, toast, renderCurrentView);
         }
       } else if (state.view === "goals") {
-        const [data, accRes] = await Promise.all([api("/api/goals"), api("/api/accounts")]);
-        state.accounts = accRes.accounts;
-        state.lastData.goals = data;
-        content.innerHTML = V.renderModuleModeStrip("goals", data, state) + V.renderGoals(data);
+        if (window.LLBudgetGoals) {
+          content.innerHTML = `<div id="budget-goals-root"></div>`;
+          await window.LLBudgetGoals.renderInto(document.getElementById("budget-goals-root"), { api, state, toast, openModal, closeModal, rerender: renderCurrentView });
+        } else {
+          const [data, accRes] = await Promise.all([api("/api/goals"), api("/api/accounts")]);
+          state.accounts = accRes.accounts;
+          state.lastData.goals = data;
+          content.innerHTML = V.renderModuleModeStrip("goals", data, state) + V.renderGoals(data);
+        }
       } else if (state.view === "school") {
         // One app, tabs: Overview · Homework · Schedule · Classes · Grades · Degree · Study & Labs · Costs & Aid
         const hwTab = state.schoolTab === "assignments";
@@ -13136,8 +13143,9 @@
         applyRulesBtn.disabled = true;
         applyRulesBtn.textContent = "↻ Applying...";
         try {
-          const res = await api("/api/rules/apply-all", { method: "POST", body: "{}" });
-          toast(`Applied rules: updated ${res.updated_count} of ${res.scanned_count} transaction(s)!`);
+          const res = await api("/api/rules/apply-all", { method: "POST", body: JSON.stringify({ respect_manual: true }) });
+          const skipTxt = (res.skipped_manual || res.skipped_locked) ? ` (kept ${res.skipped_manual || 0} manual, ${res.skipped_locked || 0} locked)` : "";
+          toast(`Applied rules: updated ${res.updated_count} of ${res.scanned_count} transaction(s)${skipTxt}.`);
           renderCurrentView();
         } catch (err) {
           toast(err.message, true);

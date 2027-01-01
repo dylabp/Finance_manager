@@ -316,7 +316,8 @@ class BackupRoundTrip(_Http):
         payload = db.export_full_backup()
         for t in ("shopping_prices", "shopping_trips"):
             self.assertIn(t, payload["tables"])
-        self.assertEqual(payload["schema_version"], 37)
+        self.assertGreaterEqual(payload["schema_version"], 37)
+        self.assertIn("budget_lines", payload["tables"])
         item = payload["tables"]["shopping_items"][0]
         self.assertEqual((item["taxable"], item["upc"], item["product_url"]), (0, "012345", "https://example.com/tea"))
         with db.get_conn() as conn:

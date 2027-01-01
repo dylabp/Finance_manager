@@ -318,6 +318,19 @@ def _shop_taxable(raw: Any, default: int = 1) -> int:
         return default
     return 0 if str(raw).strip().lower() in ("0", "false", "no", "off") else 1
 from .stride_import import commit_stride_import, preview_stride_import
+from .budget_engine import (
+    compute_budget_dashboard,
+    delete_budget_line,
+    set_month_override,
+    sync_sources_into_budget,
+    upsert_budget_line,
+)
+from .budget_xlsx import commit_xlsx_import, preview_xlsx_import
+from .category_matcher import (
+    apply_rules_safe,
+    assign_transaction_and_learn,
+    upsert_rule as upsert_category_rule,
+)
 from .subscriptions import charge_subscription_now, process_due_subscriptions
 from .sync_local import (
     apply_remote_snapshot,
@@ -983,6 +996,19 @@ class PulseHandler(BaseHTTPRequestHandler):
 
                 if path == "/api/goals":
                     self._send_json(compute_goals(conn))
+                    return
+
+                if path == "/api/budget-plan":
+                    yr_raw = qs.get("year")
+                    mo_raw = qs.get("month")
+                    yr = _to_int(yr_raw) if yr_raw and str(yr_raw).isdigit() else None
+                    if mo_raw in (None, "", "year", "all", "total"):
+                        mo = None
+                    elif str(mo_raw).isdigit():
+                        mo = max(1, min(12, int(mo_raw)))
+                    else:
+                        mo = dt.date.today().month
+                    self._send_json(compute_budget_dashboard(conn, year=yr, month=mo))
                     return
 
                 if path == "/api/trends/data":
@@ -2849,27 +2875,80 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/rules/apply-all":
-                    rules_rows = [dict(r) for r in conn.execute("SELECT * FROM category_rules ORDER BY priority DESC, id ASC").fetchall()]
-                    tx_rows = [dict(r) for r in conn.execute("SELECT id, merchant, description, category, type, is_tax_deductible FROM transactions").fetchall()]
-                    updated = 0
-                    for tx in tx_rows:
-                        hay = f"{tx.get('merchant') or ''} {tx.get('description') or ''}".lower()
-                        for r in rules_rows:
-                            pat = (r.get("pattern") or "").strip().lower()
-                            if not pat or pat not in hay:
-                                continue
-                            new_cat = r["category"]
-                            new_type = r["tx_type"] or tx["type"]
-                            new_ded = 1 if r["is_tax_deductible"] else tx["is_tax_deductible"]
-                            if new_cat != tx["category"] or new_type != tx["type"] or new_ded != tx["is_tax_deductible"]:
-                                conn.execute(
-                                    "UPDATE transactions SET category=?, type=?, is_tax_deductible=? WHERE id=?",
-                                    (new_cat, new_type, new_ded, tx["id"]),
-                                )
-                                updated += 1
-                            break
-                    conn.commit()
-                    self._send_json({"ok": True, "scanned_count": len(tx_rows), "updated_count": updated})
+                    res = apply_rules_safe(
+                        conn,
+                        only_uncategorized=bool(body.get("only_uncategorized", False)),
+                        respect_manual=bool(body.get("respect_manual", True)),
+                        include_learned=bool(body.get("include_learned", False)),
+                        min_confidence=str(body.get("min_confidence") or "medium"),
+                        dry_run=bool(body.get("dry_run", False)),
+                    )
+                    self._send_json(res)
+                    return
+
+                if path == "/api/budget-plan/lines":
+                    try:
+                        row = upsert_budget_line(conn, body)
+                        self._send_json({"ok": True, "line": row, "id": row.get("id")}, 201)
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                m_bl_ov = re.fullmatch(r"/api/budget-plan/lines/(\d+)/override", path)
+                if m_bl_ov:
+                    try:
+                        res = set_month_override(conn, int(m_bl_ov.group(1)), str(body.get("ym") or ""), body.get("amount"))
+                        self._send_json(res)
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/budget-plan/sync-sources":
+                    kind = str(body.get("kind") or "all").strip().lower()
+                    self._send_json(sync_sources_into_budget(conn, kind))
+                    return
+
+                if path == "/api/budget-plan/import/preview":
+                    import base64 as _b64
+                    raw_b64 = str(body.get("data_base64") or "").strip()
+                    fname = str(body.get("filename") or "budget.xlsx").strip()[:120]
+                    if not raw_b64:
+                        self._send_error("No Excel file data provided.", 400)
+                        return
+                    try:
+                        if "," in raw_b64 and raw_b64.startswith("data:"):
+                            raw_b64 = raw_b64.split(",", 1)[1]
+                        xlsx_bytes = _b64.b64decode(raw_b64)
+                        self._send_json(preview_xlsx_import(conn, xlsx_bytes, fname))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                if path == "/api/budget-plan/import/commit":
+                    try:
+                        self._send_json(commit_xlsx_import(conn, body))
+                    except Exception as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                m_tx_asg = re.fullmatch(r"/api/transactions/(\d+)/assign", path)
+                if m_tx_asg:
+                    try:
+                        bl_raw = body.get("budget_line_id")
+                        bl_id = int(bl_raw) if str(bl_raw or "").isdigit() else None
+                        res = assign_transaction_and_learn(
+                            conn,
+                            int(m_tx_asg.group(1)),
+                            category=str(body.get("category") or ""),
+                            budget_line_id=bl_id,
+                            remember_rule=bool(body.get("remember_rule", False)),
+                            match_type=str(body.get("match_type") or "contains"),
+                            pattern=str(body.get("pattern") or ""),
+                            apply_similar=bool(body.get("apply_similar", False)),
+                        )
+                        self._send_json(res)
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
                     return
 
                 if path == "/api/system/client-error":
@@ -8134,17 +8213,11 @@ class PulseHandler(BaseHTTPRequestHandler):
                     return
 
                 if path == "/api/rules":
-                    pat = (body.get("pattern") or "").strip().lower()
-                    cat = (body.get("category") or "Other").strip()
-                    if not pat:
-                        self._send_error("Keyword pattern is required")
-                        return
-                    cur = conn.execute(
-                        "INSERT INTO category_rules (pattern, category, tx_type, is_tax_deductible, priority) VALUES (?, ?, ?, ?, ?)",
-                        (pat, cat, body.get("tx_type") or "", 1 if body.get("is_tax_deductible") else 0, _to_int(body.get("priority"), 50)),
-                    )
-                    conn.commit()
-                    self._send_json({"id": cur.lastrowid, "ok": True}, 201)
+                    try:
+                        row = upsert_category_rule(conn, body)
+                        self._send_json({"id": row.get("id"), "rule": row, "ok": True}, 201)
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
                     return
 
                 if path == "/api/budgets":
@@ -9240,6 +9313,24 @@ class PulseHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True})
                     return
 
+                m_bl_put = re.fullmatch(r"/api/budget-plan/lines/(\d+)", path)
+                if m_bl_put:
+                    try:
+                        row = upsert_budget_line(conn, body, line_id=int(m_bl_put.group(1)))
+                        self._send_json({"ok": True, "line": row})
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
+                m_rule_put = re.fullmatch(r"/api/rules/(\d+)", path)
+                if m_rule_put:
+                    try:
+                        row = upsert_category_rule(conn, body, rule_id=int(m_rule_put.group(1)))
+                        self._send_json({"ok": True, "rule": row})
+                    except ValueError as exc:
+                        self._send_error(str(exc), 400)
+                    return
+
                 m = re.fullmatch(r"/api/goals/(\d+)", path)
                 if m:
                     gid = int(m.group(1))
@@ -9553,6 +9644,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                         conn.execute("UPDATE category_rules SET category=? WHERE category=?", (new_name, old["name"]))
                         conn.execute("UPDATE subscriptions SET category=? WHERE category=?", (new_name, old["name"]))
                         conn.execute("UPDATE budgets SET category=? WHERE category=?", (new_name, old["name"]))
+                        conn.execute("UPDATE budget_lines SET category=? WHERE category=?", (new_name, old["name"]))
                     if body.get("weekly_budget") not in (None, "") and _to_float(body.get("weekly_budget")) > 0:
                         conn.execute(
                             "INSERT INTO budgets (category, weekly_limit) VALUES (?, ?) ON CONFLICT(category) DO UPDATE SET weekly_limit=excluded.weekly_limit",
@@ -11073,6 +11165,7 @@ class PulseHandler(BaseHTTPRequestHandler):
                     (r"/api/ira-contributions/(\d+)", "ira_contributions"),
                     (r"/api/rules/(\d+)", "category_rules"),
                     (r"/api/budgets/(\d+)", "budgets"),
+                    (r"/api/budget-plan/lines/(\d+)", "budget_lines"),
                 ]
                 m_slog_d = re.fullmatch(r"/api/supplements/log/(\d+)", path)
                 if m_slog_d:

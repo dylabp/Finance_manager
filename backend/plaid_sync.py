@@ -1077,7 +1077,14 @@ def normalize_plaid_transaction(
         tx_type = "payment" if is_liab else "income"
     amt = round(abs(raw_amt), 2)
     fallback_cat = "Income" if tx_type == "income" else ("Credit Card Payment" if tx_type == "payment" else "Other")
-    cat, _, _ = apply_rules(f"{desc} {merchant} {raw_desc}", rules, fallback_cat=fallback_cat, default_type=tx_type)
+    cat, _, _ = apply_rules(
+        f"{desc} {merchant} {raw_desc}",
+        rules,
+        fallback_cat=fallback_cat,
+        default_type=tx_type,
+        merchant=merchant,
+        amount=amt,
+    )
     return {
         "external_id": f"plaid:{ext_id}",
         "date": tx_date,

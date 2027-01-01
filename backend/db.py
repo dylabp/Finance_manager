@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 APP_VERSION = "13.9.7"
-SCHEMA_VERSION = 37
+SCHEMA_VERSION = 38
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
 DATA_DIR = Path(_env_data_dir).expanduser().resolve() if _env_data_dir else (PROJECT_ROOT / "data")
@@ -448,6 +448,10 @@ DEFAULT_SETTINGS = {
     "exp_auto_alert_reminders": "false",
     "exp_cash_advance_mode": "review",
     "cash_advance_keywords": "",
+    "budget_shift_late_income": "false",
+    "budget_shift_late_income_day": "21",
+    "budget_savings_rate_mode": "allocated",
+    "budget_starting_year": "2026",
     "dev_plans_tab_enabled": "false",
     "dev_github_token": "",
     "auto_update_main_enabled": "false",
@@ -2830,6 +2834,46 @@ def init_db(seed_demo_if_new: bool = True) -> None:
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_is_transfer ON transactions(is_transfer)")
 
+        # Unified Budget & Goals: additive `budget_lines` table (keeps legacy `budgets` intact)
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS budget_lines (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                section TEXT NOT NULL DEFAULT 'variable_expense',
+                category TEXT NOT NULL DEFAULT '',
+                monthly_target REAL NOT NULL DEFAULT 0,
+                month_overrides_json TEXT NOT NULL DEFAULT '{}',
+                linked_goal_id INTEGER,
+                linked_account_id INTEGER,
+                linked_subscription_id INTEGER,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                sort_order INTEGER NOT NULL DEFAULT 50,
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (linked_goal_id) REFERENCES goals(id) ON DELETE SET NULL,
+                FOREIGN KEY (linked_account_id) REFERENCES accounts(id) ON DELETE SET NULL,
+                FOREIGN KEY (linked_subscription_id) REFERENCES subscriptions(id) ON DELETE SET NULL
+            )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_budget_lines_sec ON budget_lines(section)")
+
+        # Enhanced auto-categorization columns on `category_rules` (additive; old rows keep defaults)
+        cr_cols = {r["name"] for r in conn.execute("PRAGMA table_info(category_rules)").fetchall()}
+        for col_name, col_def in (
+            ("match_type", "TEXT NOT NULL DEFAULT 'contains'"),
+            ("account_id", "INTEGER"),
+            ("min_amount", "REAL"),
+            ("max_amount", "REAL"),
+            ("budget_line_id", "INTEGER"),
+            ("source", "TEXT NOT NULL DEFAULT 'manual'"),
+            ("hit_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("last_hit_at", "TEXT DEFAULT ''"),
+            ("enabled", "INTEGER NOT NULL DEFAULT 1"),
+        ):
+            if col_name not in cr_cols:
+                conn.execute(f"ALTER TABLE category_rules ADD COLUMN {col_name} {col_def}")
+
         # Ensure default settings exist
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute(
@@ -2907,7 +2951,7 @@ NON_ESSENTIAL_SECTION_TABLES: dict[str, tuple[str, ...]] = {
     "credit": ("credit_scores",),
     "investments": ("holdings", "ira_contributions"),
     "k401": ("four01k_contributions", "four01k_holdings"),
-    "goals": ("goals",),
+    "goals": ("goals", "budget_lines"),
     "spark": ("spark_entries",),
     "paystubs": ("paystubs", "jobs"),
     "work_schedule": ("work_shifts", "work_time_off"),
@@ -3208,6 +3252,7 @@ def clear_all_data(reset_demo_flag: bool = True) -> None:
             "paystubs",
             "jobs",
             "goals",
+            "budget_lines",
             "holding_price_history",
             "holdings",
             "ira_contributions",
@@ -3407,6 +3452,7 @@ BACKUP_TABLES = [
     "category_rules",
     "categories",
     "budgets",
+    "budget_lines",
     "balance_snapshots",
     "import_logs",
     "vault_config",

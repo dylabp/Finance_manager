@@ -6829,7 +6829,14 @@ window.PulseViews = (function () {
             </div>
           </div>
           <form id="rule-add-form" class="filter-bar">
-            <input name="pattern" placeholder="Keyword (e.g. walmart spark, shell)" required />
+            <input name="pattern" placeholder="Keyword or pattern (e.g. walmart spark, shell)" required />
+            <select name="match_type" title="How to match the pattern">
+              <option value="contains">Contains</option>
+              <option value="word">Whole word</option>
+              <option value="starts_with">Starts with</option>
+              <option value="exact">Exact merchant</option>
+              <option value="regex">Regex</option>
+            </select>
             <select name="category">${catList.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("")}</select>
             <select name="tx_type">
               <option value="">Auto type from +/-</option>
@@ -6838,6 +6845,8 @@ window.PulseViews = (function () {
               <option value="payment">payment</option>
               <option value="investment">investment</option>
             </select>
+            <input name="min_amount" type="number" step="0.01" min="0" placeholder="Min $" style="width:82px" />
+            <input name="max_amount" type="number" step="0.01" min="0" placeholder="Max $" style="width:82px" />
             <label class="checkbox-row"><input type="checkbox" name="is_tax_deductible" /> Tax deductible</label>
             <button type="submit" class="btn btn-primary btn-sm">+ Add Rule</button>
           </form>
@@ -19863,7 +19872,7 @@ window.PulseViews = (function () {
       ["categories", "🏷", "Categories"],
       ["category_rules", "⚙", "Auto-Categorization Rules"],
       ["balance_snapshots", "📸", "Balance Snapshots"],
-      ["goals", "◎", "Savings Goals"],
+      ["goals", "◎", "Budget & Goals"],
     ]},
     { group: "Bills, Subscriptions & Credit", items: [
       ["subscriptions", "↻", "Subscriptions & Bills"],
