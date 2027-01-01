@@ -2950,13 +2950,13 @@ window.PulseViews = (function () {
       accessibility: ["accessible", "accessibility", "text size", "font scale", "high contrast", "focus outline", "reduce motion", "simple hints", "hide charts", "clutter preset", "ultra clean", "balanced", "power user", "ui", "density", "labels", "badges"],
       modes: ["mode", "modes", "simple", "basic", "advanced", "analyst", "simple mode", "basic mode", "advanced mode", "analyst mode", "visible depth modes", "data depth", "detail depth", "complexity", "4 modes", "beginner", "expert", "power user", "enable analyst", "disable analyst", "mode switcher"],
       search: ["global search", "search bar", "search scope", "search categories", "search tabs", "what is searched", "include finished", "ctrl+k", "command palette", "search everything"],
-      home: ["home", "home screen", "home tiles", "launcher", "app launcher", "icon hub", "shortcuts", "sub shortcuts", "pin", "pinned", "start page", "default view", "startup view", "simple home"],
+      home: ["home", "home screen", "home tiles", "launcher", "app launcher", "icon hub", "shortcuts", "sub shortcuts", "pin", "pinned", "start page", "default view", "startup view", "simple home", "sidebar items", "hide sidebar item", "show sidebar item", "edit home", "rearrange"],
       ai: ["ai", "ai assistant", "assistant", "ollama", "local model", "api key", "openai", "claude", "anthropic", "llm", "chat", "opt in", "enable ai", "privacy ai", "blocked domains"],
       plugins: ["plugin", "plugins", "add-on", "addon", "extension", "private", "custom", "plugins folder", "loader"],
       general_modules: ["optional modules", "modules", "cycle tracker", "period tracker", "diet tracker", "wrapped", "year in review", "smart forms", "form fields", "saved suggestions", "autocomplete", "previews", "protect manual", "sync overwrite"],
       disc_golf: ["disc golf", "live round", "essentials", "gps", "scramble", "tee", "pin", "basket", "made in basket", "shot tracker", "mulligan", "water hazard", "provisional", "bag", "flight", "throw style", "courses", "social friend", "send rounds", "udisc"],
       look_sections: ["look per app", "look per section", "section layout", "section color", "accent", "layout per section", "wizard", "customize app"],
-      sidebar_style: ["sidebar color", "rename", "nav color", "icon color", "custom names", "menu names", "accent dot"],
+      sidebar_style: ["sidebar color", "rename", "nav color", "icon color", "custom names", "menu names", "accent dot", "sidebar items", "hide sidebar item", "show sidebar item"],
       icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png", "pwa icon", "server icon", "sync theme"],
       general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches", "cycle tracker", "period tracker", "diet tracker", "nutrition", "wrapped", "year in review", "smart forms", "form fields", "protect manual", "sync overwrite", "saved suggestions", "autocomplete", "smart detector", "recurring", "auto recognize", "loan payment", "medications", "titration", "dose change", "glp-1", "taper", "supplements", "hydration", "water bottle"],
       region_setup: ["setup hub", "finish setup", "get started", "getting started", "status", "configured", "not set up", "needs attention", "connect", "wizard", "checklist", "new user", "region", "regional", "units", "locale", "country", "currency", "euro", "gbp", "cad", "jpy", "miles", "kilometers", "km", "pounds", "kg", "celsius", "fahrenheit", "timezone", "date format", "time format", "12h", "24h", "number format", "guided setup", "setup studio", "tour", "onboarding", "per section", "section layout", "section color"],
@@ -3142,7 +3142,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.9.6")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.9.7")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -3511,7 +3511,7 @@ window.PulseViews = (function () {
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <div class="card-title">🧩 App Layouts <span class="beta-pill">v2.0</span></div>
+              <div class="card-title">🧩 App Layout</div>
               <div class="card-subtitle">Completely change how you navigate LifeLedger — every layout honors your disabled sections and theme</div>
             </div>
           </div>
@@ -3538,7 +3538,7 @@ window.PulseViews = (function () {
         <details class="card mb-16 ll-clean-details" style="border-left:4px solid var(--green)">
           <summary>
             <div>
-              <div class="card-title" style="margin:0">📐 Custom Layout Editor <span class="badge badge-neutral">Optional</span></div>
+              <div class="card-title" style="margin:0">📐 Grid &amp; Display <span class="badge badge-neutral">Optional</span></div>
               <div class="card-subtitle" style="margin-top:2px">Grid columns, card gap/padding overrides &amp; saved named layout presets</div>
             </div>
             <span class="ll-clean-details-chev">Customize ▾</span>
@@ -3795,21 +3795,21 @@ window.PulseViews = (function () {
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
               <div class="card-title">🏠 Home Screen</div>
-              <div class="card-subtitle">Your Home shows the apps you use. Rearrange tiles, make folders and pin single tabs there.</div>
+              <div class="card-subtitle">Your Home shows the apps you use. Rearrange tiles, make folders and pin single tabs there. In <strong>Edit Home</strong> you can also drag and hide sidebar items.</div>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-home-open-apps">Open Home Apps →</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-home-open-apps">Open Home Apps →</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-home-sub-shortcuts" title="Give a tab inside an app (Meds, Cycle, Routines…) its own Home tile or sidebar entry. Off by default.">📌 Shortcuts to single tabs…</button>
+            </div>
           </div>
-          <div class="muted" style="font-size:12px;line-height:1.55">On the Home screen tap <strong>Edit Home</strong> to drag tiles, rename or recolor them and create groups.</div>
         </div>
-        <div class="card mb-16">
-          <div class="card-header"><div><div class="card-title">📌 Shortcuts to single tabs</div><div class="card-subtitle">Give a tab inside an app (Meds, Cycle, Routines…) its own Home tile or sidebar entry. Off by default.</div></div></div>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-home-sub-shortcuts">Choose shortcuts…</button>
-        </div>
+        ${renderSidebarItemsCard(settings)}
         <div class="card">
           <div class="card-header"><div><div class="card-title">Where else?</div></div></div>
           <div class="muted" style="font-size:12px;line-height:1.7">
             <button type="button" class="link-btn" data-settings-tab="general">General &amp; Switches</button> — the page that opens when the app starts.<br>
             <button type="button" class="link-btn" data-settings-tab="layouts">App Layout</button> — Home Icon Hub, sidebar, top bar or dock.<br>
+            <button type="button" class="link-btn" data-settings-tab="sidebar_style">Sidebar</button> — position, headers, names, icons and colors.<br>
             <button type="button" class="link-btn" data-settings-tab="apps">Apps &amp; Modules</button> — which apps appear at all.
           </div>
         </div>`
@@ -3826,16 +3826,18 @@ window.PulseViews = (function () {
               { id: "money", label: "Money" },
               { id: "work", label: "Work & Taxes" },
               { id: "health", label: "Health & Fitness" },
-              { id: "school", label: "School & Life" },
+              { id: "sports", label: "Sports & Activities" },
+              { id: "school", label: "School" },
+              { id: "vehicles", label: "Vehicles" },
               { id: "tools", label: "Tools & Security" },
               { id: "system", label: "System" },
-            ];
+            ]; // keep in step with DEFAULT_SB_HEADERS in app.js
             const headers = Array.isArray(sbLayout.headers) && sbLayout.headers.length ? sbLayout.headers : DEFAULT_HDRS;
             const assignments = sbLayout.assignments || {};
             const parents = sbLayout.parents || {};
             const customItems = Array.isArray(sbLayout.custom_items) ? sbLayout.custom_items : [];
             const side = settings.sidebar_side === "right" ? "right" : "left";
-            const DEFAULT_SG = ["Appearance", "Workspace", "Finance & Tools", "Security & Data", "System"];
+            const DEFAULT_SG = SETTINGS_GROUP_DEFAULT_ORDER;
             const effSg = [...sgOrder.filter((x) => DEFAULT_SG.includes(x)), ...DEFAULT_SG.filter((x) => !sgOrder.includes(x))];
             const SWATCHES = ["#00c805", "#0a84ff", "#a78bfa", "#ff5000", "#f5b942", "#ec4899", "#14b8a6", "#64748b"];
             return `
@@ -3863,6 +3865,7 @@ window.PulseViews = (function () {
           </div>
         </div>
 
+        ${renderSidebarItemsCard(settings)}
         ${(() => {
           const M = window.LL_MODULES;
           if (!M) return "";
@@ -3900,6 +3903,15 @@ window.PulseViews = (function () {
         </div>`;
         })()}
 
+        <details class="card mb-16 ll-clean-details">
+          <summary>
+            <div>
+              <div class="card-title" style="margin:0">⚙ Advanced sidebar options <span class="badge badge-neutral">Optional</span></div>
+              <div class="card-subtitle" style="margin-top:2px">Headers, rename / icon / color / nesting per item, custom links and the Settings menu order</div>
+            </div>
+            <span class="ll-clean-details-chev">Customize ▾</span>
+          </summary>
+          <div class="ll-clean-details-body">
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -4017,7 +4029,9 @@ window.PulseViews = (function () {
                 </div>
               </div>`).join("")}
           </div>
-        </div>`;
+        </div>
+          </div>
+        </details>`;
           })()
           : tab === "icons"
           ? (() => {
@@ -8294,7 +8308,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.9.6")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.9.7")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8408,7 +8422,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.9.6")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.9.7")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9061,7 +9075,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.9.6",
+                  appVersion: diag.app_version || "11.9.7",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -16717,7 +16731,7 @@ window.PulseViews = (function () {
 
     const editToolbarHtml = editing ? `
       <div class="home-edit-bar">
-        <div class="home-edit-bar-hint"><strong>Edit Mode:</strong> Drag icons between Home, More Apps &amp; Folders · <strong>×</strong> hides · <strong>✎</strong> personalizes</div>
+        <div class="home-edit-bar-hint"><strong>Edit Mode:</strong> Drag icons between Home, More Apps &amp; Folders · <strong>×</strong> hides · <strong>✎</strong> personalizes<span class="sb-edit-hint"> · drag or <strong>×</strong> sidebar items on the left too</span></div>
         <div class="home-edit-bar-actions">
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-add-group">📁 + Group</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-home-ov-cfg">⚙ Overview</button>
@@ -17105,6 +17119,46 @@ window.PulseViews = (function () {
     { key: "help", icon: "?", defaultLabel: "Help & Guide", group: "System" },
     { key: "changelog", icon: "≡", defaultLabel: "Changelog", group: "System" },
   ];
+
+  // One list of sidebar entries with a "show in sidebar" switch + order arrows. Used by Settings -> Home Screen and
+  // Settings -> Sidebar; edit mode on Home writes the same two settings (sidebar_hidden_json, sidebar_layout_json.order).
+  function renderSidebarItemsCard(settings) {
+    let hidden = [];
+    try { hidden = JSON.parse(settings.sidebar_hidden_json || "[]") || []; } catch { hidden = []; }
+    const hid = new Set(hidden);
+    let cust = {};
+    try { cust = JSON.parse(settings.sidebar_custom_json || "{}") || {}; } catch { cust = {}; }
+    const live = (typeof window !== "undefined" && typeof window.LL_sbLiveOrder === "function") ? window.LL_sbLiveOrder() : [];
+    const byKey = new Map(SIDEBAR_ITEMS_META.map((m) => [m.key, m]));
+    const liveKeys = live.filter((k) => byKey.has(k));
+    // Only entries that can appear in the sidebar right now (apps switched off in Apps & Modules are not listed).
+    const rows = liveKeys.length ? liveKeys : SIDEBAR_ITEMS_META.map((m) => m.key);
+    return `
+        <div class="card mb-16" id="sb-items-card" style="border-left:4px solid var(--green)">
+          <div class="card-header"><div>
+            <div class="card-title">🧭 Sidebar items</div>
+            <div class="card-subtitle">Switch an item off to take it out of the sidebar. The app stays on and is still on Home. To turn an app off everywhere, use <button type="button" class="link-btn" data-settings-tab="apps">Apps &amp; Modules</button>. You can also do this on Home: tap <strong>Edit Home</strong>.</div>
+          </div></div>
+          <div class="sb-items-list">
+            ${rows.map((k) => {
+              const m = byKey.get(k);
+              const c = cust[k] || {};
+              const i = liveKeys.indexOf(k);
+              return `<div class="sb-items-row">
+                <label class="sb-items-main">
+                  <input type="checkbox" data-sb-show="${esc(k)}" ${hid.has(k) ? "" : "checked"} ${k === "settings" ? "disabled" : ""} />
+                  <span class="sb-items-ico">${esc((c.icon && String(c.icon).trim()) || m.icon)}</span>
+                  <span>${esc((c.label && String(c.label).trim()) || m.defaultLabel)}${k === "settings" ? ` <span class="muted">(always on)</span>` : ""}</span>
+                </label>
+                ${i >= 0 ? `<span class="sb-items-mv">
+                  <button type="button" class="btn btn-ghost btn-sm" data-sb-item-mv="${esc(k)}|-1" aria-label="Move up" ${i === 0 ? "disabled" : ""}>▲</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-sb-item-mv="${esc(k)}|1" aria-label="Move down" ${i === liveKeys.length - 1 ? "disabled" : ""}>▼</button>
+                </span>` : ""}
+              </div>`;
+            }).join("")}
+          </div>
+        </div>`;
+  }
 
   function renderMedications(data, state) {
     const mode = (state && state.mode) || "basic";
@@ -17613,7 +17667,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.9.6";
+    const appVer = meta.app_version || "11.9.7";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

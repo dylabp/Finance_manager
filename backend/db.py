@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.9.6"
+APP_VERSION = "13.9.7"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -313,6 +313,7 @@ DEFAULT_SETTINGS = {
     "ui_simple_hide_charts": "false",
     "sidebar_custom_json": "{}",
     "sidebar_subtabs_json": "{}",
+    "sidebar_hidden_json": "[]",
     "module_visibility_json": "{}",
     "sidebar_order_json": "{}",
     "settings_group_order_json": "[]",

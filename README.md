@@ -1,9 +1,9 @@
-# LifeLedger (`v13.9.6`)
+# LifeLedger (`v13.9.7`)
 
 > **Disclaimer:** A personal project built for fun and everyday use by me and my friends. AI was used during development. It is free, local-first and open source (GPL-3.0). Your data stays on your own computer unless you choose self-hosted, end-to-end-encrypted sync.
 
-**Current Version:** `v13.9.6` (SQLite schema `v37`)  
-**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.9.6`, bundles Mobile PWA `v13.9.6` at `/m/`)  
+**Current Version:** `v13.9.7` (SQLite schema `v37`)  
+**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.9.7`, bundles Mobile PWA `v13.9.7` at `/m/`)  
 **Full history:** [CHANGELOG.md](CHANGELOG.md) (or the **Changelog** tab inside the app)
 
 ---
@@ -139,7 +139,8 @@ Each connection is labelled *Working · keep*, *Needs reconnect* or *Extra · sa
 
 Newest first. The full grouped history is in [CHANGELOG.md](CHANGELOG.md).
 
-- **`v13.9.6` (Current)** — Tool calls written as text are read even after a short sentence or under a change name, with one silent retry if the JSON is broken; AI chat is a fixed-height workspace so the Review Queue and chat history no longer slide under the top bars; Delete a downloaded Ollama model from the AI Assistant (🗑 with a confirm) (`Life_Ledger_Server v11.9.6`).
+- **`v13.9.7` (Current)** — Desktop: Edit Home now also edits the sidebar (drag to reorder or move under a header, x to hide, + to show); New per-item 'Show in sidebar' switches in Settings > Home Screen and Sidebar; hiding never turns the app off; Phone: Home icon drag rewritten (long press carries straight into the drag, survives background refreshes, lift feedback, thumb-size badges, edge auto-scroll); Layout settings reorganised: Home Screen, Sidebar and App Layout pages grouped; phone App Layout has Home Screen, Navigation (inline tab list) and Display cards (`Life_Ledger_Server v11.9.7`).
+- **`v13.9.6`** — Tool calls written as text are read even after a short sentence or under a change name, with one silent retry if the JSON is broken; AI chat is a fixed-height workspace so the Review Queue and chat history no longer slide under the top bars; Delete a downloaded Ollama model from the AI Assistant (🗑 with a confirm) (`Life_Ledger_Server v11.9.6`).
 - **`v13.9.5`** — Settings → Apps & Modules has a Start page picker (My Day stays the default); My Day can now be turned off; the logo and app launch open your start page; If you turn off your start page app it switches back to My Day, or the first app left; Phone opens to the same start page and has the same picker (`Life_Ledger_Server v11.9.5`).
 - **`v13.9.4`** — Contact lenses is now its own Health tab, so it highlights correctly on desktop and phone; Bigger Day counter with status badge, progress bar and replace-after date; Schedule chips (Daily, 2 weeks, Monthly, Custom), past pairs list, instant saves that roll back on error; Fixed an unclosed element in the phone lens card (`Life_Ledger_Server v11.9.4`).
 - **`v13.9.3`** — Your own name (e.g. from imports) now merges into the single You player; old rows are renamed to You once (#145); Throws and pins only save from a fresh, accurate GPS fix (15 m, waits up to 8 s then flags weak ones); map shows the real accuracy ring and lets you tap to move a throw or pin (#139) (`Life_Ledger_Server v11.9.3`).

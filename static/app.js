@@ -220,7 +220,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.6"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.7"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -1442,6 +1442,7 @@
   function rerenderDesktopLauncher() {
     const disabled = new Set(((state.meta.settings && state.meta.settings.disabled_sections) || "").split(",").map((x) => x.trim()).filter(Boolean));
     applyThemeAndLayout(state.meta.settings, disabled);
+    syncSidebarEditMode(); // Home edit mode also edits the sidebar (drag / hide), so badges follow the edit state
   }
 
   function _getDesktopHomeKeyForApp(a) {
@@ -2438,7 +2439,196 @@
     syncSidebarPins(s);
   }
 
+  // ---- Sidebar: per-item "show in sidebar" + edit during Home edit mode ------------------------------------------
+  // `sidebar_hidden_json` = ["key", ...] (own setting so layout presets that rewrite sidebar_layout_json never wipe it).
+  // Hiding only removes the entry from the sidebar; the app stays on (Apps & Modules owns that) and data is untouched.
+  const _SB_TREE_SEL = { "tree:wellness": "#nav-health-tree", "tree:school": "#nav-school-tree", "tree:vehicles": "#nav-vehicles-tree", "tree:taxes": '[data-section-key="taxes"]', "tree:disc_golf": '[data-section-key="disc_golf"]' };
+
+  function _getSidebarHidden(s) {
+    let a = [];
+    try { a = JSON.parse((s && s.sidebar_hidden_json) || "[]"); } catch { a = []; }
+    if (!Array.isArray(a)) a = [];
+    return a.map((k) => (Object.prototype.hasOwnProperty.call(SB_KEY_ALIASES, k) ? SB_KEY_ALIASES[k] : k)).filter((k, i, arr) => k && k !== "settings" && arr.indexOf(k) === i);
+  }
+  function _sbFindNode(navList, key) {
+    const el = _SB_TREE_SEL[key] ? navList.querySelector(_SB_TREE_SEL[key]) : navList.querySelector(`.nav-item[data-view="${key}"]`);
+    if (!el) return null;
+    const w = el.parentElement;
+    return (w && w.classList.contains("nav-nested-wrap") && w.dataset.nestKey === key) ? w : el;
+  }
+  function _sbTopNodes(navList) {
+    const metaKeys = new Set((V.SIDEBAR_ITEMS_META || []).map((m) => m.key));
+    const out = [];
+    Array.from(navList.children).forEach((el) => {
+      let key = "";
+      if (el.classList.contains("nav-nested-wrap")) key = el.dataset.nestKey || "";
+      else if (el.dataset && el.dataset.view) key = el.dataset.view;
+      else { const hit = Object.entries(_SB_TREE_SEL).find(([, sel]) => el.matches(sel)); key = hit ? hit[0] : ""; }
+      if (key && metaKeys.has(key)) out.push({ key, el });
+    });
+    return out;
+  }
+  function _sbLiveOrder() {
+    const navList = document.getElementById("nav-list");
+    return navList ? _sbTopNodes(navList).filter((n) => !n.el.classList.contains("hidden")).map((n) => n.key) : [];
+  }
+  window.LL_sbLiveOrder = _sbLiveOrder;
+
+  function applySidebarHidden(s) {
+    const navList = document.getElementById("nav-list");
+    if (!navList) return;
+    navList.querySelectorAll(".nav-user-hidden").forEach((e) => e.classList.remove("nav-user-hidden"));
+    const hid = _getSidebarHidden(s);
+    if (!hid.length) return;
+    hid.forEach((k) => { const el = _sbFindNode(navList, k); if (el) el.classList.add("nav-user-hidden"); });
+    navList.querySelectorAll(":scope > .nav-dyn-section").forEach((h) => {
+      let n = h.nextElementSibling, any = false;
+      while (n && !n.classList.contains("nav-section")) {
+        if (!n.classList.contains("hidden") && !n.classList.contains("nav-user-hidden") && !n.classList.contains("nav-zone-label") && !n.classList.contains("nav-zone-divider")) { any = true; break; }
+        n = n.nextElementSibling;
+      }
+      if (!any) h.classList.add("nav-user-hidden");
+    });
+  }
+
+  async function saveSidebarHidden(list) {
+    const raw = JSON.stringify(list);
+    state.meta.settings.sidebar_hidden_json = raw;
+    if (state.lastData && state.lastData.settingsBundle) state.lastData.settingsBundle.settings.sidebar_hidden_json = raw;
+    applySidebarOrder(state.meta.settings);
+    await api("/api/settings", { method: "PUT", body: JSON.stringify({ sidebar_hidden_json: raw }) });
+  }
+  async function toggleSidebarHidden(key, show) {
+    if (!key || key === "settings") return;
+    const cur = _getSidebarHidden(state.meta.settings);
+    const i = cur.indexOf(key);
+    const wantShow = typeof show === "boolean" ? show : i >= 0;
+    if (wantShow && i >= 0) cur.splice(i, 1);
+    else if (!wantShow && i < 0) cur.push(key);
+    else return;
+    try { await saveSidebarHidden(cur); } catch (err) { toast((err && err.message) || "Could not save.", true); return; }
+    toast(wantShow ? "Shown in the sidebar." : "Hidden from the sidebar (the app is still on).");
+  }
+  async function saveSidebarOrderList(keys, assignKey, group) {
+    const cur = _getSidebarLayout(state.meta.settings);
+    const next = { headers: cur.headers, assignments: { ...cur.assignments }, parents: { ...cur.parents }, order: keys.concat(cur.order.filter((k) => !keys.includes(k))), custom_items: cur.custom_items };
+    if (assignKey && group) next.assignments[assignKey] = group;
+    const raw = JSON.stringify(next);
+    state.meta.settings.sidebar_layout_json = raw;
+    if (state.lastData && state.lastData.settingsBundle) state.lastData.settingsBundle.settings.sidebar_layout_json = raw;
+    applySidebarOrder(state.meta.settings);
+    await api("/api/settings", { method: "PUT", body: JSON.stringify({ sidebar_layout_json: raw }) });
+  }
+  function bindSidebarItemsCard() {
+    document.querySelectorAll("[data-sb-show]").forEach((cb) => {
+      cb.onchange = async () => { await toggleSidebarHidden(cb.dataset.sbShow, cb.checked); rerenderSettingsCached(); };
+    });
+    document.querySelectorAll("[data-sb-item-mv]").forEach((btn) => {
+      btn.onclick = async () => {
+        const [k, d] = btn.dataset.sbItemMv.split("|");
+        const list = _sbLiveOrder();
+        const i = list.indexOf(k), j = i + Number(d);
+        if (i < 0 || j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+        try { await saveSidebarOrderList(list); } catch (err) { toast((err && err.message) || "Could not save.", true); return; }
+        rerenderSettingsCached();
+      };
+    });
+  }
+
+  function syncSidebarEditMode() {
+    const navList = document.getElementById("nav-list");
+    const on = Boolean(navList && state.homeEditMode && state.simpleHome && navList.offsetParent !== null);
+    document.documentElement.classList.toggle("sb-editing", on);
+    if (!navList) return;
+    navList.querySelectorAll(".sb-edit-badge").forEach((b) => b.remove());
+    navList.querySelectorAll("[data-sb-drag-key]").forEach((e) => { e.removeAttribute("draggable"); e.removeAttribute("data-sb-drag-key"); });
+    if (!on) return;
+    _bindSidebarEditOnce(navList);
+    const hidden = new Set(_getSidebarHidden(state.meta.settings));
+    _sbTopNodes(navList).forEach(({ key, el }) => {
+      if (el.classList.contains("hidden")) return;
+      el.setAttribute("draggable", "true");
+      el.setAttribute("data-sb-drag-key", key);
+      if (key === "settings") return;
+      const host = el.classList.contains("nav-nested-wrap") ? el.querySelector(":scope > .nav-item") : (el.querySelector(":scope > .nav-tree-head") || el);
+      if (!host) return;
+      const off = hidden.has(key);
+      const b = document.createElement("span");
+      b.className = "sb-edit-badge" + (off ? " is-off" : "");
+      b.dataset.sbEditHide = key;
+      b.setAttribute("role", "button");
+      b.title = off ? "Show in sidebar" : "Hide from sidebar (the app stays on)";
+      b.textContent = off ? "＋" : "×";
+      host.appendChild(b);
+    });
+  }
+  function _bindSidebarEditOnce(navList) {
+    if (navList.dataset.sbEditBound) return;
+    navList.dataset.sbEditBound = "1";
+    const live = () => state.homeEditMode && state.simpleHome && document.documentElement.classList.contains("sb-editing");
+    const clearMarks = () => navList.querySelectorAll(".sb-dragging,.sb-drop-before,.sb-drop-after").forEach((e) => e.classList.remove("sb-dragging", "sb-drop-before", "sb-drop-after"));
+    let dragKey = "";
+    navList.addEventListener("click", (ev) => {
+      if (!live()) return;
+      const badge = ev.target.closest && ev.target.closest(".sb-edit-badge");
+      if (badge) { ev.preventDefault(); ev.stopPropagation(); toggleSidebarHidden(badge.dataset.sbEditHide); return; }
+      if (ev.target.closest && ev.target.closest(".nav-nest-caret,[data-tree-toggle]")) return;
+      ev.preventDefault(); ev.stopPropagation(); // in edit mode sidebar items are edited, not opened
+    }, true);
+    navList.addEventListener("dragstart", (ev) => {
+      if (!live()) return;
+      const n = ev.target.closest && ev.target.closest("[data-sb-drag-key]");
+      if (!n) return;
+      dragKey = n.dataset.sbDragKey;
+      n.classList.add("sb-dragging");
+      try { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", dragKey); } catch {}
+    });
+    navList.addEventListener("dragend", () => { dragKey = ""; clearMarks(); });
+    navList.addEventListener("dragover", (ev) => {
+      if (!dragKey) return;
+      ev.preventDefault();
+      navList.querySelectorAll(".sb-drop-before,.sb-drop-after").forEach((e) => e.classList.remove("sb-drop-before", "sb-drop-after"));
+      const n = ev.target.closest && ev.target.closest("[data-sb-drag-key]");
+      if (!n || n.dataset.sbDragKey === dragKey) return;
+      const r = n.getBoundingClientRect();
+      n.classList.add(ev.clientY < r.top + r.height / 2 ? "sb-drop-before" : "sb-drop-after");
+    });
+    navList.addEventListener("drop", async (ev) => {
+      if (!dragKey) return;
+      ev.preventDefault();
+      const key = dragKey;
+      dragKey = "";
+      const n = ev.target.closest && ev.target.closest("[data-sb-drag-key]");
+      clearMarks();
+      if (!n || n.dataset.sbDragKey === key) return;
+      const r = n.getBoundingClientRect();
+      const after = ev.clientY >= r.top + r.height / 2;
+      const tops = _sbTopNodes(navList).map((x) => x.key);
+      const fi = tops.indexOf(key);
+      if (fi < 0) return;
+      tops.splice(fi, 1);
+      const ti = tops.indexOf(n.dataset.sbDragKey);
+      tops.splice(after ? ti + 1 : ti, 0, key);
+      // Dropped under another header (custom-header layouts only): move it into that group too.
+      let group = "";
+      if (navList.querySelector(":scope > .nav-dyn-section")) {
+        for (let p = n; p; p = p.previousElementSibling) {
+          if (p.classList && p.classList.contains("nav-dyn-section")) { group = p.dataset.dynGroup || ""; break; }
+        }
+        if (!group) group = "__none__";
+      }
+      try { await saveSidebarOrderList(tops, key, group); } catch (err) { toast((err && err.message) || "Could not save.", true); }
+    });
+  }
+
   function applySidebarOrder(s) {
+    _applySidebarOrderCore(s);
+    applySidebarHidden(s);
+    syncSidebarEditMode();
+  }
+
+  function _applySidebarOrderCore(s) {
     const navList = document.getElementById("nav-list");
     if (!navList) return;
     const hasCustomLayout = Boolean(s && s.sidebar_layout_json && s.sidebar_layout_json !== "{}");
@@ -13722,7 +13912,7 @@
     if (ordResetBtn) {
       ordResetBtn.onclick = async () => {
         if (!confirm("Reset sidebar position, headers, presets, custom icons/labels, and shortcuts?")) return;
-        const patch = { settings_group_order_json: "[]", sidebar_order_json: "{}", sidebar_layout_json: "{}", sidebar_custom_json: "{}", sidebar_side: "left" };
+        const patch = { settings_group_order_json: "[]", sidebar_order_json: "{}", sidebar_layout_json: "{}", sidebar_custom_json: "{}", sidebar_hidden_json: "[]", sidebar_side: "left" };
         await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) });
         Object.assign(state.meta.settings, patch);
         if (state.lastData.settingsBundle) Object.assign(state.lastData.settingsBundle.settings, patch);
@@ -13733,6 +13923,7 @@
     }
 
     // Left <-> Right sidebar position toggle
+    bindSidebarItemsCard();
     document.querySelectorAll("[data-sb-side]").forEach((btn) => {
       btn.onclick = async () => {
         const side = btn.dataset.sbSide === "right" ? "right" : "left";
@@ -16171,6 +16362,7 @@ Script.complete();`;
     }
 
     // Settings → Home Screen page
+    bindSidebarItemsCard();
     const homeScBtn = document.getElementById("btn-home-sub-shortcuts");
     if (homeScBtn) homeScBtn.onclick = () => openSubShortcutsModal();
     const homeOpenBtn = document.getElementById("btn-home-open-apps");
@@ -26068,7 +26260,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.9.6";
+      s.src = "/ai_assistant.js?v=13.9.7";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
