@@ -16,13 +16,13 @@
 
   const STATIC_ITEMS = [
     // Pages & Views
-    { group: "Pages", icon: "✦", title: "Life Hub Overview", subtitle: "Home dashboard across finance, life & health", view: "complete_overview", kw: "home overview dashboard hub main" },
+    { group: "Pages", icon: "✦", title: "My Day: Overview", subtitle: "Home dashboard across finance, life & health", view: "complete_overview", kw: "home overview dashboard hub main" },
     { group: "Pages", icon: "☀", title: "My Day", subtitle: "Today's schedule, bills, meds & tasks", view: "my_day", kw: "today my day agenda" },
     { group: "Pages", icon: "✉", title: "Mail", subtitle: "Multi-account IMAP/SMTP inbox", view: "email", kw: "email mail inbox compose send" },
     { group: "Pages", icon: "✓", title: "Daily Check-In", subtitle: "Sleep, meds, shifts, mood & review", view: "daily_checkin", kw: "checkin daily check in sleep mood" },
     { group: "Pages", icon: "📅", title: "Calendar & Appointments", subtitle: "Monthly schedule, appointments, bills & feeds", view: "calendar", kw: "calendar month events ics appointments dentist doctor meeting" },
     { group: "Pages", icon: "◷", title: "Appointments", subtitle: "Upcoming & past appointments inside Calendar", view: "calendar", subtab: "appointments", kw: "appointments dentist doctor meeting checkup haircut" },
-    { group: "Pages", icon: "☑", title: "Reminders & Tasks", subtitle: "To-dos, due dates & lists", view: "reminders", kw: "reminders tasks todo checklist" },
+    { group: "Pages", icon: "☑", title: "Tasks & Planner", subtitle: "To-dos, due dates & lists", view: "reminders", kw: "reminders tasks todo checklist" },
     { group: "Pages", icon: "🗓", title: "Planner", subtitle: "Weekly time blocks & planning", view: "planner", kw: "planner week schedule blocks" },
     { group: "Pages", icon: "✎", title: "Notes", subtitle: "Full-screen rich notes & folders", view: "notes", kw: "notes memos journal folders" },
     { group: "Pages", icon: "🔁", title: "Routines", subtitle: "Daily habits, chores & timers", view: "routines", kw: "routines habits chores timers" },

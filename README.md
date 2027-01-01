@@ -1,9 +1,9 @@
-# LifeLedger (`v13.9.1`)
+# LifeLedger (`v13.9.2`)
 
 > **Disclaimer:** A personal project built for fun and everyday use by me and my friends. AI was used during development. It is free, local-first and open source (GPL-3.0). Your data stays on your own computer unless you choose self-hosted, end-to-end-encrypted sync.
 
-**Current Version:** `v13.9.1` (SQLite schema `v37`)  
-**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.9.1`, bundles Mobile PWA `v13.9.1` at `/m/`)  
+**Current Version:** `v13.9.2` (SQLite schema `v37`)  
+**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.9.2`, bundles Mobile PWA `v13.9.2` at `/m/`)  
 **Full history:** [CHANGELOG.md](CHANGELOG.md) (or the **Changelog** tab inside the app)
 
 ---
@@ -139,7 +139,8 @@ Each connection is labelled *Working · keep*, *Needs reconnect* or *Extra · sa
 
 Newest first. The full grouped history is in [CHANGELOG.md](CHANGELOG.md).
 
-- **`v13.9.1` (Current)** — Bills, Pay in 4 and Life Hub leave a $0 amount blank instead of showing $0.00 (stored numbers unchanged); Settings: App & System now sits at the bottom of the section list on desktop and phone; New Contact lens day counter in Health: Day X of your replacement cycle, due and overdue warnings, one-tap New pair with Undo, editable start date; off by default (Settings, Apps & Modules, Health) (`Life_Ledger_Server v11.9.1`).
+- **`v13.9.2` (Current)** — Life Hub Overview is now the Overview tab of My Day, and My Day is the locked home page (#143); Planner joins Reminders and Routines as a tab of Tasks & Planner, one sidebar entry, phone too (#144); Old links, saved start pages and Planner Home tiles still work; Planner stays off by default (`Life_Ledger_Server v11.9.2`).
+- **`v13.9.1`** — Bills, Pay in 4 and Life Hub leave a $0 amount blank instead of showing $0.00 (stored numbers unchanged); Settings: App & System now sits at the bottom of the section list on desktop and phone; New Contact lens day counter in Health: Day X of your replacement cycle, due and overdue warnings, one-tap New pair with Undo, editable start date; off by default (Settings, Apps & Modules, Health) (`Life_Ledger_Server v11.9.1`).
 - **`v13.9.0`** — New Settings → Apps & Modules page on desktop and phone: a main switch per app and a switch per tab (Mood, Sleep, Compare, Courses…), with search and presets; Turning an app off never deletes data and your tab choices are kept for when it comes back; Settings and privacy tabs can never be switched off; Switches sync across devices, and a phone can override them for itself; Health & Wellness groups Sleep, Activity, Body, Hydration and Mood under one Daily tracking tab so the sidebar is shorter; Navigation, search and links skip hidden tabs and fall back to the first visible one; old scattered toggles removed (`Life_Ledger_Server v11.9.0`).
 - **`v13.8.9`** — Made in Basket now finishes the hole and moves to the next one; a holed hole is locked (Undo basket reopens it); Live round Essentials view: distance to basket, score and shot tracker, everything else under More (toggle in Settings → Disc Golf); Stats and Analytics merged into one Stats tab; Disc Golf settings moved into Settings; Rounds screen: removed the import button and filters (Search stays); Typed player names never auto-link to Social accounts; pick the friend instead (`Life_Ledger_Server v11.8.9`).
 - **`v13.8.8`** — Meds view is now one grid column that cannot grow wider than the screen (iPhone clipping of + buttons, Dose/Hist/Edit, Undo); Includes pending disc golf round app edits (`Life_Ledger_Server v11.8.8`).

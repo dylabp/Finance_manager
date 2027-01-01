@@ -95,16 +95,16 @@ class ModuleCatalogTests(unittest.TestCase):
             {"app": "tasks", "settings": {"disabled_sections": "routines"}},
             {"app": "tasks", "settings": {"disabled_sections": "reminders"}},
         ]})["subsOn"]
-        self.assertEqual(r[0], ["reminders", "routines"])
-        self.assertEqual(r[1], ["reminders"])  # switch off hides the tab; routines/routine_logs data is never touched
-        self.assertEqual(r[2], ["routines"])  # Routines alone survives Reminders being off
+        self.assertEqual(r[0], ["reminders", "planner", "routines"])
+        self.assertEqual(r[1], ["reminders", "planner"])  # switch off hides the tab; routines/routine_logs data is never touched
+        self.assertEqual(r[2], ["planner", "routines"])  # Planner and Routines survive Reminders being off
         self.assertEqual(run({"ids": ["tasks.routines", "tasks.reminders"]})["findSub"], ["tasks:routines", "tasks:reminders"])
         self.assertEqual(run({"views": ["routines", "reminders"]})["appOfView"], ["tasks", "tasks"])
         mods = {m["key"]: m for m in run({})["modules"]}
         self.assertIsNone(mods["tasks"]["treeKey"])  # no sidebar drawer: one plain entry
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn('data-view="routines"', html)  # no standalone Routines sidebar app any more
-        self.assertIn('data-view="reminders" data-section-keys="reminders,routines"', html)  # shows while either part is on
+        self.assertIn('data-view="reminders" data-section-keys="reminders,planner,routines"', html)  # shows while any part is on
 
     def test_routines_keeps_its_data_and_deep_links(self):
         """The merge is navigation only: every route, table and deep link Routines had must still exist."""

@@ -3134,7 +3134,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.9.1")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.9.2")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6931,8 +6931,8 @@ window.PulseViews = (function () {
               <div class="form-field">
                 <label>Default Startup Page</label>
                 <select name="default_start_view">
-                  <option value="complete_overview" ${settings.default_start_view === "complete_overview" ? "selected" : ""}>Life Hub Overview</option>
-                  <option value="my_day" ${settings.default_start_view === "my_day" ? "selected" : ""}>My Day at a Glance</option>
+                  <option value="my_day" ${settings.default_start_view === "my_day" ? "selected" : ""}>My Day</option>
+                  <option value="complete_overview" ${settings.default_start_view === "complete_overview" ? "selected" : ""}>My Day: Overview tab</option>
                   <option value="daily_checkin" ${settings.default_start_view === "daily_checkin" ? "selected" : ""}>Daily Check-In</option>
                   <option value="overview" ${settings.default_start_view === "overview" ? "selected" : ""}>Finance Dashboard</option>
                 </select>
@@ -8286,7 +8286,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.9.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.9.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8400,7 +8400,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.9.1")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.9.2")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9053,7 +9053,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.9.1",
+                  appVersion: diag.app_version || "11.9.2",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -10691,7 +10691,7 @@ window.PulseViews = (function () {
   /* =====================================================
    * 0. COMPLETE OVERVIEW (Master Hub of Everything Enabled)
    * ===================================================== */
-  function renderCompleteOverview(data) {
+  function renderMyDayOverview(data) {
     const f = data.finance;
     const nw = f.net_worth;
     const cw = f.current_week;
@@ -10716,15 +10716,13 @@ window.PulseViews = (function () {
     return `
       <div class="hub-banner">
         <div style="min-width:0">
-          <div class="hub-greeting">${greet} — welcome to your hub</div>
+          <div class="hub-greeting">${greet} — your day at a glance</div>
           <div class="hub-sub">${esc(data.today)} • ${activeModules.length} active modules across finance, work, school, health &amp; hobbies</div>
           <div class="hub-pills">
             ${activeModules.map(([lbl, nav, col]) => `<button class="hub-pill" data-nav="${nav}"><span class="hub-dot" style="background:${col}"></span>${esc(lbl)}</button>`).join("")}
           </div>
         </div>
         <div class="hub-quick-actions">
-          <button class="btn btn-primary btn-sm" data-nav="daily_checkin">✓ Daily Check-In</button>
-          <button class="btn btn-ghost btn-sm" data-nav="my_day">☀ My Day</button>
           <button class="btn btn-ghost btn-sm" data-nav="email">✉ Mail${data.email_telemetry && data.email_telemetry.total_unread > 0 ? ` (${data.email_telemetry.total_unread})` : ""}</button>
           ${data.routines_summary && data.routines_summary.due_today > 0 ? `<button class="btn btn-ghost btn-sm" data-nav="routines">🔁 Routines (${data.routines_summary.completed_today}/${data.routines_summary.due_today})</button>` : ""}
           <button class="btn btn-ghost btn-sm" data-action="add-tx">+ Transaction</button>
@@ -10891,7 +10889,7 @@ window.PulseViews = (function () {
           ? `<div class="hub-zone-header life">
               <span>🧭 School, Life &amp; Hobbies Hub</span>
               <span style="display:flex;gap:8px">
-                <button type="button" class="link-btn" data-nav="my_day">My Day →</button>
+                <button type="button" class="link-btn" data-nav="my_day" data-myday-tab="today">Today →</button>
                 <button type="button" class="link-btn" data-nav="calendar">Calendar →</button>
               </span>
             </div>`
@@ -10924,22 +10922,6 @@ window.PulseViews = (function () {
       }
 
       <div class="grid g-2">
-        ${
-          data.daily_checkin || data.my_day
-            ? `<div class="card">
-                <div class="card-header">
-                  <div class="card-title">☀ Today</div>
-                  <button class="link-btn" data-nav="my_day">Plan →</button>
-                </div>
-                ${data.my_day ? `<div class="list-row"><span class="muted">Items left today</span><strong class="num ${data.my_day.summary.overdue_count > 0 ? "neg" : ""}">${data.my_day.summary.items_left}${data.my_day.summary.overdue_count ? ` (${data.my_day.summary.overdue_count} overdue)` : ""}</strong></div>` : ""}
-                ${((data.my_day && data.my_day.top_items) || []).map((it) => `<div class="list-row"><div class="list-title today-ellipsis">${it.icon} ${esc(it.title)}</div>${it.overdue ? `<span class="badge badge-red">Overdue</span>` : ""}</div>`).join("")}
-                ${data.my_day && !(data.my_day.top_items || []).length ? `<div class="today-clear">✓ Nothing due today</div>` : ""}
-                ${data.daily_checkin ? `<div class="list-row"><span class="muted">Check-In streak</span><strong class="pos num">${data.daily_checkin.streak_days}d (${data.daily_checkin.completion_pct}% today)</strong></div>` : ""}
-                <div class="today-sep"><button class="btn btn-primary btn-sm today-cta" data-nav="daily_checkin">${data.daily_checkin && data.daily_checkin.completed_today ? "✓ Checked in — review" : "✓ Start Wrap-up (Check-In)"}</button></div>
-              </div>`
-            : ""
-        }
-
         ${
           data.assignments
             ? `<div class="card">
@@ -12383,7 +12365,7 @@ window.PulseViews = (function () {
   function renderHealthHubHeader(state, activeKey) {
     return `<div class="card mb-16 health-hub-header"><div class="card-header" style="margin-bottom:0;flex-wrap:wrap">${renderHealthTabs(state, activeKey)}</div></div>`;
   }
-  /** Reminders & Tasks tab bar (☑ Reminders · 🔁 Routines). Each tab keeps its own page; a tab shows only while its own
+  /** Tasks & Planner tab bar (☑ Reminders · 🗓 Planner · 🔁 Routines). Each tab keeps its own page; a tab shows only while its own
    *  switch is on, and with just one tab on the bar is left out. Routines' own inner tabs are unchanged. */
   function renderTasksHubHeader(state, activeKey) {
     const M = window.LL_MODULES;
@@ -13674,11 +13656,16 @@ window.PulseViews = (function () {
    * 21. TODAY — "Plan" half (My Day). "Wrap-up" is the Daily Check-In below; both share todaySeg().
    * ===================================================== */
   // Segmented switch shared by My Day (Plan) and Daily Check-In (Wrap-up): one Today experience, two focused views.
-  function todaySeg(active) {
-    return `<div class="today-seg" role="tablist" aria-label="Today">
-      <button type="button" role="tab" aria-selected="${active === "my_day"}" class="${active === "my_day" ? "active" : ""}" data-nav="my_day">☀ Plan <span class="today-seg-sub">what's due</span></button>
-      <button type="button" role="tab" aria-selected="${active === "daily_checkin"}" class="${active === "daily_checkin" ? "active" : ""}" data-nav="daily_checkin">✓ Wrap-up <span class="today-seg-sub">check-in</span></button>
-    </div>`;
+  /** The one tab bar of My Day: Today · Overview (the old Life Hub Overview) · Wrap-up (the Daily Check-In, while it is on). */
+  function todaySeg(state, active) {
+    const dis = String(((state && state.meta && state.meta.settings) || {}).disabled_sections || "").split(",").map((x) => x.trim());
+    const tabs = [
+      ["today", "☀ Today", "what's due", 'data-nav="my_day" data-myday-tab="today"'],
+      ["overview", "✦ Overview", "everything", 'data-nav="my_day" data-myday-tab="overview"'],
+      dis.includes("daily_checkin") ? null : ["checkin", "✓ Wrap-up", "check-in", 'data-nav="daily_checkin"'],
+    ].filter(Boolean);
+    return `<div class="today-seg" role="tablist" aria-label="My Day">${tabs.map(([k, lbl, sub, attrs]) =>
+      `<button type="button" role="tab" aria-selected="${active === k}" class="${active === k ? "active" : ""}" ${attrs}>${lbl} <span class="today-seg-sub">${sub}</span></button>`).join("")}</div>`;
   }
 
   // One card renderer for every Today section: empty sections return "" (they're summarised in a single "all clear" line instead).
@@ -13765,7 +13752,7 @@ window.PulseViews = (function () {
         ...(data.upkeep_due || []).map((x) => ({ ico: "🧹", t: x.title, sub: x.interval_label, bad: x.days_left < 0, nav: "schedule" })),
       ];
       const shown = items.slice(0, 10);
-      return `${todaySeg("my_day")}${banner}${lens}${spark}${routines}
+      return `${todaySeg(state, "today")}${banner}${lens}${spark}${routines}
         <div class="card today-card">
           <div class="card-header"><div class="card-title">Today's list</div></div>
           ${shown.length ? shown.map((it) => `<div class="list-row"><div><div class="list-title">${it.ico} ${esc(it.t)}</div><div class="list-sub">${esc(it.sub || "")}</div></div><div class="today-actions">${it.bad ? `<span class="badge badge-red">Overdue</span>` : ""}<button class="btn btn-ghost btn-sm" data-nav="${it.nav}">Open</button></div></div>`).join("") : `<div class="today-clear">✓ Nothing due today. Enjoy your day!</div>`}
@@ -13795,7 +13782,7 @@ window.PulseViews = (function () {
       ["Reminders", reminders], ["Bills", bills], ["Shifts", shifts], ["Assignments", assigns], ["Appointments & upkeep", upcoming], ["Transactions", txRows], ["Movement", moveRows],
     ].filter(([, rows]) => !rows.length).map(([n]) => n);
 
-    return `${todaySeg("my_day")}${banner}${lens}${spark}${routines}${mail}${kpis}
+    return `${todaySeg(state, "today")}${banner}${lens}${spark}${routines}${mail}${kpis}
       <div class="grid g-2 mb-16 today-grid">${cards.join("")}</div>
       ${clear.length ? `<div class="today-clear">✓ All clear: ${clear.map(esc).join(", ")}</div>` : ""}`;
   }
@@ -13990,7 +13977,7 @@ window.PulseViews = (function () {
     if (guided) {
       if (data.completed_today && !state.ciEdit) {
         const bits = [c.mood_label ? `Vibe: ${esc(c.mood_label)}` : "", w.sleep_hours != null && w.sleep_hours !== "" ? `Sleep ${esc(w.sleep_hours)}h` : "", w.water_oz ? `${esc(w.water_oz)} oz water` : "", w.steps ? `${Number(w.steps).toLocaleString()} steps` : ""].filter(Boolean);
-        return `${todaySeg("daily_checkin")}${headerCard(false)}
+        return `${todaySeg(state, "checkin")}${headerCard(false)}
           <div class="card ci-done"><div class="ci-done-ico">🎉</div><div class="ci-done-title">You're all wrapped up for today!</div>
             <div class="ci-done-sub">🔥 ${data.streak_days}-day streak${bits.length ? ` • ${bits.join(" • ")}` : ""}</div>
             ${c.highlight ? `<div class="ci-done-hl">“${esc(c.highlight)}”</div>` : ""}
@@ -14006,7 +13993,7 @@ window.PulseViews = (function () {
         { title: "Wrap up", sub: "A win and a note for tomorrow, then you're done.", html: grid(F.reflection(), F.shift(), F.reviewed(), F.actions()), last: true },
       ].filter((p) => p && (p.last || String(p.html).trim()));
       const cur = Math.max(0, Math.min(Number(state.ciStep) || 0, panels.length - 1));
-      return `${todaySeg("daily_checkin")}${headerCard(false)}
+      return `${todaySeg(state, "checkin")}${headerCard(false)}
         <form id="checkin-save-form" class="card ci-stepper" data-ci-count="${panels.length}">
           <div class="ci-dots" role="tablist" aria-label="Check-in steps">${panels.map((p, i) => `<button type="button" role="tab" class="ci-dot ${i === cur ? "active" : i < cur ? "done" : ""}" data-ci-nav="goto" data-ci-goto="${i}" title="${esc(p.title)}"><span class="ci-dot-n">${i + 1}</span><span class="ci-dot-l">${esc(String(p.title).replace(/^[^A-Za-z]+/, "").split(/[,&:(]/)[0].trim().slice(0, 22))}</span></button>`).join("")}</div>
           ${panels.map((p, i) => `<div class="ci-step-panel ${i === cur ? "active" : ""}" data-ci-panel="${i}">
@@ -14028,7 +14015,7 @@ window.PulseViews = (function () {
           <span id="ci-sleep-quick-status" class="badge ${w.sleep_hours != null && w.sleep_hours !== "" ? "badge-green" : "badge-neutral"}">${w.sleep_hours != null && w.sleep_hours !== "" ? `Saved ✓ (${w.sleep_hours}h)` : "Not logged"}</span></div>
         <div class="ci-sleep-row"><input type="number" step="0.25" min="0" max="24" id="ci-sleep-quick-inp" value="${w.sleep_hours ?? ""}" placeholder="Hours slept (goal: ${g.sleep_hrs}h)" /><button type="button" class="btn btn-primary btn-sm" id="btn-ci-sleep-quick-save">Save Sleep</button><span class="muted">Tip: sync sleep from iPhone via <strong>Mobile → Shortcuts &amp; Apple Health</strong> or Garmin.</span></div>
       </div>` : "";
-    return `${todaySeg("daily_checkin")}${headerCard(true)}${planLine}
+    return `${todaySeg(state, "checkin")}${headerCard(true)}${planLine}
       ${medsEnabled ? section("meds", `💊 Medications Due Today (${medsDone}/${medsDue.length})`, medsBody()) : ""}
       ${section("quicklog", "⚡ Quick log", quickLogBody())}
       ${txAdder}${sleepCard}
@@ -15665,7 +15652,9 @@ window.PulseViews = (function () {
               </div>
               <div class="rem-qa-preview" id="rem-qa-preview" aria-live="polite" hidden></div>
             </form>
-            <div style="display:flex;justify-content:flex-end;margin:-2px 0 8px"><button type="button" class="link-btn" style="font-size:11.5px" data-nav="planner">🗓 Open Planner →</button></div>
+            ${(String(((state && state.meta && state.meta.settings) || {}).disabled_sections || "").split(",").map((x) => x.trim()).includes("planner"))
+              ? `<div style="display:flex;justify-content:flex-end;margin:-2px 0 8px"><button type="button" class="link-btn" style="font-size:11.5px" data-nav="settings" data-settings-tab="apps" title="Turn on the Planner tab to plan your day in time blocks">🗓 Plan your day in time blocks: turn on Planner →</button></div>`
+              : ""}
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between">
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
                 <input id="rem-search-input" value="${esc(state.remSearch || "")}" placeholder="Search reminders..." style="max-width:210px;padding:5px 10px;font-size:12px" />
@@ -16272,12 +16261,11 @@ window.PulseViews = (function () {
   ];
 
   const SIMPLE_APPS = [
-    { view: "complete_overview", label: "Life Hub", icon: "✦", grad: "linear-gradient(135deg,#00c805,#009944)" },
     { view: "my_day", label: "My Day", icon: "☀", grad: "linear-gradient(135deg,#ffb703,#fb8500)", sec: "my_day" },
     { view: "daily_checkin", label: "Check-In", icon: "✓", grad: "linear-gradient(135deg,#10b981,#047857)", sec: "daily_checkin" },
     { view: "calendar", label: "Calendar", icon: "📅", grad: "linear-gradient(135deg,#ff453a,#d70015)", sec: "calendar" },
-    { view: "planner", label: "Planner", icon: "🗓", grad: "linear-gradient(135deg,#10b981,#0284c7)", sec: "planner" },
-    { view: "reminders", label: "Reminders & Tasks", icon: "☑", grad: "linear-gradient(135deg,#0a84ff,#0051c7)", secAny: ["reminders", "routines"] },
+    { view: "planner", label: "Planner", icon: "🗓", grad: "linear-gradient(135deg,#10b981,#0284c7)", sub: "tasks.planner", sec: "planner" },
+    { view: "reminders", label: "Tasks & Planner", icon: "☑", grad: "linear-gradient(135deg,#0a84ff,#0051c7)", secAny: ["reminders", "planner", "routines"] },
     { view: "routines", label: "Routines", icon: "🔁", grad: "linear-gradient(135deg,#10b981,#0d9488)", sub: "tasks.routines", sec: "routines" },
     { view: "shopping", label: "Shopping List", icon: "🛒", grad: "linear-gradient(135deg,#00c805,#059669)", sec: "shopping" },
     { view: "email", label: "Mail", icon: "✉", grad: "linear-gradient(135deg,#0ea5e9,#2563eb)", sec: "email" },
@@ -16317,13 +16305,12 @@ window.PulseViews = (function () {
   ];
 
   const SIMPLE_CORE_VIEWS = new Set([
-    "complete_overview", "my_day", "daily_checkin", "calendar", "reminders",
+    "my_day", "daily_checkin", "calendar", "reminders",
     "email", "overview", "transactions", "shopping",
     "wellness", "medications", "running", "disc_golf", "notes", "settings",
   ]);
 
   const APP_SHORT_DESC = {
-    complete_overview: "Everything at a glance",
     my_day: "Today's focus & schedule",
     daily_checkin: "Mood, sleep & quick log",
     calendar: "Events & bills calendar",
@@ -16394,7 +16381,7 @@ window.PulseViews = (function () {
     return a.settingsTab && a.settingsTab !== "general" ? `${a.view}:${a.settingsTab}` : String(a.view || "");
   }
 
-  const _DEAD_HOME_KEYS = new Set(["spark", "paystubs", "work_schedule", "financial_plans", "k401", "subscriptions", "smart_detectors", "trends"]);
+  const _DEAD_HOME_KEYS = new Set(["complete_overview", "spark", "paystubs", "work_schedule", "financial_plans", "k401", "subscriptions", "smart_detectors", "trends"]);
   function parseHomeCustom(s) {
     let raw = {};
     try {
@@ -16423,9 +16410,12 @@ window.PulseViews = (function () {
         // Routines became a tab of Reminders & Tasks: whoever had it on Home keeps that tile until they change the
         // shortcuts themselves (saving the picker sets routines_pin_done, so an unpin sticks).
         if (raw.routines_pin_done !== true && placed.indexOf("routines") >= 0 && subs.indexOf("tasks.routines") < 0) subs.push("tasks.routines");
+        // Same for Planner, now the second tab of Tasks & Planner.
+        if (raw.planner_pin_done !== true && placed.indexOf("planner") >= 0 && subs.indexOf("tasks.planner") < 0) subs.push("tasks.planner");
         return subs;
       })(),
       routines_pin_done: raw.routines_pin_done === true,
+      planner_pin_done: raw.planner_pin_done === true,
       home_keys: live(raw.home_keys),
       other_keys: live(raw.other_keys),
       groups: Array.isArray(raw.groups)
@@ -17024,7 +17014,6 @@ window.PulseViews = (function () {
             <button type="button" class="btn btn-ghost btn-sm" data-planner-nav="0">Today</button>
             <button type="button" class="btn btn-ghost btn-sm" data-planner-nav="1">Next ›</button>
             <button type="button" class="btn btn-ghost btn-sm" data-nav="calendar">📅 Calendar</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-nav="reminders">☑ Reminders</button>
             <button type="button" class="btn btn-primary btn-sm" data-action="add-planner-block">+ Time Block</button>
           </div>
         </div>
@@ -17060,12 +17049,10 @@ window.PulseViews = (function () {
   }
 
   const SIDEBAR_ITEMS_META = [
-    { key: "complete_overview", icon: "✦", defaultLabel: "Life Hub Overview", group: "Hub" },
     { key: "my_day", icon: "☀", defaultLabel: "My Day", group: "Hub" },
     { key: "daily_checkin", icon: "✓", defaultLabel: "Daily Check-In", group: "Hub" },
-    { key: "planner", icon: "🗓", defaultLabel: "Planner", group: "Hub" },
     { key: "calendar", icon: "📅", defaultLabel: "Calendar", group: "Hub" },
-    { key: "reminders", icon: "☑", defaultLabel: "Reminders & Tasks", group: "Hub" },
+    { key: "reminders", icon: "☑", defaultLabel: "Tasks & Planner", group: "Hub" },
     { key: "shopping", icon: "🛒", defaultLabel: "Shopping List", group: "Hub" },
     { key: "email", icon: "✉", defaultLabel: "Mail", group: "Hub" },
     { key: "overview", icon: "◈", defaultLabel: "Finance Dashboard", group: "Hub" },
@@ -17600,7 +17587,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.9.1";
+    const appVer = meta.app_version || "11.9.2";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
@@ -20060,7 +20047,9 @@ window.PulseViews = (function () {
     renderSimpleLauncher,
     setChartPrefs,
     renderModuleModeStrip,
-    renderCompleteOverview,
+    renderMyDayOverview,
+    renderCompleteOverview: renderMyDayOverview, // old name, kept for plugins / callers
+    todaySeg,
     renderOverview,
     renderTransactions,
     renderMetrics,

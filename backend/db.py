@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.9.1"
+APP_VERSION = "13.9.2"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -141,7 +141,7 @@ DEFAULT_SETTINGS = {
     "auto_log_paystub_tx": "true",
     "auto_fetch_stock_prices": "true",
     "auto_process_subscriptions": "true",
-    "default_start_view": "complete_overview",
+    "default_start_view": "my_day",
     "credit_target_score": "750",
     "credit_util_target_pct": "10",
     "credit_checkin_days": "30",

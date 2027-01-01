@@ -7,7 +7,8 @@
   const money = V.money;
 
   const state = {
-    view: "complete_overview",
+    view: "my_day",
+    myDayTab: (() => { try { return localStorage.getItem("ll_myday_tab") === "overview" ? "overview" : "today"; } catch { return "today"; } })(), // My Day tabs: today | overview (Life Hub Overview lives here)
     invTab: (() => { try { return localStorage.getItem("ll_inv_tab") || "overview"; } catch { return "overview"; } })(),
     workTab: (() => { try { return localStorage.getItem("ll_work_tab") || "overview"; } catch { return "overview"; } })(),
     gigPlat: "all",
@@ -150,8 +151,8 @@
   };
 
   const TITLES = {
-    complete_overview: ["Life Hub", () => "Personal hub — finance, work, school, health & hobbies in one place"],
-    my_day: ["My Day at a Glance", () => "Everything due, scheduled & overdue today in one calm view"],
+    complete_overview: ["My Day", () => "Personal hub — finance, work, school, health & hobbies in one place"],
+    my_day: ["My Day", () => state.myDayTab === "overview" ? "Overview — finance, work, school, health & hobbies in one place" : "Everything due, scheduled & overdue today in one calm view"],
     daily_checkin: ["Daily Check-In", () => "Quick end-of-day log for spending, wellness, activity & reflection"],
     overview: ["Finance Dashboard", () => state.dashTab === "plans" ? "Debt payoff, school financing, car, savings, home & retirement plans — E2EE synced" : (state.mode === "basic" ? "Weekly pay, spending & bills at a glance" : state.mode === "analyst" ? "Full balance sheet, velocity & deep analyst metrics" : "Total net worth & wealth snapshot")],
     metrics: ["Metrics & Trends", () => state.metricsTab === "money" ? "Interactive analytics of earning, spending & cash flow" : "How things are changing over time across the parts of LifeLedger you use"],
@@ -198,9 +199,9 @@
     }[["garage", "maintenance", "records"].includes(state.vehicleTab) ? state.vehicleTab : "garage"])],
     schedule: ["Home Upkeep", () => "Long-interval home jobs & renewals: filters, deep cleans, renewals"],
     calendar: ["Calendar", () => "Master schedule combining shifts, paydays, bills, school, hobbies & synced iCloud/Google/.ics calendars"],
-    planner: ["Planner", () => "Day blocks, weekly board & agenda linked to your hub"],
-    reminders: ["Reminders & Tasks", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds, plus your Routines in the tab next to it"],
-    routines: ["Reminders & Tasks", () => "Routines: daily chores, workouts, morning/evening resets, study blocks & streaks"],
+    planner: ["Tasks & Planner", () => "Planner: day blocks, weekly board & agenda linked to your hub"],
+    reminders: ["Tasks & Planner", () => "Apple Reminders & Todoist-style tasks with toggleable hub due feeds, plus your Planner and Routines in the tabs next to it"],
+    routines: ["Tasks & Planner", () => "Routines: daily chores, workouts, morning/evening resets, study blocks & streaks"],
     shopping: ["Shopping List", () => "Multi-store grocery & shopping lists with aisle grouping & trip estimates"],
     email: ["Mail", () => "Zero-storage live IMAP/SMTP inbox • 5 layouts & smart sorting"],
     disc_golf: ["Disc Golf", () => "In-depth round metrics, multi-player scorecards & your disc bag"],
@@ -219,7 +220,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.1"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.2"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -1087,7 +1088,9 @@
 
   function getDisabledSections() {
     const raw = state.meta.settings.disabled_sections || "";
-    return new Set(raw.split(",").map((x) => x.trim()).filter(Boolean));
+    const set = new Set(raw.split(",").map((x) => x.trim()).filter(Boolean));
+    set.delete("my_day"); // My Day is the home page and is always on (an old "off" choice is ignored, never deleted)
+    return set;
   }
 
   function _hexToRgb(hex) {
@@ -1109,7 +1112,7 @@
   }
 
   function redrawCurrentCharts() {
-    if (state.view === "complete_overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
+    if (state.view === "my_day" && state.myDayTab === "overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
     if (state.view === "overview" && state.dashTab !== "plans" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
     if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
     drawWorkHubCharts();
@@ -1980,7 +1983,7 @@
     }
     if ((custom.home_keys || []).includes(key)) return "home";
     if ((custom.other_keys || []).includes(key)) return "other";
-    const coreSet = new Set(["complete_overview", "my_day", "daily_checkin", "calendar", "reminders", "email", "overview", "transactions", "subscriptions", "shopping", "wellness", "medications", "running", "disc_golf", "notes", "settings"]);
+    const coreSet = new Set(["my_day", "daily_checkin", "calendar", "reminders", "email", "overview", "transactions", "subscriptions", "shopping", "wellness", "medications", "running", "disc_golf", "notes", "settings"]);
     return coreSet.has(viewName || key) ? "home" : "other";
   }
 
@@ -2324,7 +2327,7 @@
   ];
 
   const DEFAULT_SB_ASSIGNMENTS = {
-    complete_overview: "daily", my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily",
+    my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily",
     reminders: "daily", planner: "daily", notes: "daily", shopping: "daily", wrapped: "daily",
     overview: "money", transactions: "money", accounts: "money",
     goals: "money", credit: "money", investments: "money", metrics: "daily",
@@ -2339,7 +2342,7 @@
   const DEFAULT_SB_PARENTS = {};
   // Keys that older saved sidebar layouts used: map them onto the current node keys.
   // School + Homework are one app now (tree:school); Homework is a child of the tree, not a sidebar node.
-  const SB_KEY_ALIASES = { financial_plans: "", credit: "", spark: "work", paystubs: "work", work_schedule: "work", "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "", vehicles: "tree:vehicles", routines: "", trends: "" };
+  const SB_KEY_ALIASES = { complete_overview: "", planner: "", financial_plans: "", credit: "", spark: "work", paystubs: "work", work_schedule: "work", "tree:running": "running", wellness: "tree:wellness", medications: "", cycle_tracker: "", diet_tracker: "", school: "tree:school", assignments: "", vehicles: "tree:vehicles", routines: "", trends: "" };
 
   function _getSidebarLayout(s) {
     let raw = {};
@@ -2362,7 +2365,7 @@
     const parents = (raw.parents && typeof raw.parents === "object") ? { ...raw.parents } : { ...DEFAULT_SB_PARENTS };
     // Work & Gigs replaced three sidebar entries, and Routines became a tab of Reminders & Tasks: fold saved nesting of
     // the old keys onto the node that replaced them.
-    const _wk = (k) => (k === "spark" || k === "paystubs" || k === "work_schedule" ? "work" : (k === "routines" ? "reminders" : k));
+    const _wk = (k) => (k === "spark" || k === "paystubs" || k === "work_schedule" ? "work" : ((k === "routines" || k === "planner") ? "reminders" : k));
     Object.keys(parents).forEach((child) => {
       const nc = _wk(child), np = _wk(parents[child]);
       if (nc !== child || np !== parents[child]) {
@@ -2802,6 +2805,7 @@
         const _tileKey = (id) => { const a = (V.SIMPLE_APPS || []).find((x) => x.sub === id); return a ? V.simpleAppKey(a) : "sub:" + id; };
         const _newKeys = new Set(hc.sub_shortcuts.filter((id) => !_prevPins.has(id)).map(_tileKey));
         if (_newKeys.size) hc.hidden = (hc.hidden || []).filter((k) => !_newKeys.has(k));
+        hc.planner_pin_done = true;
         hc.routines_pin_done = true; // the user has now chosen their shortcuts: stop re-adding the old Routines tile
         await saveHomeCustom(hc);
         const cfg = M.readSubtabCfg(state.meta.settings);
@@ -3095,8 +3099,10 @@
     if (state.view === "trends") { state.view = "metrics"; state.metricsTab = "trends"; }
     // Credit is a tab of Accounts & Debts, not its own app (old links, search, Home tiles and saved layouts still say "credit").
     if (state.view === "credit") { state.view = "accounts"; state.acctTab = "credit"; }
-    // Reminders & Tasks is one app: with only Routines switched on, its sidebar entry and Home tile open Routines.
-    if (state.view === "reminders") { const d = getDisabledSections(); if (d.has("reminders") && !d.has("routines")) state.view = "routines"; }
+    // Life Hub Overview is the Overview tab of My Day (old links, search, the tray and a saved start view still say "complete_overview").
+    if (state.view === "complete_overview") { state.view = "my_day"; state.myDayTab = "overview"; }
+    // Tasks & Planner is one app: with Reminders off, its sidebar entry and Home tile open the first tab that is on (Planner, else Routines).
+    if (state.view === "reminders") { const d = getDisabledSections(); if (d.has("reminders")) { if (!d.has("planner")) state.view = "planner"; else if (!d.has("routines")) state.view = "routines"; } }
     // Subscriptions & Bills and Smart Detectors are now tabs of Transactions & Bills.
     if (state.view === "subscriptions") { state.view = "transactions"; state.txTab = "bills"; }
     else if (state.view === "smart_detectors") { state.view = "transactions"; state.txTab = "detectors"; }
@@ -3114,6 +3120,10 @@
   function metricsAvail() {
     const st = (state.meta && state.meta.settings) || {};
     return { trends: st.feature_trends_enabled === "true", money: !getDisabledSections().has("metrics") };
+  }
+  function setMyDayTab(tab) {
+    state.myDayTab = tab === "overview" ? "overview" : "today";
+    try { localStorage.setItem("ll_myday_tab", state.myDayTab); } catch {}
   }
   function setInvTab(tab) {
     state.invTab = tab;
@@ -3141,7 +3151,7 @@
     if (stAll.dev_legacy_vault_enabled !== "true") disabled.add("safe_vault");
     if (stAll.dev_everything_tab_enabled !== "true") disabled.add("everything");
     // A plugin view whose plugin was turned off or removed falls back to Life Hub
-    if (window.LL_PLUGINS && window.LL_PLUGINS.isView(state.view) && !window.LL_PLUGINS.active("desktop").some((m) => "plugin:" + m.id === state.view)) state.view = "complete_overview";
+    if (window.LL_PLUGINS && window.LL_PLUGINS.isView(state.view) && !window.LL_PLUGINS.active("desktop").some((m) => "plugin:" + m.id === state.view)) state.view = "my_day";
     // Redirect gracefully if current view was disabled
     normalizeInvestView();
     normalizeHealthView();
@@ -3151,7 +3161,7 @@
       : state.view === "school" ? (disabled.has("school") && disabled.has("assignments"))
       : state.view === "metrics" ? (disabled.has("metrics") && stAll.feature_trends_enabled !== "true")
       : disabled.has(state.view)) {
-      state.view = "complete_overview";
+      state.view = "my_day";
     }
     guardModuleRoute(stAll);
     const syncBtnSidebar = document.getElementById("btn-sidebar-sync");
@@ -3177,15 +3187,15 @@
       }
     }
     if (!isSrvStaff && state.view === "server_admin") {
-      state.view = "complete_overview";
+      state.view = "my_day";
     }
     const cyOn = stAll.feature_cycle_tracker_enabled === "true";
     if (!cyOn && state.view === "cycle_tracker") {
-      state.view = "complete_overview";
+      state.view = "my_day";
     }
     const dtOn = stAll.feature_diet_tracker_enabled === "true";
     if (!dtOn && state.view === "diet_tracker") {
-      state.view = "complete_overview";
+      state.view = "my_day";
     }
     const wrNavBtn = document.getElementById("nav-wrapped-btn");
     const wrNavLbl = document.getElementById("nav-wrapped-label");
@@ -3201,7 +3211,7 @@
     const aiOn = stAll.feature_ai_assistant_enabled === "true" || stAll.dev_ai_integration_enabled === "true";
     if (aiNavBtn) aiNavBtn.classList.toggle("hidden", !aiOn);
     if (!aiOn && state.view === "ai_assistant") {
-      state.view = "complete_overview";
+      state.view = "my_day";
     }
     maybeAutoEnableTrends(stAll);
     maybeSocialAutoV6(stAll);
@@ -3321,7 +3331,7 @@
       let dismissed = false;
       try { dismissed = sessionStorage.getItem("ll_sample_banner_dismissed") === "1"; } catch {}
       const launcherUp = ["simple", "simple_sidebar"].includes(state.meta.settings.layout_mode || "simple") && state.simpleHome;
-      const homeView = launcherUp || ["my_day", "complete_overview", "overview", state.meta.settings.default_start_view].includes(state.view);
+      const homeView = launcherUp || ["my_day", "overview", state.meta.settings.default_start_view].includes(state.view);
       sampleBanner.classList.toggle("hidden", state.meta.settings.is_demo_active !== "true" || dismissed || !homeView);
     }
     const hhNavEl = document.getElementById("nav-household-btn");
@@ -3433,7 +3443,7 @@
       String(state.meta.settings.interacted_modules).split(",").map((x) => x.trim()).filter(Boolean).forEach((x) => _trackedInteractSet.add(x));
     }
     if (_trackedInteractSet.has(viewKey)) return;
-    if (["complete_overview", "overview", "accounts", "transactions", "debts", "settings"].includes(viewKey)) return;
+    if (["my_day", "overview", "accounts", "transactions", "debts", "settings"].includes(viewKey)) return;
     _trackedInteractSet.add(viewKey);
     const val = Array.from(_trackedInteractSet).join(",");
     state.meta.settings.interacted_modules = val;
@@ -3461,14 +3471,6 @@
         pHost.className = "plugin-view";
         content.appendChild(pHost);
         await window.LL_PLUGINS.renderView(pHost, window.LL_PLUGINS.idOf(state.view), "desktop");
-      } else if (state.view === "complete_overview") {
-        const [data, analyst] = await Promise.all([
-          api(`/api/complete-overview?range=${encodeURIComponent(state.range)}`),
-          state.mode === "analyst" ? api(`/api/analyst?range=${encodeURIComponent(state.range)}`) : Promise.resolve(null),
-        ]);
-        state.lastData.complete_overview = data;
-        content.innerHTML = (analyst ? V.renderAnalystPanel(analyst) : "") + V.renderCompleteOverview(data);
-        requestAnimationFrame(() => drawCompleteOverviewCharts(data));
       } else if (state.view === "overview" && state.dashTab === "plans" && !getDisabledSections().has("financial_plans")) {
         // Financial Plans lives here as a tab of the Finance Dashboard (own renderer, own API)
         content.innerHTML = V.renderDashHubHeader(state, { plans: true }) + '<div id="dash-plans"></div>';
@@ -3838,7 +3840,7 @@
         const data = await api(`/api/planner?date=${encodeURIComponent(pDate)}&view=${encodeURIComponent(pView)}`);
         state.plannerDate = data.focus_date;
         state.lastData.planner = data;
-        content.innerHTML = V.renderPlanner(data, state);
+        content.innerHTML = V.renderTasksHubHeader(state, "planner") + V.renderPlanner(data, state);
         bindPlannerEvents();
       } else if (state.view === "disc_golf") {
         const data = await api("/api/disc-golf");
@@ -3985,7 +3987,7 @@
             const yrStr = String(state.lastData.wrapped.year);
             state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ wrapped_dismissed_year: yrStr, dev_wrapped_force_enabled: "false" }) });
             if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
-            state.view = "complete_overview";
+            state.view = "my_day";
             updateChrome();
             renderCurrentView();
             toast(`Hid ${yrStr} Wrapped tab (re-enable anytime in Settings → Developer Mode).`);
@@ -4054,6 +4056,15 @@
           drawRunningCharts(data);
           wireGpsImportUI();
         });
+      } else if (state.view === "my_day" && state.myDayTab === "overview") {
+        // Life Hub Overview, now the Overview tab of My Day
+        const [data, analyst] = await Promise.all([
+          api(`/api/complete-overview?range=${encodeURIComponent(state.range)}`),
+          state.mode === "analyst" ? api(`/api/analyst?range=${encodeURIComponent(state.range)}`) : Promise.resolve(null),
+        ]);
+        state.lastData.complete_overview = data;
+        content.innerHTML = V.todaySeg(state, "overview") + (analyst ? V.renderAnalystPanel(analyst) : "") + V.renderMyDayOverview(data);
+        requestAnimationFrame(() => drawCompleteOverviewCharts(data));
       } else if (state.view === "my_day") {
         const data = await api("/api/my-day");
         state.lastData.my_day = data;
@@ -11611,13 +11622,13 @@
         <div class="form-field"><label>Default Starting Page</label>
           <select name="default_start_view">
             ${[
-              ["complete_overview", "Life Hub Overview (Default)"],
-              ["my_day", "My Day"],
+              ["my_day", "My Day (Default)"],
+              ["complete_overview", "My Day: Overview tab"],
               ["overview", "Finance Dashboard"],
               ["transactions", "Transactions"],
               ["daily_checkin", "Daily Check-In"],
               ["calendar", "Calendar"],
-            ].map(([k, lbl]) => `<option value="${k}" ${(s.default_start_view || "complete_overview") === k ? "selected" : ""}>${lbl}</option>`).join("")}
+            ].map(([k, lbl]) => `<option value="${k}" ${(s.default_start_view || "my_day") === k ? "selected" : ""}>${lbl}</option>`).join("")}
           </select>
         </div>
         <div class="form-field"><label>Hub Modules Preset</label>
@@ -11723,7 +11734,7 @@
       const f = formToObj(formEl);
       const patch = {
         mode: f.mode || "basic",
-        default_start_view: f.default_start_view || "complete_overview",
+        default_start_view: f.default_start_view || "my_day",
         sidebar_side: f.sidebar_side === "right" ? "right" : "left",
         currency: f.currency || "USD",
         week_start: f.week_start === "sunday" ? "sunday" : "monday",
@@ -11889,7 +11900,7 @@
     }
     // One-time non-blocking auto-prompt on first visit to each individual feature since update (default ON; toggleable in Advanced!)
     const autoOn = s.wizard_auto_prompt_enabled !== "false";
-    const isIndividualView = state.view !== "settings" && state.view !== "overview" && state.view !== "complete_overview" && state.view !== "help" && state.view !== "changelog";
+    const isIndividualView = state.view !== "settings" && state.view !== "overview" && state.view !== "my_day" && state.view !== "help" && state.view !== "changelog";
     if (autoOn && isIndividualView && !_fwAutoSeenThisSession.has(wid)) {
       const modalOpen = Boolean(document.querySelector(".modal-backdrop:not(.hidden), #modal:not(.hidden)"));
       if (!modalOpen) {
@@ -13674,7 +13685,7 @@
           next.assignments = {
             ...DEFAULT_SB_ASSIGNMENTS,
             my_day: "daily", email: "daily", daily_checkin: "daily", calendar: "daily", reminders: "daily",
-            notes: "daily", complete_overview: "daily",
+            notes: "daily",
             overview: "money", transactions: "money", accounts: "money", subscriptions: "money", goals: "money",
             investments: "money",
             paystubs: "work", "tree:school": "work", "tree:vehicles": "work",
@@ -13688,7 +13699,7 @@
             schedule: "tree:school",
             household: "settings", my_data: "settings", help: "settings", changelog: "settings",
           };
-          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "complete_overview", "overview", "transactions", "accounts", "goals", "investments", "paystubs", "tree:school", "tree:wellness", "running", "tree:disc_golf", "file_cabinet", "passwords", "settings"];
+          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "overview", "transactions", "accounts", "goals", "investments", "paystubs", "tree:school", "tree:wellness", "running", "tree:disc_golf", "file_cabinet", "passwords", "settings"];
         } else if (pid === "daily") {
           next.headers = [
             { id: "daily", label: "Daily Essentials" },
@@ -13734,7 +13745,7 @@
           next.headers = DEFAULT_SB_HEADERS.map((h) => ({ ...h }));
           next.assignments = { ...DEFAULT_SB_ASSIGNMENTS };
           next.parents = {};
-          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "planner", "notes", "shopping", "complete_overview"];
+          next.order = ["my_day", "email", "daily_checkin", "calendar", "reminders", "notes", "shopping"];
         } else if (pid === "flat") {
           next.headers = [];
           const flatAssign = {};
@@ -16233,7 +16244,7 @@ Script.complete();`;
         state.accounts = [];
         await loadMeta();
         await syncSimBanner();
-        state.view = "complete_overview";
+        state.view = "my_day";
         updateChrome();
         await renderCurrentView();
         toast(simMode === "demo" ? "🧪 Sample-data fresh simulation started! Click Exit Sim (top-right) to return." : "🧪 Blank new-user simulation started! Click Exit Sim (top-right) to return.");
@@ -18096,7 +18107,7 @@ Script.complete();`;
       {
         id: "blank", icon: "✨", title: "Blank Clean Slate",
         desc: "All sections visible, classic sidebar, Basic mode — start totally fresh.",
-        settings: { disabled_sections: "", layout_mode: "sidebar", mode: "basic", default_start_view: "complete_overview" },
+        settings: { disabled_sections: "", layout_mode: "sidebar", mode: "basic", default_start_view: "my_day" },
       },
       {
         id: "finance_only", icon: "💰", title: "Finance Only",
@@ -18116,7 +18127,7 @@ Script.complete();`;
       {
         id: "minimal_easy", icon: "🧩", title: "Minimalist / Easy Mode",
         desc: "Big iPhone-style app tiles, calm Simple mode & only core essentials.",
-        settings: { disabled_sections: "spark,work_schedule,taxes,school,assignments,vehicles,schedule,notes,safe_vault,passwords,disc_golf,wellness,running,credit,metrics", layout_mode: "simple", mode: "simple", default_start_view: "complete_overview" },
+        settings: { disabled_sections: "spark,work_schedule,taxes,school,assignments,vehicles,schedule,notes,safe_vault,passwords,disc_golf,wellness,running,credit,metrics", layout_mode: "simple", mode: "simple", default_start_view: "my_day" },
       },
     ];
     let pickedPreset = "keep";
@@ -18276,7 +18287,7 @@ Script.complete();`;
     };
     document.getElementById("sf-finish").onclick = () => {
       closeModal();
-      const sv = (state.meta && state.meta.settings && state.meta.settings.default_start_view) || "complete_overview";
+      const sv = (state.meta && state.meta.settings && state.meta.settings.default_start_view) || "my_day";
       state.view = sv;
       renderCurrentView();
     };
@@ -20353,6 +20364,8 @@ Script.complete();`;
       e.preventDefault();
       state.simpleHome = false;
       state.view = navBtn.dataset.view || navBtn.dataset.nav;
+      if (state.view === "complete_overview") { state.view = "my_day"; setMyDayTab("overview"); }
+      else if (state.view === "my_day" && navBtn.dataset.mydayTab) setMyDayTab(navBtn.dataset.mydayTab);
       if (state.view === "overview") state.dashTab = "dashboard";
       if (state.view === "household") {
         state.view = "settings";
@@ -22452,7 +22465,7 @@ Script.complete();`;
     window.LifeLedgerBugReporter.init({
       source: "desktop",
       version: (document.querySelector(".brand-name .badge") && document.querySelector(".brand-name .badge").textContent) || "",
-      getView: () => state.view || "complete_overview",
+      getView: () => state.view || "my_day",
       getPrefs: () => {
         const s = (state.meta && state.meta.settings) || {};
         return {
@@ -22760,7 +22773,7 @@ Script.complete();`;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      if (state.view === "complete_overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
+      if (state.view === "my_day" && state.myDayTab === "overview" && state.lastData.complete_overview) drawCompleteOverviewCharts(state.lastData.complete_overview);
       if (state.view === "overview" && state.dashTab !== "plans" && state.lastData.overview) drawOverviewCharts(state.lastData.overview);
       if (state.view === "metrics" && state.lastData.metrics) drawMetricsCharts(state.lastData.metrics);
       drawWorkHubCharts();
@@ -25931,7 +25944,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.9.1";
+      s.src = "/ai_assistant.js?v=13.9.2";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -33062,10 +33075,10 @@ Script.complete();`;
             await tryAutoUnlockLockdown();
             await tryAutoUnlockVault();
             await tryAutoUnlockMail();
-            let retView = "complete_overview";
+            let retView = "my_day";
             let retStab = "dev";
             try {
-              retView = sessionStorage.getItem("ll_desk_sim_return_view") || "complete_overview";
+              retView = sessionStorage.getItem("ll_desk_sim_return_view") || "my_day";
               retStab = sessionStorage.getItem("ll_desk_sim_return_stab") || "dev";
               sessionStorage.removeItem("ll_desk_sim_return_view");
               sessionStorage.removeItem("ll_desk_sim_return_stab");
@@ -33156,7 +33169,7 @@ Script.complete();`;
         if (tc && tc.pending_e2ee_push) await maybePushTellerSyncChanges();
       } catch {}
     }, 60000);
-    const startView = (state.meta.settings && state.meta.settings.default_start_view) || "complete_overview";
+    const startView = (state.meta.settings && state.meta.settings.default_start_view) || "my_day";
     const disabledSet = new Set(((state.meta.settings && state.meta.settings.disabled_sections) || "").split(",").map((x) => x.trim()).filter(Boolean));
     if (startView && !disabledSet.has(startView)) state.view = startView;
     await renderCurrentView();
