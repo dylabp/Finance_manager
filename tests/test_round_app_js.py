@@ -186,6 +186,22 @@ class Card(unittest.TestCase):
         self.assertIn("You", html)
 
 
+class HostileData(unittest.TestCase):
+    def test_pars_and_scores_are_never_rendered_raw(self):
+        r = run_js("""
+          const bad = "<img src=x onerror=alert(1)>";
+          const d = detail({ pars: [bad, 4, "<b>", 4, 3, 4], scores: [{ name: "You", is_me: true, hole_scores: [3, bad, 4, 5, 2, 3], total: bad, ob: bad }], dists: [bad, 0, 0, 0, 0, 0] });
+          out([C.sharedItemDetailHtml(item({ detail: d })), R.cardHtml(item({ detail: d }), {})]);""")
+        for html in r:
+            self.assertNotIn("<img", html)
+            self.assertNotIn("onerror", html)
+        self.assertIn("<td>3</td>", r[0])  # junk par falls back to 3
+
+    def test_clean_pars_bounds(self):
+        st = run_js("out(R.stats(detail({ pars: [99, -4, 'x', 4, 3, 4] }), 0).toPar);")
+        self.assertEqual(st, 21 - (3 + 3 + 3 + 4 + 3 + 4))  # 99, -4 and 'x' all read as par 3
+
+
 class RoundAppPopup(unittest.TestCase):
     def test_popup_hands_off_to_the_app_and_falls_back_without_it(self):
         r = run_js("""
