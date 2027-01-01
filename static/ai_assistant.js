@@ -452,10 +452,10 @@ window.LifeLedgerAI = (function () {
         </div>`;
 
     return `
-      <div style="display:grid;grid-template-columns:230px 1fr;gap:14px;align-items:start">
-        <div class="card" style="padding:10px">
+      <div class="ll-ai-chat">
+        <div class="card ll-ai-hist" style="padding:10px">
           <button type="button" class="btn btn-primary btn-sm" id="ai-btn-new-chat" style="width:100%;justify-content:center;margin-bottom:8px">+ New Chat</button>
-          <div style="display:flex;flex-direction:column;gap:4px;max-height:460px;overflow:auto">
+          <div class="ll-ai-hist-list">
             ${convs.length ? convs.map((c) => `
               <div style="display:flex;align-items:center;gap:4px">
                 <button type="button" class="btn ${_st.activeConvId === c.id ? "btn-primary" : "btn-ghost"} btn-xs" data-ai-open-conv="${c.id}" style="flex:1;justify-content:flex-start;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.title)}</button>
@@ -463,9 +463,9 @@ window.LifeLedgerAI = (function () {
               </div>`).join("") : `<div class="muted" style="font-size:11.5px;padding:6px">No saved chats yet.</div>`}
           </div>
         </div>
-        <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+        <div class="ll-ai-main">
           ${globalPending.length ? `
-            <div class="card" style="border:1px solid #f59e0b;padding:12px">
+            <div class="card ll-ai-queue" style="border:1px solid #f59e0b;padding:12px">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px">
                 <strong>⏳ Pending Agent Review Queue (${globalPending.length})</strong>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -475,8 +475,8 @@ window.LifeLedgerAI = (function () {
               </div>
               ${globalPending.map((a) => renderActionCard(a)).join("")}
             </div>` : ""}
-          <div class="card" style="display:flex;flex-direction:column;gap:10px;padding:14px">
-            <div id="ai-msg-scroll" style="min-height:290px;max-height:520px;overflow-y:auto;padding-right:4px">${msgsHtml}</div>
+          <div class="card ll-ai-thread" style="display:flex;flex-direction:column;gap:10px;padding:14px">
+            <div id="ai-msg-scroll" style="padding-right:4px">${msgsHtml}</div>
             ${_st.chatError ? `<div style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.4);border-radius:10px;padding:9px 12px;font-size:12.5px"><strong>⚠ The AI couldn't answer.</strong> ${esc(_st.chatError)} <button type="button" class="link-btn" id="ai-btn-dismiss-err" style="font-size:11px">dismiss</button></div>` : ""}
             ${renderCtxMeter()}
             <form id="ai-chat-form" style="display:flex;gap:8px;align-items:flex-end;border-top:1px solid var(--border-subtle);padding-top:10px">
@@ -559,6 +559,7 @@ window.LifeLedgerAI = (function () {
                     <td style="padding:7px" class="muted">${esc(m.notes)}</td>
                     <td style="padding:7px;white-space:nowrap">
                       ${inst ? `<button type="button" class="btn btn-primary btn-xs" data-ai-use-ollama-model="${esc(m.tag)}">✓ Use</button>` : `<button type="button" class="btn btn-ghost btn-xs" data-ai-pull-model="${esc(m.tag)}" ${m.fit === "too_large" ? "title='May OOM on current specs'" : ""}>⬇ Pull</button>`}
+                      ${inst ? `<button type="button" class="btn btn-ghost btn-xs" data-ai-delete-model="${esc(m.tag)}" title="Delete this downloaded model from disk">🗑</button>` : ""}
                       <button type="button" class="btn btn-ghost btn-xs" data-ai-copy="${esc(m.pull_command)}" title="Copy CLI command">⧉</button>
                     </td>
                   </tr>`;
@@ -633,7 +634,7 @@ window.LifeLedgerAI = (function () {
         ${pj.status && pj.status !== "idle" ? `<div style="margin-bottom:10px;padding:9px 11px;border-radius:9px;background:var(--surface-2);font-size:12px"><strong>Model Pull (${esc(pj.model)}): ${esc(pj.status)}</strong> — ${esc(pj.message)} ${pj.total_bytes ? `(${fmtBytes(pj.completed_bytes)} / ${fmtBytes(pj.total_bytes)} • ${pj.progress_pct}%)` : ""}${pj.error ? `<div class="neg" style="margin-top:4px">${esc(pj.error)}</div>` : ""}</div>` : ""}
         <div style="font-size:12px">
           <strong>Installed Local Models:</strong>
-          ${ol && ol.models && ol.models.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${ol.models.map((m) => `<button type="button" class="btn ${s.ai_ollama_model === m.name ? "btn-primary" : "btn-ghost"} btn-xs" data-ai-use-ollama-model="${esc(m.name)}">${s.ai_ollama_model === m.name ? "✓ " : ""}${esc(m.name)} (${m.size_gb} GB)</button>`).join("")}</div>` : `<span class="muted"> None detected yet. Start Ollama and pull a model above (e.g. <code>qwen2.5:3b</code> or <code>qwen2.5:7b</code>).</span>`}
+          ${ol && ol.models && ol.models.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${ol.models.map((m) => `<button type="button" class="btn ${s.ai_ollama_model === m.name ? "btn-primary" : "btn-ghost"} btn-xs" data-ai-use-ollama-model="${esc(m.name)}">${s.ai_ollama_model === m.name ? "✓ " : ""}${esc(m.name)} (${m.size_gb} GB)</button><button type="button" class="btn btn-ghost btn-xs" data-ai-delete-model="${esc(m.name)}" title="Delete this downloaded model from disk" aria-label="Delete ${esc(m.name)}">🗑</button>`).join("")}</div>` : `<span class="muted"> None detected yet. Start Ollama and pull a model above (e.g. <code>qwen2.5:3b</code> or <code>qwen2.5:7b</code>).</span>`}
         </div>
       </div>
 
@@ -1338,6 +1339,17 @@ window.LifeLedgerAI = (function () {
     if (refRt) refRt.onclick = async () => { await refreshRuntimeStatus(); repaint(container); };
     const refRtTab = document.getElementById("ai-btn-refresh-rt-tab");
     if (refRtTab) refRtTab.onclick = async () => { await refreshRuntimeStatus(); repaint(container); };
+    container.querySelectorAll("[data-ai-delete-model]").forEach((b) => {
+      b.onclick = async () => {
+        const mdl = b.dataset.aiDeleteModel;
+        if (!window.confirm(`Delete the downloaded model "${mdl}" from this computer?\n\nYour data is not touched. You can pull it again later, but it will need to download again.`)) return;
+        const r = await api("/api/ai/ollama/delete", { method: "POST", body: JSON.stringify({ model: mdl }) });
+        toast(r.message || r.error || "Done.", !r.ok);
+        try { _st.ollama = await api("/api/ai/ollama/status"); } catch {}
+        await refreshRuntimeStatus();
+        repaint(container);
+      };
+    });
     container.querySelectorAll("[data-ai-unload-model]").forEach((b) => {
       b.onclick = async () => {
         const mdl = b.dataset.aiUnloadModel;
@@ -1417,6 +1429,7 @@ window.LifeLedgerAI = (function () {
             if (m) m.outerHTML = renderCtxMeter();
           }
           else if (e.type === "token") { L.phase = "writing"; L.text += e.text; paintLive(); }
+          else if (e.type === "retract") { L.text = L.text.slice(0, Math.max(0, L.text.length - (e.chars || 0))) + (e.text || ""); paintLive(); }
           else if (e.type === "tool_call") { L.phase = "tool"; L.tools.push({ id: e.id, name: e.name, arguments: e.arguments, state: "running" }); paintLive(); }
           else if (e.type === "tool_result") {
             const t = L.tools.find((x) => x.id === e.id && x.state === "running");

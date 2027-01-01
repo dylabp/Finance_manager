@@ -342,12 +342,12 @@ def tool_start_state(text: str) -> str:
     return "no"
 
 
-def _as_call(obj: Any, known: set[str]) -> list[dict[str, Any]] | None:
+def _as_call(obj: Any, known: set[str], aliases: frozenset[str] = frozenset()) -> list[dict[str, Any]] | None:
     """One decoded JSON value -> list of {name, arguments}, or None when it isn't (only) known tool calls."""
     if isinstance(obj, list):
         out: list[dict[str, Any]] = []
         for it in obj:
-            sub = _as_call(it, known)
+            sub = _as_call(it, known, aliases)
             if not sub:
                 return None
             out += sub
@@ -355,31 +355,53 @@ def _as_call(obj: Any, known: set[str]) -> list[dict[str, Any]] | None:
     if not isinstance(obj, dict):
         return None
     if isinstance(obj.get("tool_calls"), list):
-        return _as_call(obj["tool_calls"], known)
+        return _as_call(obj["tool_calls"], known, aliases)
     fn = obj.get("function") if isinstance(obj.get("function"), dict) else None
     src = fn or obj
     name = next((src[k] for k in _NAME_KEYS if isinstance(src.get(k), str)), None)
-    if not name or name not in known:
+    if not name or (name not in known and name not in aliases):
         return None
     raw = next((src[k] for k in _ARG_KEYS if k in src), None)
     if raw is None and fn is not None:
         raw = next((obj[k] for k in _ARG_KEYS if k in obj), None)
-    return [{"name": name, "arguments": _tool_args(raw)}]
+    args = _tool_args(raw)
+    if name in known:
+        return [{"name": name, "arguments": args}]
+    # A model used a change type (add_reminder, update_setting, ...) as if it were a tool: wrap it as a proposal.
+    payload = args.get("payload") if isinstance(args.get("payload"), dict) else {k: v for k, v in args.items() if k not in ("summary", "reason", "target_id")}
+    act: dict[str, Any] = {"action_type": name, "payload": payload}
+    for k in ("summary", "reason", "target_id"):
+        if k in args:
+            act[k] = args[k]
+    return [{"name": "propose_actions", "arguments": {"actions": [act]}}]
 
 
-def parse_text_tool_calls(text: str, known_names: Any) -> list[dict[str, Any]] | None:
-    """Tool calls a model wrote as text, or None when the text is an ordinary answer.
+_LEAD_RE = re.compile(r"<tool_call>|\[?\s*\{\s*\"(?:name|tool|tool_name|function_name|function)\"", re.IGNORECASE)
+_MAX_LEAD = 600
+_EXPLAINING_RE = re.compile(r"\b(would|could|example|e\.g\.|for instance|format|syntax|like this|looks like|should be)\b", re.IGNORECASE)
+
+
+def split_text_tool_calls(text: str, known_names: Any, aliases: Any = ()) -> tuple[list[dict[str, Any]] | None, str]:
+    """(calls, lead-in prose). Calls is None when the text is an ordinary answer.
 
     Accepts bare JSON objects (one or several, or an array), ```json fences, <tool_call> tags, the OpenAI
-    `{"function": {...}}` shape, and `parameters`/`args` instead of `arguments`. Only names in `known_names`
-    count, so an answer that merely contains braces stays text. Prose around the calls is dropped.
+    `{"function": {...}}` shape, `parameters`/`args` instead of `arguments`, and a short prose sentence before
+    the call. Only names in `known_names` count (plus `aliases` = change types such as add_reminder, which are
+    wrapped into propose_actions), so an answer that merely contains braces stays text.
     """
     known = set(known_names or ())
+    alias = frozenset(aliases or ()) if "propose_actions" in known else frozenset()
     if not text or not known:
-        return None
+        return None, ""
     body = _WRAPPER_RE.sub(" ", text).strip()
+    lead = ""
+    if body and body[0] not in "{[":
+        m = _LEAD_RE.search(body)
+        if not m or m.start() > _MAX_LEAD or _EXPLAINING_RE.search(body[:m.start()]):
+            return None, ""  # no call, too much prose, or a sentence that is describing a call rather than making one
+        lead, body = body[:m.start()].strip(), body[m.start():].lstrip()
     if not body or body[0] not in "{[":
-        return None
+        return None, ""
     dec = json.JSONDecoder()
     calls: list[dict[str, Any]] = []
     i, n = 0, len(body)
@@ -394,14 +416,29 @@ def parse_text_tool_calls(text: str, known_names: Any) -> list[dict[str, Any]] |
             obj, j = dec.raw_decode(body, i)
         except ValueError:
             break  # cut off or not JSON: keep what parsed so far
-        got = _as_call(obj, known)
+        got = _as_call(obj, known, alias)
         if not got:
-            return None  # JSON that isn't a known tool call is just an answer
+            return None, ""  # JSON that isn't a known tool call is just an answer
         calls += got
         i = j
     if not calls:
-        return None
-    return [{"id": f"call_t{k + 1}", "name": c["name"], "arguments": c["arguments"]} for k, c in enumerate(calls[:8])]
+        return None, ""
+    return [{"id": f"call_t{k + 1}", "name": c["name"], "arguments": c["arguments"]} for k, c in enumerate(calls[:8])], lead
+
+
+def parse_text_tool_calls(text: str, known_names: Any, aliases: Any = ()) -> list[dict[str, Any]] | None:
+    """Tool calls a model wrote as text, or None when the text is an ordinary answer."""
+    return split_text_tool_calls(text, known_names, aliases)[0]
+
+
+def looks_like_tool_call(text: str, names: Any) -> bool:
+    """True when text is an attempt at a tool call (it names one of `names`) even if the JSON is broken."""
+    alts = "|".join(re.escape(n) for n in sorted(set(names or ()), key=len, reverse=True))
+    if not text or not alts:
+        return False
+    if "<tool_call" in text.lower():
+        return True
+    return bool(re.search(r'"(?:name|tool|tool_name|function_name)"\s*:\s*"(?:' + alts + ')"', text))
 
 
 # ---------------------------------------------------------------------------

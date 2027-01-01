@@ -3170,6 +3170,10 @@ class PulseHandler(BaseHTTPRequestHandler):
                             u_ovr = str(body.get("url") or st_ai.get("ai_ollama_url") or "http://127.0.0.1:11434").strip()
                             self._send_json(ai_mod.unload_ollama_model(str(body.get("model") or ""), u_ovr))
                             return
+                        if path == "/api/ai/ollama/delete":
+                            u_del = str(body.get("url") or st_ai.get("ai_ollama_url") or "http://127.0.0.1:11434").strip()
+                            self._send_json(ai_mod.delete_ollama_model(str(body.get("model") or ""), u_del))
+                            return
                         if path == "/api/ai/ollama/pull":
                             b = body or {}
                             url_p = str(b.get("url") or st_ai.get("ai_ollama_url") or "http://127.0.0.1:11434").strip()

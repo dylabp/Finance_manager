@@ -299,6 +299,18 @@ class _FakeOllama(BaseHTTPRequestHandler):
         elif "TEXTBARE" in first_user and body.get("tools"):
             emit({"message": {"content": "{\"name\": \"compare_spending\", \"parameters\": {\"period_a\": \"2026-04\", \"period_b\": \"2026-03\"}}\n"
                                          "{\"name\": \"get_accounts\", \"arguments\": {}}"}}, done)
+        elif "LEADIN" in first_user and body.get("tools"):
+            emit({"message": {"content": "Sure, let me check your accounts. "}},
+                 {"message": {"content": "{\"name\": \"get_accounts\", \"arguments\": {}}"}}, done)
+        elif "ALIASCALL" in first_user and body.get("tools"):
+            emit({"message": {"content": "{\"name\": \"add_note\", \"arguments\": {\"title\": \"From alias\", \"content\": \"hi\"}}"}}, done)
+        elif "GARBLED" in first_user and body.get("tools"):
+            if "JSON was not valid" in msgs[-1]["content"]:
+                emit({"message": {"content": "{\"name\": \"get_accounts\", \"arguments\": {}}"}}, done)
+            else:
+                emit({"message": {"content": "{\"name\": \"get_accounts\", \"arguments\": {\"x\": "}}, done)
+        elif "ALWAYSBAD" in first_user and body.get("tools"):
+            emit({"message": {"content": "{\"name\": \"get_accounts\", \"arguments\": {\"x\": "}}, done)
         elif "TEXTNOTCALL" in first_user and body.get("tools"):
             emit({"message": {"content": "{\"hello\": \"world\"} is not a tool call"}}, done)
         elif "PROPOSE" in first_user and body.get("tools"):
@@ -369,6 +381,31 @@ class ToolLoopTests(unittest.TestCase):
         self.assertEqual([e["name"] for e in evs if e["type"] == "tool_call"], ["compare_spending", "get_accounts"])
         shown = "".join(e["text"] for e in evs if e["type"] == "token")
         self.assertNotIn("compare_spending", shown)
+        self.assertEqual(evs[-1]["type"], "done")
+
+    def test_sentence_before_the_call_is_taken_back_out_of_the_bubble(self):
+        evs = self.run_turn("LEADIN what accounts?")
+        self.assertIn("retract", [e["type"] for e in evs])
+        self.assertEqual([e["name"] for e in evs if e["type"] == "tool_call"], ["get_accounts"])
+        self.assertNotIn("\"arguments\"", evs[-1]["message"]["content"])
+
+    def test_change_type_used_as_a_tool_name_reaches_the_review_queue(self):
+        evs = self.run_turn("ALIASCALL add a note")
+        self.assertEqual([e["name"] for e in evs if e["type"] == "tool_call"], ["propose_actions"])
+        self.assertNotIn("\"arguments\"", evs[-1]["message"]["content"])
+
+    def test_garbled_call_gets_one_silent_retry_and_never_shows_json(self):
+        evs = self.run_turn("GARBLED what accounts?")
+        shown = "".join(e["text"] for e in evs if e["type"] == "token")
+        self.assertNotIn('"arguments"', shown)
+        self.assertEqual([e["name"] for e in evs if e["type"] == "tool_call"], ["get_accounts"])
+        self.assertEqual(evs[-1]["type"], "done")
+
+    def test_call_that_stays_garbled_ends_in_plain_words(self):
+        evs = self.run_turn("ALWAYSBAD what accounts?")
+        shown = "".join(e["text"] for e in evs if e["type"] == "token")
+        self.assertNotIn("{", shown)
+        self.assertIn("try asking again", shown)
         self.assertEqual(evs[-1]["type"], "done")
 
     def test_json_that_is_not_a_tool_call_is_still_shown(self):

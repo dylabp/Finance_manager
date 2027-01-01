@@ -644,6 +644,52 @@ def tool_names(enabled: set[str]) -> list[str]:
     return [t["name"] for t in tool_specs(enabled)]
 
 
+def validate_args(name: str, args: Any) -> tuple[dict[str, Any], str]:
+    """Check a call against the tool's schema. Returns (cleaned args, "") or (args, reason).
+
+    Small models send numbers as strings, arrays as JSON text or drop a required field; fix what is safe to fix
+    and explain the rest in one short sentence the model can act on.
+    """
+    spec = _TOOLS.get(name)
+    if not spec:
+        return (args if isinstance(args, dict) else {}), ""
+    sch = spec["parameters"]
+    props = sch.get("properties") or {}
+    out = dict(args) if isinstance(args, dict) else {}
+    for k, ps in props.items():
+        if k not in out or out[k] is None:
+            continue
+        v, t = out[k], ps.get("type")
+        try:
+            if t == "integer" and not isinstance(v, bool) and not isinstance(v, int):
+                out[k] = int(float(str(v).strip()))
+            elif t == "number" and not isinstance(v, (int, float)):
+                out[k] = float(str(v).strip())
+            elif t == "boolean" and not isinstance(v, bool):
+                sv = str(v).strip().lower()
+                if sv not in ("true", "false"):
+                    raise ValueError
+                out[k] = sv == "true"
+            elif t == "array" and not isinstance(v, list):
+                parsed = json.loads(v) if isinstance(v, str) else None
+                out[k] = parsed if isinstance(parsed, list) else [v]
+            elif t == "object" and not isinstance(v, dict):
+                parsed = json.loads(v) if isinstance(v, str) else None
+                if not isinstance(parsed, dict):
+                    raise ValueError
+                out[k] = parsed
+            elif t == "string" and not isinstance(v, str):
+                out[k] = str(v)
+        except (ValueError, TypeError):
+            return out, f"'{k}' must be a {t}"
+        if ps.get("enum") and out[k] not in ps["enum"]:
+            return out, f"'{k}' must be one of: {', '.join(map(str, ps['enum']))}"
+    for k in sch.get("required") or []:
+        if k not in out or out[k] in (None, ""):
+            return out, f"'{k}' is required"
+    return out, ""
+
+
 def run_tool(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], name: str, args: Any, max_chars: int = RESULT_CAP) -> dict[str, Any]:
     """Run one tool call. Never raises: failures come back as text the model can react to."""
     spec = _TOOLS.get(name)
@@ -652,6 +698,9 @@ def run_tool(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[st
     if not isinstance(args, dict):
         args = {}
     cap = max(600, int(max_chars))
+    args, bad = validate_args(name, args)
+    if bad:
+        return _res(f"Bad arguments for {name}: {bad}. Call it again with corrected arguments.", f"{name}: bad arguments", False)
     try:
         return spec["fn"](conn, settings, enabled, args, cap)
     except (ValueError, TypeError) as exc:

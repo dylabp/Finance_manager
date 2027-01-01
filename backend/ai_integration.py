@@ -1147,6 +1147,25 @@ def unload_ollama_model(model_name: str, ollama_url: str = "http://127.0.0.1:114
     return {"ok": True, "model": m, "message": f"Unloaded {m} from memory."}
 
 
+def delete_ollama_model(model_name: str, ollama_url: str = "http://127.0.0.1:11434") -> dict[str, Any]:
+    """Remove a downloaded model from Ollama's disk store (frees the space; it can be pulled again later)."""
+    m = (model_name or "").strip()
+    if not _OLLAMA_MODEL_RE.match(m):
+        raise ValueError("Invalid Ollama model tag.")
+    url = _normalize_http_url(ollama_url, "http://127.0.0.1:11434")
+    if not _is_local_url(url):
+        return {"ok": False, "error": "Models can only be deleted from an Ollama server on this network."}
+    hdrs = {}
+    okey = _get_raw_key("ollama_api_key")
+    if okey:
+        hdrs["Authorization"] = f"Bearer {okey}"
+    st, data = _http_json("DELETE", f"{url}/api/delete", {"model": m}, headers=hdrs, timeout=30.0)
+    if st != 200:
+        err = (data or {}).get("error") if isinstance(data, dict) else str(data)
+        return {"ok": False, "error": f"HTTP {st}: {err}"}
+    return {"ok": True, "model": m, "message": f"Deleted {m}. Pull it again any time to get it back."}
+
+
 def get_runtime_status(settings: dict[str, str]) -> dict[str, Any]:
     """Return live AI thinking/phase status, currently loaded Ollama models, and recent telemetry."""
     with _RUNTIME_LOCK:
@@ -3129,7 +3148,7 @@ def run_chat_stream(
         # teach the model to keep answering that way, so they are left out of what it sees.
         all_tool_names = set(ai_tools._TOOLS)
         raw_history = [{"role": r["role"], "content": r["content"]} for r in reversed(hist_rows)
-                       if not (r["role"] == "assistant" and _prv.parse_text_tool_calls(r["content"], all_tool_names))]
+                       if not (r["role"] == "assistant" and _prv.parse_text_tool_calls(r["content"], all_tool_names, ACTION_SPECS))]
 
         def plan(use_tools: bool) -> tuple[str, dict[str, Any], list[dict[str, str]], int, int]:
             """(system prompt, manifest, history, history tokens, used tokens) sized to the window."""
@@ -3166,6 +3185,7 @@ def run_chat_stream(
         rounds = 0
         text_tool_calls = 0
         text_call_notice = False
+        repairs = 0  # silent "your tool call was not valid JSON" retries (max 1 per reply)
         _set_runtime_phase("thinking", busy=True, provider=prov, model=mdl)
         yield {"type": "phase", "phase": "waiting_for_model"}
 
@@ -3178,6 +3198,9 @@ def run_chat_stream(
             holding: bool | None = None
             held: list[str] = []
             known_tools = {t["name"] for t in tools} if tools else set()
+            call_aliases = set(ACTION_SPECS) if "propose_actions" in known_tools else set()
+            call_names = known_tools | call_aliases
+            need_repair = False
 
             def _emit(piece: str) -> Any:
                 if not round_text and text_parts and not "".join(text_parts[-2:]).endswith("\n"):
@@ -3235,7 +3258,7 @@ def run_chat_stream(
                 yield from _emit(probe)  # the reply ended while we were still unsure: it is plain text
             elif held:
                 joined = "".join(held)
-                parsed = None if calls else _prv.parse_text_tool_calls(joined, known_tools)
+                parsed = None if calls else _prv.parse_text_tool_calls(joined, known_tools, call_aliases)
                 if parsed:
                     calls = parsed
                     text_tool_calls += len(parsed)
@@ -3243,7 +3266,38 @@ def run_chat_stream(
                         text_call_notice = True
                         yield {"type": "notice", "message": "This model writes tool calls as plain text; LifeLedger reads them for you."}
                 elif not calls:
-                    yield from _emit(joined)  # it only looked like a call: show it as the answer
+                    if tools and _prv.looks_like_tool_call(joined, call_names):
+                        # A garbled call: never show it. One silent retry, then a plain sentence.
+                        if repairs < 1:
+                            need_repair = True
+                        else:
+                            yield from _emit("I couldn't work out that request just now. Please try asking again, maybe in different words.")
+                    else:
+                        yield from _emit(joined)  # it only looked like a call: show it as the answer
+            elif tools and not calls and round_text and ("{" in "".join(round_text) or "<tool_call" in "".join(round_text).lower()):
+                # A sentence first, then the call. It was already shown, so take it back out of the bubble.
+                shown = "".join(round_text)
+                parsed, lead = _prv.split_text_tool_calls(shown, known_tools, call_aliases)
+                garbled = not parsed and repairs < 1 and _prv.looks_like_tool_call(shown, call_names)
+                if parsed or garbled:
+                    drop = len(shown)
+                    del text_parts[len(text_parts) - len(round_text):]
+                    round_text.clear()
+                    if parsed:
+                        calls = parsed
+                        text_tool_calls += len(parsed)
+                    else:
+                        need_repair = True
+                        lead = ""
+                    if lead:
+                        round_text.append(lead)
+                        text_parts.append(lead)
+                    yield {"type": "retract", "chars": drop, "text": lead}
+            if need_repair:
+                repairs += 1
+                msgs.append({"role": "user", "content": "(System note: your last reply looked like a tool call but the JSON was not valid. Reply again with ONLY the corrected tool call, or answer in plain words.)"})
+                yield {"type": "phase", "phase": "waiting_for_model"}
+                continue
             u = done.get("usage") or {}
             comp_total += int(u.get("completion_tokens") or 0)
             prompt_tok_last = int(u.get("prompt_tokens") or prompt_tok_last)
