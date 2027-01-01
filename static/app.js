@@ -208,7 +208,7 @@
     social: ["Social", () => "Profile, players, compare, feed, leaderboards, friends & privacy"],
     wellness: ["Health & Wellness", () => {
       const t = state.wellnessTab || "metrics";
-      const sub = { sleep: "Sleep", activity: "Activity & Steps", body: "Body & Weight", hydration: "Hydration", mood: "Mood & Energy", workouts: "Workouts", plans: "Workouts · Plans", supplements: "Supplements" }[t];
+      const sub = { sleep: "Sleep", activity: "Activity & Steps", body: "Body & Weight", hydration: "Hydration", mood: "Mood & Energy", workouts: "Workouts", plans: "Workouts · Plans", lenses: "Contact lenses", supplements: "Supplements" }[t];
       return sub ? `${sub}: trends, daily log & quick logging` : "Overview of sleep, activity, body, hydration, mood & workouts";
     }],
     medications: ["Medications", () => "Apple Health-style meds, supplements, daily/PRN/one-time doses & refills"],
@@ -220,7 +220,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.3"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.9.4"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -1416,11 +1416,18 @@
 
   /** Contact lens counter: one synced setting (static/contact_lens.js). */
   async function saveContactLens(next, msg) {
+    // Optimistic: show the new state at once (no flicker), put the old one back if the save fails.
+    const prev = state.meta.settings;
+    const json = window.LL_LENS.serialize(next);
+    state.meta.settings = Object.assign({}, prev, { contact_lens_json: json });
+    renderCurrentView();
     try {
-      state.meta.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify({ contact_lens_json: window.LL_LENS.serialize(next) }) });
+      const saved = await api("/api/settings", { method: "PUT", body: JSON.stringify({ contact_lens_json: json }) });
+      if (saved && typeof saved === "object") state.meta.settings = saved;
       if (msg) toast(msg);
-      renderCurrentView();
     } catch (err) {
+      state.meta.settings = prev;
+      renderCurrentView();
       toast(err.message || "Could not save.", true);
     }
   }
@@ -2880,6 +2887,7 @@
       hydration: st.wellness_hydration_enabled !== "false",
       mood: st.wellness_mood_enabled !== "false",
       supplements: st.wellness_supplements_enabled === "true",
+      lenses: st.feature_contact_lens_enabled === "true",
     };
     const t = state.wellnessTab;
     if (Object.prototype.hasOwnProperty.call(on, t) && !on[t]) state.wellnessTab = "metrics";
@@ -21440,6 +21448,14 @@ Script.complete();`;
       return;
     }
     // Contact lens day counter (Health Overview card + My Day line)
+    const lensCyc = e.target.closest("[data-lens-cyc]");
+    if (lensCyc && window.LL_LENS) {
+      const L = window.LL_LENS, cur = L.read(state.meta.settings || {});
+      let n = lensCyc.dataset.lensCyc;
+      if (n === "custom") { n = prompt("Replace every how many days? (1-365)", String(cur.cycle)); if (n == null) return; }
+      saveContactLens(L.setCycle(cur, n), "Schedule saved");
+      return;
+    }
     const lensNew = e.target.closest("[data-lens-new]");
     const lensUndo = e.target.closest("[data-lens-undo]");
     if ((lensNew || lensUndo) && window.LL_LENS) {
@@ -26026,7 +26042,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.9.3";
+      s.src = "/ai_assistant.js?v=13.9.4";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

@@ -108,6 +108,23 @@ class WiringTests(unittest.TestCase):
         labels = re.findall(r'^      \{\n        label: "([^"]+)"', views[views.index("const SETTINGS_GROUPS = ["):], re.M)[:6]
         self.assertEqual(labels[-1], "App & System")
 
+    def test_badge_last_day_and_worn_days(self):
+        code = (
+            "const L=require(process.argv[1]);"
+            "const a=L.status({start:'2026-12-01',cycle:14},'2026-12-06');"
+            "const b=L.status({start:'2026-12-01',cycle:14},'2026-12-13');"
+            "const c=L.status({start:'2026-12-01',cycle:14},'2026-12-20');"
+            "console.log(JSON.stringify([L.badge(a),L.badge(b),L.badge(c),L.lastDay({start:'2026-12-01',cycle:14}),L.wornDays({start:'2026-12-01',end:'2026-12-15'})]));"
+        )
+        p = subprocess.run([NODE, "-e", code, str(ROOT / "static" / "contact_lens.js")], capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(p.stdout), ["On track", "Replace soon", "Overdue", "2026-12-14", 14])
+
+    def test_lenses_is_its_own_tab(self):
+        cat = (ROOT / "static" / "module_catalog.js").read_text(encoding="utf-8")
+        self.assertIn('tab: "lenses"', cat)
+        views = (ROOT / "static" / "views.js").read_text(encoding="utf-8")
+        self.assertIn('lenses: "contacts"', views)
+
 
 if __name__ == "__main__":
     unittest.main()

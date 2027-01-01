@@ -59,7 +59,7 @@ PLAID_HOSTS: dict[str, str] = {
 }
 VALID_REFRESH_HOURS = (0, 1, 4, 6, 12, 24)
 _CFG_LOCK = threading.Lock()
-_UA = "LifeLedger-Desktop/11.9.3"
+_UA = "LifeLedger-Desktop/11.9.4"
 
 
 class PlaidError(RuntimeError):

@@ -3134,7 +3134,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.9.3")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.9.4")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -8286,7 +8286,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.9.3")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.9.4")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8400,7 +8400,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.9.3")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.9.4")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9053,7 +9053,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.9.3",
+                  appVersion: diag.app_version || "11.9.4",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -12387,7 +12387,7 @@ window.PulseViews = (function () {
       `<button type="button" class="subtab-btn ${activeKey === sub.key ? "active" : ""}" data-nav="${esc(sub.desktop.view)}">${esc(sub.icon)} ${esc(sub.label)}</button>`
     ).join("")}</div></div></div>`;
   }
-  const _WELL_TAB_TO_SUB = { metrics: "overview", plans: "workouts" };
+  const _WELL_TAB_TO_SUB = { metrics: "overview", plans: "workouts", lenses: "contacts" };
 
   /** Health Overview card for the contact lens day counter (state lives in settings.contact_lens_json, see static/contact_lens.js). */
   function localIsoToday() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
@@ -12397,25 +12397,42 @@ window.PulseViews = (function () {
     const today = localIsoToday();
     const cur = L.read(st);
     const sv = L.status(cur, today);
+    const bcls = sv.level === "overdue" || sv.level === "due" ? "badge-red" : sv.level === "soon" ? "badge-amber" : "badge-green";
     const tone = sv.level === "overdue" || sv.level === "due" ? "danger" : sv.level === "soon" ? "warn" : "";
-    const badge = !sv.set || sv.level === "ok" ? "" : `<span class="badge ${sv.level === "ok" ? "badge-green" : sv.level === "soon" ? "badge-amber" : "badge-red"}">${esc(L.label(sv))}</span>`;
     const presets = L.PRESETS.some(([n]) => n === sv.cycle) ? L.PRESETS : L.PRESETS.concat([[sv.cycle, `${sv.cycle} days`]]);
+    const fmtDay = (iso) => { try { return new Date(iso + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }); } catch (e) { return iso; } };
+    const sub = !sv.set ? "" : sv.level === "overdue" ? `Replace them now. The ${sv.cycle}-day schedule ended ${fmtDay(L.lastDay(cur))}.`
+      : sv.level === "due" ? "Today is the last day for this pair." : `${sv.daysLeft} day${sv.daysLeft === 1 ? "" : "s"} left • replace after ${fmtDay(L.lastDay(cur))}`;
+    const hero = sv.set
+      ? `<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div><div class="rh-eyebrow">Current pair</div>
+            <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="num" style="font-size:52px;line-height:1.05;font-weight:800">Day ${sv.day}</span><span class="muted" style="font-size:18px">of ${sv.cycle}</span></div></div>
+          <span class="badge ${bcls}" style="font-size:13px;padding:6px 12px">${esc(L.badge(sv))}</span>
+        </div>
+        <div class="progress-track mt-12" style="height:12px" role="progressbar" aria-valuemin="0" aria-valuemax="${sv.cycle}" aria-valuenow="${Math.min(sv.day, sv.cycle)}"><div class="progress-fill ${tone}" style="width:${sv.pct}%"></div></div>
+        <div class="muted mt-12" style="font-size:13px">${esc(sub)}</div>`
+      : `<div class="empty-state" style="padding:8px 0"><div style="font-size:34px">👁</div><div style="font-weight:700;margin:6px 0 4px">No pair started yet</div><div class="muted" style="font-size:13px">Tap Start a pair the day you open a new one. This tab counts the days and tells you when to replace them.</div></div>`;
+    const hist = cur.history.slice().reverse();
     return `<div class="card mb-16" id="lens-card">
       <div class="card-header" style="flex-wrap:wrap;gap:8px">
-        <div class="card-title">👁 Contact lenses ${badge}</div>
+        <div class="card-title">👁 Contact lenses</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          ${L.canUndo(cur, today) ? `<button type="button" class="btn btn-ghost btn-sm" data-lens-undo>↩ Undo</button>` : ""}
-          <button type="button" class="btn btn-primary btn-sm" data-lens-new>${sv.set ? "New pair" : "Start a pair"}</button>
+          ${L.canUndo(cur, today) ? `<button type="button" class="btn btn-ghost" data-lens-undo style="min-height:40px">↩ Undo</button>` : ""}
+          <button type="button" class="btn btn-primary" data-lens-new style="min-height:40px">${sv.set ? "New pair" : "Start a pair"}</button>
         </div>
       </div>
-      ${sv.set ? `<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="num" style="font-size:30px;font-weight:800">Day ${sv.day}</span><span class="muted">of ${sv.cycle}${sv.level === "ok" || sv.level === "soon" ? ` • ${sv.daysLeft} day${sv.daysLeft === 1 ? "" : "s"} left` : ""}</span></div>
-        <div class="progress-track mt-12"><div class="progress-fill ${tone}" style="width:${sv.pct}%"></div></div>`
-        : `<div class="muted" style="font-size:12.5px">Track how long you've worn your current pair. Tap Start a pair when you open one.</div>`}
-      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px;font-size:12.5px">
-        <label class="muted">Opened <input type="date" class="input" data-lens-start value="${esc(cur.start)}" max="${today}" style="width:auto;margin-left:4px" /></label>
-        <label class="muted">Replace every <select class="input" data-lens-cycle style="width:auto;margin-left:4px">${presets.map(([n, l]) => `<option value="${n}" ${n === sv.cycle ? "selected" : ""}>${esc(l)}</option>`).join("")}<option value="custom">Custom…</option></select></label>
+      ${hero}
+    </div>
+    <div class="card mb-16">
+      <div class="card-header"><div class="card-title">Schedule</div></div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">
+        <label class="muted" style="font-size:12.5px;display:flex;flex-direction:column;gap:4px">Opened on<input type="date" class="input" data-lens-start value="${esc(cur.start)}" max="${today}" style="min-height:40px" /></label>
+        <div style="display:flex;flex-direction:column;gap:4px"><span class="muted" style="font-size:12.5px">Replace every</span>
+          <div class="subtabs">${presets.map(([n, l]) => `<button type="button" class="subtab-btn ${n === sv.cycle ? "active" : ""}" data-lens-cyc="${n}" style="min-height:40px">${esc(l)}</button>`).join("")}<button type="button" class="subtab-btn" data-lens-cyc="custom" style="min-height:40px">Custom…</button></div></div>
       </div>
-    </div>`;
+      <div class="muted mt-12" style="font-size:12px">Changes save automatically and sync to your other devices.</div>
+    </div>
+    ${hist.length ? `<div class="card mb-16"><div class="card-header"><div class="card-title">Past pairs</div></div>${hist.slice(0, 8).map((h) => `<div class="list-row"><div><div class="list-title">${esc(fmtDay(h.start))} – ${esc(fmtDay(h.end))}</div></div><span class="muted">${L.wornDays(h)} day${L.wornDays(h) === 1 ? "" : "s"}</span></div>`).join("")}</div>` : ""}`;
   }
 
   function renderWellness(data, state) {
@@ -12538,11 +12555,12 @@ window.PulseViews = (function () {
         </div>
       </div>
 
-      ${tab === "metrics" ? renderContactLensCard(st) : ""}
       ${appleHealthCards}
 
       ${
-        tab === "supplements"
+        tab === "lenses"
+          ? renderContactLensCard(st)
+          : tab === "supplements"
           ? (window.LifeLedgerSupplements ? window.LifeLedgerSupplements.renderView(state.lastData.supplements, state) : `<div class="card muted">Supplements module loading…</div>`)
           : ["sleep", "activity", "body", "hydration", "mood"].includes(tab)
           ? renderWellnessMetricPage(tab, data, state, st)
@@ -17587,7 +17605,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.9.3";
+    const appVer = meta.app_version || "11.9.4";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
