@@ -219,7 +219,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.8.8"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.8.9"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -9810,7 +9810,6 @@
             });
             closeModal();
             toast(`Imported ${res.imported_rounds} round(s)${res.skipped_duplicates ? ` (${res.skipped_duplicates} dup skipped)` : ""}!`);
-            if (typeof window._llAutoLinkSocialPlayers === "function") window._llAutoLinkSocialPlayers({ quiet: false });
             if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
             state.dgTab = "rounds";
             renderCurrentView();
@@ -21247,18 +21246,6 @@ Script.complete();`;
       }).catch((err) => toast(err.message, true));
       return;
     }
-    const dgHf = e.target.closest("[data-dg-hole-filter]");
-    if (dgHf) {
-      state.dgHoleFilter = dgHf.dataset.dgHoleFilter || "all";
-      renderCurrentView();
-      return;
-    }
-    const dgRf = e.target.closest("[data-dg-round-filter]");
-    if (dgRf) {
-      state.dgRoundFilter = dgRf.dataset.dgRoundFilter || "all";
-      renderCurrentView();
-      return;
-    }
     const dgTab = e.target.closest("[data-dg-tab]");
     if (dgTab) {
       state.dgTab = dgTab.dataset.dgTab;
@@ -25933,7 +25920,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.8.8";
+      s.src = "/ai_assistant.js?v=13.8.9";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -30528,33 +30515,6 @@ Script.complete();`;
     });
   }
 
-  // "Who is this?": a typed player name fits two Social members, so ask once and remember the answer.
-  function askWhoIsThis(rd, ambiguous, deps) {
-    const Comm = window.LifeLedgerCommunity;
-    const list = (ambiguous || []).filter((a) => a && a.candidates && a.candidates.length);
-    if (!Comm || !list.length) return;
-    const a = list[0];
-    const html = `<div style="display:flex;flex-direction:column;gap:10px">
-      <div style="font-size:13px;line-height:1.5">You typed <strong>${V.esc(a.name)}</strong> on this round, and more than one person on Social fits. Pick the right one and the round goes straight to them. We'll remember it next time.</div>
-      ${a.candidates.map((m) => `<button type="button" class="btn btn-ghost" data-who-pick="${Number(m.user_id)}" style="justify-content:flex-start">${V.esc(m.avatar_emoji || "👤")} ${V.esc(m.display_name || m.username)} <span class="muted" style="margin-left:6px">@${V.esc(m.username)}</span></button>`).join("")}
-      <button type="button" class="btn btn-ghost" data-who-pick="0">Not on Social (keep it only on my account)</button>
-    </div>`;
-    openModal("Who is this player?", html, false, { skipAutoMode: true, skipDraft: true });
-    document.querySelectorAll("[data-who-pick]").forEach((b) => {
-      b.onclick = async () => {
-        const uid = Number(b.dataset.whoPick);
-        closeModal();
-        if (uid) {
-          const m = a.candidates.find((x) => Number(x.user_id) === uid);
-          const r = await Comm.shareRoundToMember(rd, a.name, m, deps);
-          toast(r.ok ? `🥏 Shared with @${m.username} and linked "${a.name}" to them` : "Couldn't send that round right now.", !r.ok);
-          if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
-        }
-        if (list.length > 1) setTimeout(() => askWhoIsThis(rd, list.slice(1), deps), 250);
-      };
-    });
-  }
-
   // ── "Hide from Social" (per round / run / workout). Kept in the synced setting social_hidden_json; the public summary
   // drops hidden records, and a hidden round is not sent to the friends on it. Never deletes the record itself. ──
   // ---- Deleting a round that was shared: just for me, or for everyone it was sent to ----
@@ -30663,13 +30623,10 @@ Script.complete();`;
       const deps = {
         members, myUserId: Number(st.data.my_user_id || 0), me: deskMeContext(st.data),
         send: (p) => syncRelay("POST", "/sync/v1/community/rounds/tag", p),
-        guess: String(s.social_auto_guess_names) === "true",
-        onFuzzy: (i) => undoToast(`🥏 Linking "${i.name}" to @${i.member.username} (${i.how}) and sharing this round…`),
       };
       const res = await Comm.autoShareRound(payload, deps);
       const msg = Comm.autoShareSummary(res);
       if (msg) toast("🥏 " + msg);
-      if (res.ambiguous && res.ambiguous.length) askWhoIsThis(payload, res.ambiguous, { ...deps, onFuzzy: null });
       if (typeof window._llAutoPublishSocial === "function") window._llAutoPublishSocial(false);
       if (typeof window._llRefreshCommunity === "function") window._llRefreshCommunity(false);
     } catch (_) {}
@@ -30708,11 +30665,6 @@ Script.complete();`;
         if (en && window.LifeLedgerCommunity && typeof window.LifeLedgerCommunity.upgradeClaimedDummyLinks === "function") {
           window.LifeLedgerCommunity.upgradeClaimedDummyLinks(dummyPlayers, members);
         }
-        const _autoLinkOn = !(state.meta && state.meta.settings && (state.meta.settings.dg_auto_link_social === "false" || state.meta.settings.dg_auto_link_social === "0"));
-        if (en && _autoLinkOn && !state._autoLinkDone && typeof window._llAutoLinkSocialPlayers === "function") {
-          state._autoLinkDone = true;
-          setTimeout(() => window._llAutoLinkSocialPlayers({ quiet: true }), 180);
-        }
         if (autoApprovedRounds.length && !state._autoApproveRunning && typeof window._llApproveAllPendingTags === "function") {
           setTimeout(() => window._llApproveAllPendingTags(true, autoApprovedRounds, true), 60);
         } else {
@@ -30730,60 +30682,6 @@ Script.complete();`;
     }
     if (rerender) renderCurrentView();
   }
-
-  window._llAutoLinkSocialPlayers = async function (opts) {
-    opts = opts || {};
-    const s = (state.meta && state.meta.settings) || {};
-    if (!opts.force && (s.dg_auto_link_social === "false" || s.dg_auto_link_social === "0")) return null;
-    const Comm = window.LifeLedgerCommunity;
-    const comm = state.lastData && state.lastData.community;
-    if (!Comm || !comm || !comm.enabled || typeof Comm.autoLinkPlayers !== "function") return null;
-    if (state._autoLinkRunning) return null;
-    state._autoLinkRunning = true;
-    try {
-      let dg = state.lastData && state.lastData.disc_golf;
-      if (!dg || !Array.isArray(dg.rounds)) {
-        try { dg = await api("/api/disc-golf"); state.lastData.disc_golf = dg; } catch {}
-      }
-      if (!dg) return null;
-      const names = [];
-      (dg.saved_people || []).forEach((p) => { if (p && p.name && !p.is_me) names.push(p.name); });
-      (dg.rounds || []).forEach((r) => (r.scores || []).forEach((sc) => { if (sc && sc.player_name) names.push(sc.player_name); }));
-      const myAliases = [];
-      (dg.saved_people || []).forEach((p) => { if (p && p.is_me && p.name) myAliases.push(p.name); });
-      if (comm.my_profile) {
-        if (comm.my_profile.display_name) myAliases.push(comm.my_profile.display_name);
-        if (comm.my_profile.username) myAliases.push(comm.my_profile.username);
-      }
-      const res = await Comm.autoLinkPlayers({
-        playerNames: names,
-        members: comm.members || [],
-        dummyPlayers: comm.dummyPlayers || [],
-        myAliases,
-        me: deskMeContext({ my_profile: comm.my_profile, my_user_id: comm.my_user_id }),
-        myUserId: Number(comm.my_user_id || 0),
-        rounds: dg.rounds || [],
-        allowCreateDummies: true,
-        force: Boolean(opts.force),
-        syncEnsureFn: async (players) => {
-          const r = await syncRelay("POST", "/sync/v1/community/dummy-players/ensure", { players });
-          return r && r.ok ? r.data : null;
-        },
-      });
-      if (res && (res.created > 0 || res.matchedLocal > 0 || res.upgraded > 0)) {
-        if (!opts.quiet) {
-          toast(`Auto-linked players: ${res.matchedLocal} matched, ${res.created} placeholder(s) created${res.upgraded ? `, ${res.upgraded} upgraded` : ""}!`);
-        }
-        if (state.view === "disc_golf") renderCurrentView();
-      }
-      return res;
-    } catch (err) {
-      console.warn("Social auto-link skipped:", err);
-      return null;
-    } finally {
-      state._autoLinkRunning = false;
-    }
-  };
 
   async function openDgCleanupModal() {
     try {

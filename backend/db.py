@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "13.8.8"
+APP_VERSION = "13.8.9"
 SCHEMA_VERSION = 37
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _env_data_dir = os.environ.get("LIFELEDGER_DATA_DIR", "").strip()
@@ -153,11 +153,11 @@ DEFAULT_SETTINGS = {
     "fitness_nav_mode": "combined",
     "dg_gps_enabled": "true",
     "dg_opt_shot_tracking": "false",
+    "dg_live_essentials": "true",   # phone live round: Essentials view (score, distance to basket, shot tracker); the rest is behind "More"
     "dg_flight_helper_enabled": "false",
     "dg_throw_style": "rhbh",
     "social_auto_approve_matches": "true",
     "social_auto_send_rounds": "true",
-    "social_auto_guess_names": "false",  # off: rounds auto-send only to friends picked/linked as Social players; on: also guess friends from typed names
     "social_hidden_json": "{}",
     "social_accept_round_removals": "true",
     "share_course_pins": "true",

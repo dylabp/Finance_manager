@@ -2828,7 +2828,8 @@ window.PulseViews = (function () {
         items: [
           ["general", "⚙", "General & Switches"],
           ["general_modules", "🧩", "Optional Modules"],
-          ["general_tracking", "♥", "Health & Disc Golf"],
+          ["general_tracking", "♥", "Health & Wellness"],
+          ["disc_golf", "🥏", "Disc Golf"],
           ["modes", "🎚", "Detail Modes"],
           ["integrations", "🔗", "Integrations"],
           ["finance", "💳", "Money: Subs & Credit"],
@@ -2868,6 +2869,7 @@ window.PulseViews = (function () {
       joint: settings.feature_joint_enabled !== "false",
       mail: settings.feature_mail_enabled !== "false",
       notifications: settings.feature_notifications_enabled !== "false",
+      disc_golf: !disabledSet.has("disc_golf"),
     };
     if (tab in MASTER_TAB_GATES && !MASTER_TAB_GATES[tab]) {
       tab = "general";
@@ -2898,7 +2900,8 @@ window.PulseViews = (function () {
       ai: ["ai", "ai assistant", "assistant", "ollama", "local model", "api key", "openai", "claude", "anthropic", "llm", "chat", "opt in", "enable ai", "privacy ai", "blocked domains"],
       plugins: ["plugin", "plugins", "add-on", "addon", "extension", "private", "custom", "plugins folder", "loader"],
       general_modules: ["optional modules", "modules", "cycle tracker", "period tracker", "diet tracker", "wrapped", "year in review", "smart forms", "form fields", "saved suggestions", "autocomplete", "previews", "protect manual", "sync overwrite"],
-      general_tracking: ["health", "wellness", "medications", "titration", "supplements", "hydration", "water bottle", "sleep", "steps", "weight", "mood", "disc golf", "live round", "gps", "scramble", "tee", "pin"],
+      general_tracking: ["health", "wellness", "medications", "titration", "supplements", "hydration", "water bottle", "sleep", "steps", "weight", "mood"],
+      disc_golf: ["disc golf", "live round", "essentials", "gps", "scramble", "tee", "pin", "basket", "made in basket", "shot tracker", "mulligan", "water hazard", "provisional", "bag", "flight", "throw style", "courses", "social friend", "send rounds", "udisc"],
       look_sections: ["look per app", "look per section", "section layout", "section color", "accent", "layout per section", "wizard", "customize app"],
       sidebar_style: ["sidebar color", "rename", "nav color", "icon color", "custom names", "menu names", "accent dot"],
       icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png", "pwa icon", "server icon", "sync theme"],
@@ -3010,6 +3013,7 @@ window.PulseViews = (function () {
       advanced: ["Server, files and reset tools for power users.", "Advanced."],
       developer: ["Experimental features and tools, including the Classic Power-User Settings layout.", "Advanced."],
       iphone: ["Send Apple Health, Apple Pay, workouts and more from your iPhone, step by step.", "Start with a goal below; no technical knowledge needed."],
+      disc_golf: ["Choose how the live round screen works on your phone, your rules, courses and how rounds go to friends.", "The defaults are simple: Essentials view on, extra rules off."],
       bug_reporter: ["Report problems and control error logging.", ""],
       about: ["Version info, the full feature list and the guided setup.", ""],
     };
@@ -3085,7 +3089,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.8.8")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.8.9")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -3675,6 +3679,61 @@ window.PulseViews = (function () {
           <div class="muted" style="font-size:11px;margin-top:10px">Sensitive access: <strong>${settings.dev_ai_allow_sensitive_access === "true" ? "OVERRIDDEN ON" : "BLOCKED"}</strong> • Commit mode: <strong>${esc(settings.dev_ai_auto_commit_mode || "review_all")}</strong></div>
         </div>`;
           })()
+          : tab === "disc_golf"
+          ? (() => {
+              const st = settings || {};
+              const isOn = (k, def) => st[k] != null && st[k] !== "" ? (st[k] === "true" || st[k] === "1") : def;
+              const row = (k, lbl, desc, def) => `<label class="checkbox-row" style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle);justify-content:space-between;align-items:center;gap:12px">
+                <div><div style="font-weight:700;font-size:13px">${lbl}</div><div class="muted" style="font-size:11.5px">${desc}</div></div>
+                <input type="checkbox" data-dg-set-key="${k}" ${isOn(k, def) ? "checked" : ""} />
+              </label>`;
+              const selRow = (id, lbl, desc, opts, cur) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle)">
+                <div><div style="font-weight:700;font-size:13px">${lbl}</div><div class="muted" style="font-size:11.5px">${desc}</div></div>
+                <select id="${id}" style="min-width:190px">${opts.map(([v, l]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+              </div>`;
+              const group = (title, sub, rows) => `<div class="card mb-16">
+                <div class="card-header"><div><div class="card-title">${title}</div><div class="card-subtitle">${sub}</div></div></div>
+                <div style="display:flex;flex-direction:column;gap:8px">${rows.join("")}</div>
+              </div>`;
+              return [
+                group("🎯 Live round (phone)", "How the live round screen on your phone behaves. Optional rules stay <strong>off</strong> until you turn them on.", [
+                  row("dg_live_essentials", "🎯 Essentials view (default on)", "Keeps the live round to the basics: your score, distance to the basket and the shot tracker. Everything else (pins &amp; tees, penalties, leaderboard) moves behind a “More” tab. Turn off for the full screen.", true),
+                  row("dg_gps_enabled", "📍 Live GPS Pin, Tee & Shot Distance", "Enables live satellite mapping, tee/pin GPS, and Haversine shot distances.", true),
+                  row("dg_opt_shot_tracking", "🎯 Default New Rounds to Shot-by-Shot", "Opens new live rounds directly on the shot tracker.", false),
+                  row("dg_recent_discs_first", "🕒 Recent Discs First in Shot Picker", "Bubbles discs you throw most recently to the top of quick-pick lists.", true),
+                  row("dg_opt_water_hazard", "🌊 Water Hazard (+1 stroke)", "Shows a quick Water Hazard penalty button during live rounds.", false),
+                  row("dg_opt_add_stroke", "➕ Add +1 Stroke Shortcut", "Shows a quick +1 penalty stroke button during live rounds.", false),
+                  row("dg_opt_stuck_in_tree", "🌳 Stuck in Tree (Free Reshoot)", "House rule: shots stuck in a tree count as 0 strokes and allow a free reshoot.", false),
+                  row("dg_opt_mulligan", "🔁 Mulligan Logging", "Allow logging mulligans without adding strokes to your score.", false),
+                  row("dg_opt_provisional", "❓ Provisional Throw Logging", "Track provisional throws separately inside the shot timeline.", false),
+                  row("dg_opt_practice_multi", "🎯 Practice / Multi-Disc Throws", "OFF by default. Lets you throw multiple discs off the tee or lie in live mode, record each disc's distance, and mark which one you play or pick up.", false),
+                  row("dg_basket_pin_check", "⛳ Ask if it's a different pin when I hole out", "ON by default. If you tap Made in Basket and your GPS spot is clearly not at the marked pin, it asks whether this is a new, moved or other pin. Stays quiet when GPS is poor.", true),
+                ]),
+                group("🥏 Bag &amp; flight helper", "Optional extras for My Bag and the shot picker.", [
+                  row("dg_flight_helper_enabled", "🧭 Flight Path &amp; Range Helper", "Shows first &amp; second direction (Turn → Fade), mini flight arc, and est. distance range in My Bag (respects Stability Override).", false),
+                  selRow("dg-throw-style-sel", "🤚 Default Throw Style (Flight Helper)", "Mirrors Left/Right directions for backhand vs forehand and right vs left hand.", [["rhbh", "RHBH (Right Backhand)"], ["lhbh", "LHBH (Left Backhand)"], ["rhfh", "RHFH (Right Forehand)"], ["lhfh", "LHFH (Left Forehand)"]], st.dg_throw_style || "rhbh"),
+                ]),
+                group("📍 Courses &amp; pins", "Where your marked pins and tees go.", [
+                  row("dg_auto_import_courses", "🗺 Auto-Import &amp; Match Courses (Rapid City, Sioux Falls, Casper)", "ON by default. Seeds verified regional starter courses (never overwrites your mapped pins) and auto-matches imported UDisc CSV courses by name.", true),
+                  selRow("dg-pins-keep-sel", "📍 Pins &amp; tees I mark during a live round (phone)", "While you play, pins and tees you mark stay in your own round, so another player's round on the same course never changes. At the end you choose whether they also go on the course (and sync to everyone). In a shared round the room leader moves pins; anyone can add one. Discarding a round saves nothing.", [["ask", "Ask me at the end (recommended)"], ["always", "Always keep them on the course"], ["never", "Keep them in the round only"]], st.dg_round_pins_to_course || "ask"),
+                  row("share_course_pins", "📍 Share my course pins & tees with the group", "ON by default. Pins and tees you map (or move) on any course go to your server so everyone has the latest. New courses you add are shared too. Turn off to keep your course maps to yourself; nothing is deleted.", true),
+                ]),
+                group("🤝 Friends &amp; rounds", "A typed name is never matched to a Social account. Pick a friend with <strong>Social friend</strong> when you log or start a round; names you just type stay offline on this device.", [
+                  row("social_auto_send_rounds", "🥏 Send my rounds to the friends I picked", "ON by default. When you save a round with a Social friend you picked as a player, it also goes to their rounds (scorecard and GPS shots). Players you just type in stay on this device.", true),
+                  row("social_auto_approve_matches", "⚡ Add rounds friends tag me on automatically", "ON by default. Rounds you play with friends on your server land in your Disc Golf rounds without asking. Turn off to approve each one yourself.", true),
+                  row("social_accept_round_removals", "🗑 Remove rounds friends delete for everyone", "ON by default. If a friend deletes a round they shared with you and picks Everyone, your copy of it is removed too. Turn off to always keep your copies.", true),
+                ]),
+                `<div class="card">
+                  <div class="card-header"><div class="card-title">Quick Tools</div></div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import UDisc CSV</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-dg-course-shared-pull="1">☁ Shared Server Courses</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-open-community="privacy">🔒 My Social Privacy</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-goto-view="disc_golf">🥏 Open Disc Golf →</button>
+                  </div>
+                </div>`,
+              ].join("");
+            })()
           : tab === "plugins"
           ? `<div class="card mb-16" id="plugins-settings-card" style="border-left:4px solid var(--purple, #8b5cf6)"></div>`
           : tab === "home"
@@ -6882,7 +6941,7 @@ window.PulseViews = (function () {
                 ],
               },
             ];
-            const GEN_SUBS = [["basics", "👤 Basics & Budgets"], ["modules", "🧩 Optional Modules"], ["tracking", "♥ Wellness & Disc Golf"], ["master", "🎚 Feature Switches"]];
+            const GEN_SUBS = [["basics", "👤 Basics & Budgets"], ["modules", "🧩 Optional Modules"], ["tracking", "♥ Wellness"], ["master", "🎚 Feature Switches"]];
             return `
         ${ssBar("general", GEN_SUBS)}
         ${ssOpen("general", GEN_SUBS, "modules")}
@@ -6954,20 +7013,12 @@ window.PulseViews = (function () {
         </div>
 
         <div class="card mb-16" style="border-left:4px solid #22c55e">
-          <div class="card-header" style="flex-wrap:wrap;gap:8px;margin-bottom:8px">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px;margin-bottom:0">
             <div>
-              <div class="card-title">🥏 Disc Golf Live Round Rules &amp; GPS</div>
-              <div class="card-subtitle">Optional throw actions are <strong>disabled by default</strong> to keep scorecards clean. Enable only what your group uses.</div>
+              <div class="card-title">🥏 Disc Golf settings moved</div>
+              <div class="card-subtitle">Live round rules, GPS, courses and friends now have their own page.</div>
             </div>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:14px">
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_gps_enabled" ${settings.dg_gps_enabled !== "false" ? "checked" : ""} /> 📍 Live GPS Pin &amp; Shot Distance</label>
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_shot_tracking" ${settings.dg_opt_shot_tracking === "true" ? "checked" : ""} /> 🎯 Default to Shot-by-Shot Mode</label>
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_water_hazard" ${settings.dg_opt_water_hazard === "true" ? "checked" : ""} /> 🌊 Water Hazard (+1 stroke)</label>
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_add_stroke" ${settings.dg_opt_add_stroke === "true" ? "checked" : ""} /> ➕ Add Penalty Stroke</label>
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_mulligan" ${settings.dg_opt_mulligan === "true" ? "checked" : ""} /> 🔁 Mulligan (Free Re-Throw)</label>
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_provisional" ${settings.dg_opt_provisional === "true" ? "checked" : ""} /> ❓ Provisional Throw</label>
-            <label class="checkbox-row" style="font-size:13px;font-weight:600"><input type="checkbox" data-well-toggle="dg_opt_practice_multi" ${settings.dg_opt_practice_multi === "true" ? "checked" : ""} /> 🎯 Practice / Multi-Disc Throws</label>
+            <button type="button" class="btn btn-primary btn-sm" data-settings-tab="disc_golf">Open Disc Golf settings →</button>
           </div>
         </div>
         ${ssClose}
@@ -8397,7 +8448,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.8.8")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.8.9")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8511,7 +8562,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.8.8")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.8.9")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9164,7 +9215,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.8.8",
+                  appVersion: diag.app_version || "11.8.9",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -11274,7 +11325,13 @@ window.PulseViews = (function () {
     const s = data.summary;
     const bag = data.bag_analytics;
     // The old "Social" sub-tab is gone (Social has its own page now): anything that still points at it lands on People.
-    const tab = state.dgTab === "social" ? "people" : (state.dgTab || "metrics");
+    // The old "Social" sub-tab is gone (Social has its own page now), and so is the in-app Settings tab (it lives in Settings → Disc Golf).
+    const tab = state.dgTab === "social" ? "people" : (state.dgTab === "settings" ? "metrics" : (state.dgTab || "metrics"));
+    // Personal Bests and Analytics are one "Stats" tab with a two-part switch; each keeps its own state value so old links still land right.
+    const statsSeg = `<div class="subtabs mb-12" role="tablist" aria-label="Stats sections">
+      <button type="button" class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-dg-tab="pbs">Personal Bests</button>
+      <button type="button" class="subtab-btn ${tab === "analytics" ? "active" : ""}" data-dg-tab="analytics">Analytics</button>
+    </div>`;
     const bagFilter = state.dgBagFilter || "in_bag";
     const filteredDiscs = bagFilter === "all"
       ? data.discs
@@ -11380,10 +11437,8 @@ window.PulseViews = (function () {
             <button class="subtab-btn ${tab === "rounds" ? "active" : ""}" data-dg-tab="rounds">Rounds (${s.rounds_played})</button>
             <button class="subtab-btn ${tab === "courses" ? "active" : ""}" data-dg-tab="courses">Courses (${(data.course_presets || []).length})</button>
             <button class="subtab-btn ${tab === "people" || tab === "social" ? "active" : ""}" data-dg-tab="people">People${pendingTagCount ? ` <span class="badge badge-green" style="font-size:9px;margin-left:3px">${pendingTagCount}</span>` : ""}</button>
-            <button class="subtab-btn ${tab === "analytics" ? "active" : ""}" data-dg-tab="analytics">Analytics</button>
-            <button class="subtab-btn ${tab === "pbs" ? "active" : ""}" data-dg-tab="pbs">Personal Bests</button>
+            <button class="subtab-btn ${tab === "pbs" || tab === "analytics" ? "active" : ""}" data-dg-tab="${tab === "analytics" ? "analytics" : "pbs"}">Stats</button>
             <button class="subtab-btn ${tab === "bag" ? "active" : ""}" data-dg-tab="bag">Bag (${bag.in_bag_count})</button>
-            <button class="subtab-btn ${tab === "settings" ? "active" : ""}" data-dg-tab="settings">Settings</button>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn btn-ghost btn-sm" id="btn-dg-collab-open">🤝 Collab</button>
@@ -11562,38 +11617,11 @@ window.PulseViews = (function () {
         `
           : tab === "rounds"
           ? (() => {
-            const rf = state.dgRoundFilter || "all";
-            const hf = state.dgHoleFilter || "all";
             const allRds = data.rounds || [];
-            const scrCnt = allRds.filter((r) => r.is_scramble).length;
-            const soloCnt = allRds.length - scrCnt;
-            const partCnt = allRds.filter((r) => Number(r.is_partial || 0)).length;
-            const exclCnt = allRds.filter((r) => Number(r.exclude_from_stats || 0)).length;
-            const h18Cnt = allRds.filter((r) => Number(r.holes_count || 18) === 18).length;
-            const non18Cnt = allRds.length - h18Cnt;
-            const visRds = allRds.filter((r) => {
-              if (rf === "scramble" && !r.is_scramble) return false;
-              if (rf === "solo" && r.is_scramble) return false;
-              if (rf === "partial" && !Number(r.is_partial || 0)) return false;
-              if (rf === "excluded" && !Number(r.exclude_from_stats || 0)) return false;
-              const is18 = Number(r.holes_count || 18) === 18;
-              if (hf === "18" && !is18) return false;
-              if (hf === "non18" && is18) return false;
-              return true;
-            });
+            const visRds = allRds; // no filter row any more: the list is searched with the search bar (every round stays listed)
             const fmtLbl = (f) => ({ scramble: "🤝 Scramble", alternate: "🔁 Alt Shot", worst_shot: "⚠ Worst Shot", best_score: "⭐ Best Score" }[f] || "🤝 Scramble");
             return `
         ${renderPendingRoundTags()}
-        <div class="filter-bar mb-12" style="gap:6px;flex-wrap:wrap">
-          ${(scrCnt > 0 || partCnt > 0 || exclCnt > 0) ? `<button type="button" class="btn ${rf === "all" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="all">All (${allRds.length})</button>` : ""}
-          ${scrCnt > 0 ? `<button type="button" class="btn ${rf === "solo" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="solo">Solo (${soloCnt})</button>
-          <button type="button" class="btn ${rf === "scramble" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="scramble">🤝 Scramble (${scrCnt})</button>` : ""}
-          ${partCnt > 0 ? `<button type="button" class="btn ${rf === "partial" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="partial">⚠ Partial (${partCnt})</button>` : ""}
-          ${exclCnt > 0 ? `<button type="button" class="btn ${rf === "excluded" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-round-filter="excluded">🚫 Excluded (${exclCnt})</button>` : ""}
-          ${non18Cnt > 0 ? `<button type="button" class="btn ${hf === "all" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="all">All Lengths</button>
-          <button type="button" class="btn ${hf === "18" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="18">18H (${h18Cnt})</button>
-          <button type="button" class="btn ${hf === "non18" ? "btn-primary" : "btn-ghost"} btn-sm" data-dg-hole-filter="non18">9H / Other (${non18Cnt})</button>` : ""}
-        </div>
         <div class="grid g-2">
           ${
             visRds.length
@@ -11715,6 +11743,7 @@ window.PulseViews = (function () {
           })()
           : tab === "pbs"
           ? `
+        ${statsSeg}
         <div class="card mb-16">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
@@ -12011,18 +12040,15 @@ window.PulseViews = (function () {
               }));
               const extraSavedPeople = savedPeople;
               const extraHistoryOnly = historyOnly;
-              const s_socialOn = (state.meta && state.meta.settings && state.meta.settings.feature_social_enabled) !== "false";
               return `
                 ${renderPendingRoundTags()}
                 <div class="card mb-16">
                   <div class="card-header" style="flex-wrap:wrap;gap:10px;margin-bottom:0">
                     <div>
                       <div class="card-title">👥 People</div>
-                      <div class="card-subtitle">Everyone you've played with, and how you stack up against them. If a name matches someone on Social (spelling doesn't have to be perfect), it links automatically and their profile is one tap away.</div>
+                      <div class="card-subtitle">Everyone you've played with, and how you stack up against them. A typed name stays an offline player on this device. To send a round to a friend, pick them with “Social friend” when you log or start a round.</div>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
-                      <button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="">🔗 Link names</button>
-                      ${s_socialOn ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community="feed">🌐 Open Social</button>` : ""}
                       <button type="button" class="btn btn-primary btn-sm" data-dg-person-new="1">+ Add person</button>
                     </div>
                   </div>
@@ -12032,8 +12058,6 @@ window.PulseViews = (function () {
                   ${extraSavedPeople.length ? extraSavedPeople.map((p) => {
                     const st = buildPersonStats(p.name);
                     const lk = Comm ? Comm.getLinkedMember(p.name) : null;
-                    const myUidD = Number(((state.lastData.community && state.lastData.community.my_profile) || {}).user_id || 0);
-                    const isOtherSoc = Boolean(Comm && Comm.isOtherRealSocial ? Comm.isOtherRealSocial(lk, myUidD) : (lk && !lk.is_dummy && Number(lk.user_id) > 0 && (myUidD <= 0 || Number(lk.user_id) !== myUidD)));
                     const h2hTot = st.wins + st.losses + st.ties;
                     const pDiffs = [...st.rounds].reverse().map((r) => {
                       const sc = (r.scores || []).find((x) => scoreMatchesPerson(x, p.name));
@@ -12078,9 +12102,6 @@ window.PulseViews = (function () {
                         }).join("")}
                       </div>` : `<div class="muted" style="font-size:12px">No rounds logged yet.</div>`}
                       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:6px;border-top:1px solid var(--border-subtle);align-items:center">
-                        ${isOtherSoc && s_socialOn ? `
-                          <button type="button" class="btn btn-primary btn-sm" data-open-community-profile="${lk.user_id}">🌐 Social profile →</button>
-                        ` : ""}
                         ${`
                           <button type="button" class="btn btn-ghost btn-sm" data-dg-person-edit="${p.id}">Edit</button>
                           ${p.is_me
@@ -12092,9 +12113,6 @@ window.PulseViews = (function () {
                             const dup = fm[0];
                             return dup ? `<button type="button" class="btn btn-ghost btn-sm" data-dg-person-merge-from="${esc(p.name)}" data-dg-person-merge-into="${esc(dup.name)}" title="Merge all rounds from ${esc(p.name)} into ${esc(dup.name)}">⇄ Merge → ${esc(dup.name)}</button>` : "";
                           })() : ""}
-                          ${!p.is_me ? (lk
-                            ? `${s_socialOn && !isOtherSoc ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community-profile="${lk.user_id}">👤 Profile</button>` : ""}${s_socialOn ? `<button type="button" class="btn btn-ghost btn-sm" data-open-community="${lk.user_id}">⚖ Compare</button>` : ""}<button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Aliases (${(lk.aliases || [p.name]).length})</button>`
-                            : `<button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(p.name)}">🔗 Link Social</button>`) : ""}
                           <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);margin-left:auto" data-dg-person-del="${p.id}">Delete</button>
                         `}
                       </div>
@@ -12110,13 +12128,9 @@ window.PulseViews = (function () {
                     return `<div class="card" style="opacity:0.92;border-style:dashed;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                       <div><strong>${esc(h.name)}</strong> ${hLk ? `<span class="badge ${hLk.is_dummy ? "badge-amber" : "badge-blue"}" style="font-size:9.5px">${hLk.is_dummy ? "👻 " : ""}@${esc(hLk.username)}</span>` : `<span class="badge badge-neutral" style="font-size:9.5px">From History</span>`}${dup && !hOtherSoc ? ` <span class="badge badge-amber" style="font-size:9.5px">Match: ${esc(dup.name)}?</span>` : ""}<div class="muted" style="font-size:11.5px">${st.count} round${st.count === 1 ? "" : "s"} • Avg ${st.avgDiff !== null ? parTxt(st.avgDiff) : "—"}</div></div>
                       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                        ${hOtherSoc && s_socialOn ? `
-                          <button type="button" class="btn btn-primary btn-sm" data-open-community-profile="${hLk.user_id}">🌐 Social profile →</button>
-                        ` : ""}
                         ${`
                           ${dup ? `<button type="button" class="btn btn-primary btn-sm" data-dg-person-merge-from="${esc(h.name)}" data-dg-person-merge-into="${esc(dup.name)}">⇄ Merge → ${esc(dup.name)}</button>` : ""}
                           <button type="button" class="btn btn-ghost btn-sm" data-dg-person-set-me="${esc(h.name)}">👤 Mark as Me</button>
-                          <button type="button" class="btn btn-ghost btn-sm" data-dg-bulk-link="${esc(h.name)}">${hLk ? "Aliases" : "🔗 Link Social"}</button>
                           <button type="button" class="btn btn-ghost btn-sm" data-dg-person-save-from="${esc(h.name)}">+ Save</button>
                         `}
                       </div>
@@ -12150,6 +12164,7 @@ window.PulseViews = (function () {
                 try { const arr = typeof r.shot_log_json === "string" ? JSON.parse(r.shot_log_json || "[]") : (r.shot_log_json || []); return Array.isArray(arr) && arr.length > 0; } catch { return false; }
               });
               return `
+                ${statsSeg}
                 <div class="grid g-4 mb-16">
                   <div class="kpi-card"><div class="kpi-label">Last 5 Form</div><div class="kpi-value num ${rf.last5_avg_to_par != null && rf.last5_avg_to_par <= 0 ? "pos" : ""}">${rf.last5_avg_to_par != null ? parTxt(rf.last5_avg_to_par) : "—"}</div><div class="kpi-meta">${rf.delta_last5_vs_prev5 != null ? `${rf.delta_last5_vs_prev5 <= 0 ? "Improving " : ""}${parTxt(rf.delta_last5_vs_prev5)} vs prev 5` : `${rf.last5_rounds || 0} recent round(s)`}</div></div>
                   <div class="kpi-card"><div class="kpi-label">Shots &amp; GPS</div><div class="kpi-value num">${ss.total_shots || 0}</div><div class="kpi-meta">${ss.gps_shots || 0} GPS spots • ${ss.gps_rounds_count || 0} mapped round(s)</div></div>
@@ -12306,58 +12321,6 @@ window.PulseViews = (function () {
                     </tr>`).join("")}</tbody>
                   </table></div>` : `<div class="muted" style="font-size:12.5px">Log shots during a Mobile Live Round to view shot maps &amp; flight paths here!</div>`}
                 </div>`;
-            })()
-          : tab === "settings"
-          ? (() => {
-              const st = (state.meta && state.meta.settings) || {};
-              const isOn = (k, def) => st[k] != null ? (st[k] === "true" || st[k] === "1") : def;
-              const row = (k, lbl, desc, def) => `<label class="checkbox-row" style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle);justify-content:space-between;align-items:center;gap:12px">
-                <div><div style="font-weight:700;font-size:13px">${lbl}</div><div class="muted" style="font-size:11.5px">${desc}</div></div>
-                <input type="checkbox" data-dg-set-key="${k}" ${isOn(k, def) ? "checked" : ""} />
-              </label>`;
-              return `<div class="card mb-16">
-                <div class="card-header"><div><div class="card-title">⚙ Disc Golf Settings &amp; Rules</div><div class="card-subtitle">Optional scoring rules remain OFF by default. Preferences sync with your account.</div></div></div>
-                <div style="display:flex;flex-direction:column;gap:8px">
-                  ${row("dg_gps_enabled", "📍 Live GPS Pin, Tee & Shot Distance", "Enables live satellite mapping, tee/pin GPS, and Haversine shot distances.", true)}
-                  ${row("dg_auto_import_courses", "🗺 Auto-Import &amp; Match Courses (Rapid City, Sioux Falls, Casper)", "ON by default. Seeds verified regional starter courses (never overwrites your mapped pins) and auto-matches imported UDisc CSV courses by name.", true)}
-                  ${row("dg_auto_link_social", "🔗 Auto-Link Player Names to Social Accounts", "ON by default. Automatically matches imported &amp; existing player names (including scramble partners) to real accounts, or creates an unclaimed placeholder an admin can link later.", true)}
-                  ${row("dg_opt_shot_tracking", "🎯 Default New Rounds to Shot-by-Shot", "Opens new live rounds directly on the dedicated Shots tab.", false)}
-                  ${row("dg_recent_discs_first", "🕒 Recent Discs First in Shot Picker", "Bubbles discs you throw most recently to the top of quick-pick lists.", true)}
-                  ${row("dg_flight_helper_enabled", "🧭 Flight Path &amp; Range Helper", "Shows first &amp; second direction (Turn → Fade), mini flight arc, and est. distance range in My Bag (respects Stability Override).", false)}
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle)">
-                    <div><div style="font-weight:700;font-size:13px">🤚 Default Throw Style (Flight Helper)</div><div class="muted" style="font-size:11.5px">Mirrors Left/Right directions for backhand vs forehand and right vs left hand.</div></div>
-                    <select id="dg-throw-style-sel" style="min-width:170px">
-                      ${[["rhbh", "RHBH (Right Backhand)"], ["lhbh", "LHBH (Left Backhand)"], ["rhfh", "RHFH (Right Forehand)"], ["lhfh", "LHFH (Left Forehand)"]].map(([v, l]) => `<option value="${v}" ${(st.dg_throw_style || "rhbh") === v ? "selected" : ""}>${l}</option>`).join("")}
-                    </select>
-                  </div>
-                  ${row("dg_opt_water_hazard", "🌊 Water Hazard (+1 stroke)", "Shows quick Water Hazard penalty button during live rounds.", false)}
-                  ${row("dg_opt_add_stroke", "➕ Add +1 Stroke Shortcut", "Shows quick +1 penalty stroke button during live rounds.", false)}
-                  ${row("dg_opt_stuck_in_tree", "🌳 Stuck in Tree (Free Reshoot)", "House rule: shots stuck in a tree count as 0 strokes and allow a free reshoot.", false)}
-                  ${row("dg_opt_mulligan", "🔁 Mulligan Logging", "Allow logging mulligans without adding strokes to your score.", false)}
-                  ${row("dg_opt_provisional", "❓ Provisional Throw Logging", "Track provisional throws separately inside the shot timeline.", false)}
-                  ${row("dg_opt_practice_multi", "🎯 Practice / Multi-Disc Throws", "OFF by default. Lets you throw multiple discs off the tee or lie in live mode, record each disc's distance, and mark which one you play or pick up.", false)}
-                  ${row("social_auto_approve_matches", "⚡ Add rounds friends tag me on automatically", "ON by default. Rounds you play with friends on your server land in your Disc Golf rounds without asking. Turn off to approve each one yourself.", true)}
-                  ${row("social_auto_send_rounds", "🥏 Send my rounds to the friends on them", "ON by default. When you save a round with a Social friend you added as a player, it also goes to their rounds (scorecard and GPS shots). Players you just type in stay on this device.", true)}
-                  ${row("social_auto_guess_names", "🔎 Also guess friends from typed names", "OFF by default. Normally only friends you add with “Add Social friend” (or have linked) receive a round. Turn on to also match typed names such as “Hunter” to a member automatically (it can guess wrong).", false)}
-                  ${row("social_accept_round_removals", "🗑 Remove rounds friends delete for everyone", "ON by default. If a friend deletes a round they shared with you and picks Everyone, your copy of it is removed too. Turn off to always keep your copies.", true)}
-                  ${row("dg_basket_pin_check", "⛳ Ask if it's a different pin when I hole out", "ON by default. On your phone, if you tap In Basket and your GPS spot is clearly not at the marked pin, it asks whether this is a new, moved or other pin. Stays quiet when GPS is poor.", true)}
-                  ${row("share_course_pins", "📍 Share my course pins & tees with the group", "ON by default. Pins and tees you map (or move) on any course go to your server so everyone has the latest. New courses you add are shared too. Turn off to keep your course maps to yourself; nothing is deleted.", true)}
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-subtle)">
-                    <div><div style="font-weight:700;font-size:13px">📍 Pins &amp; tees I mark during a live round (phone)</div><div class="muted" style="font-size:11.5px">While you play, pins and tees you mark stay in your own round, so another player's round on the same course never changes. At the end you choose whether they also go on the course (and sync to everyone). In a shared round the room leader moves pins; anyone can add one. Discarding a round saves nothing.</div></div>
-                    <select id="dg-pins-keep-sel" style="min-width:210px">
-                      ${[["ask", "Ask me at the end (recommended)"], ["always", "Always keep them on the course"], ["never", "Keep them in the round only"]].map(([v, l]) => `<option value="${v}" ${(st.dg_round_pins_to_course || "ask") === v ? "selected" : ""}>${l}</option>`).join("")}
-                    </select>
-                  </div>
-                </div>
-              </div>
-              <div class="card">
-                <div class="card-header"><div class="card-title">Quick Tools</div></div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <button type="button" class="btn btn-ghost btn-sm" data-goto-import="imp-sec-discgolf">⇪ Import UDisc CSV</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-dg-course-shared-pull="1">☁ Shared Server Courses</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-open-community="privacy">🔒 My Social Privacy</button>
-                </div>
-              </div>`;
             })()
           : `
         <div class="card">
@@ -17754,7 +17717,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.8.8";
+    const appVer = meta.app_version || "11.8.9";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {
