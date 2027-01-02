@@ -1616,7 +1616,7 @@ DATA_DOMAINS: list[dict[str, Any]] = [
     {"key": "budgets_goals", "label": "Budgets & Goals", "sensitive": False, "tables": ["budgets", "goals"], "order": "id DESC"},
     {"key": "subscriptions", "label": "Subscriptions & Bills", "sensitive": False, "tables": ["subscriptions", "subscription_charges"], "order": "id DESC"},
     {"key": "financial_plans", "label": "Long-Term Financial Plans", "sensitive": False, "tables": ["financial_plans", "financial_plan_items"], "order": "id DESC"},
-    {"key": "investments", "label": "IRAs, Stocks & 401(k)", "sensitive": False, "tables": ["holdings", "ira_contributions", "four01k_contributions", "four01k_holdings"], "order": "id DESC"},
+    {"key": "investments", "label": "IRAs, Stocks & 401(k)", "sensitive": False, "tables": ["holdings", "holding_price_history", "ira_contributions", "four01k_contributions", "four01k_holdings"], "order": "id DESC"},
     {"key": "credit", "label": "Credit Monitoring", "sensitive": False, "tables": ["credit_scores"], "order": "date DESC, id DESC"},
     {"key": "jobs_income", "label": "Jobs, Shifts, Paystubs & Gig", "sensitive": False, "tables": ["jobs", "work_shifts", "work_time_off", "paystubs", "spark_entries"], "order": "id DESC"},
     {"key": "school", "label": "School, Courses & Assignments", "sensitive": False, "tables": ["school_semesters", "school_courses", "school_items", "school_aid", "assignments"], "order": "id DESC"},
@@ -1625,7 +1625,7 @@ DATA_DOMAINS: list[dict[str, Any]] = [
     {"key": "notes", "label": "Notes & Folders", "sensitive": False, "tables": ["note_folders", "notes"], "order": "updated_at DESC, id DESC"},
     {"key": "vehicles", "label": "Vehicles & Maintenance", "sensitive": False, "tables": ["vehicles", "vehicle_odometer_logs", "vehicle_maintenance", "vehicle_records"], "order": "id DESC"},
     {"key": "wellness", "label": "Workouts, Sleep, Check-Ins & Plans", "sensitive": False, "tables": ["wellness_workouts", "wellness_daily", "daily_checkins", "workout_plans", "workout_plan_items"], "order": "id DESC"},
-    {"key": "medications", "label": "Medications & Plans", "sensitive": False, "tables": ["medications", "medication_plans", "medication_logs"], "order": "id DESC"},
+    {"key": "medications", "label": "Medications, Supplements & Plans", "sensitive": False, "tables": ["medications", "medication_plans", "medication_logs", "medication_dose_changes", "supplements", "supplement_logs"], "order": "id DESC"},
     {"key": "diet", "label": "Diet, Macros, Water & Fasting", "sensitive": False, "tables": ["diet_entries", "diet_foods", "diet_goals", "diet_fasts"], "order": "id DESC"},
     {"key": "running_disc_golf", "label": "Running & Disc Golf", "sensitive": False, "tables": ["runs", "running_shoes", "disc_golf_discs", "disc_golf_courses", "disc_golf_rounds", "disc_golf_scores", "personal_best_overrides"], "order": "id DESC"},
     {"key": "household_misc", "label": "Household, People & Roadmap", "sensitive": False, "tables": ["saved_people", "household_members", "joint_scopes", "dev_plans", "detector_dismissals", "detector_runs", "hunter_logs"], "order": "id DESC"},
@@ -2197,6 +2197,8 @@ ACTION_SPECS: dict[str, dict[str, Any]] = {
     "set_theme": {"table": "settings", "domain": "settings_safe", "risk": "medium", "tier": "medium_write", "op": "theme"},
     "set_modules": {"table": "settings", "domain": "settings_safe", "risk": "medium", "tier": "medium_write", "op": "client_modules"},
     "run_task": {"table": "tasks", "domain": "settings_safe", "risk": "medium", "tier": "medium_write", "op": "task"},
+    "add_category_rule": {"table": "category_rules", "domain": "transactions", "risk": "medium", "tier": "medium_write", "op": "insert"},
+    "add_ai_automation": {"table": "ai_automations", "domain": "settings_safe", "risk": "medium", "tier": "medium_write", "op": "insert"},
 }
 
 
@@ -2217,6 +2219,7 @@ def build_system_prompt(context_text: str, settings: dict[str, str] | None = Non
             "- money(op='query'|'compare'|'accounts'|'bills'|'budget', period='this_month'|'last_month')\n"
             "- search(query) = find any item\n"
             "- get_module(name) = dashboard, goals, subscriptions, investments, credit, school, assignments, vehicles, wellness, running, disc_golf, diet, calendar, my_day, reminders\n"
+            "- get_summary(modules[], period, depth?) = multi-module snapshot in one call\n"
             "- get_preferences(group?) = current theme, layout, home screen, notifications, modules & runnable tasks\n"
             "- propose_actions(actions) = propose changes (incl. update_settings, set_theme, set_modules, run_task). For vague requests like 'redo my home screen' or 'turn off school', call get_preferences first and propose ONE batched change set instead of asking many questions.\n"
             f"STYLE: {style_info[0]}. Be concise and exact.\n"
@@ -2671,6 +2674,20 @@ def _execute_single_action(conn: sqlite3.Connection, action: dict[str, Any]) -> 
         elif tbl == "financial_plans":
             clean_vals.setdefault("name", "Financial Plan")
             clean_vals.setdefault("plan_type", "savings")
+        elif tbl == "category_rules":
+            clean_vals.setdefault("pattern", "")
+            clean_vals.setdefault("category", "Other")
+            clean_vals.setdefault("tx_type", "expense")
+            clean_vals.setdefault("match_type", "contains")
+            clean_vals.setdefault("source", "ai_assistant")
+            clean_vals.setdefault("enabled", 1)
+            if not str(clean_vals["pattern"]).strip():
+                raise ValueError("Category rule pattern is required.")
+        elif tbl == "ai_automations":
+            clean_vals.setdefault("name", str(action.get("summary") or "AI Automation")[:90])
+            clean_vals.setdefault("prompt", "Summarize my week across active modules.")
+            clean_vals.setdefault("cadence", "weekly")
+            clean_vals.setdefault("enabled", 1)
 
         if not clean_vals:
             raise ValueError(f"No valid fields for insert into {tbl}.")

@@ -565,6 +565,241 @@ def _t_get_preferences(conn: sqlite3.Connection, settings: dict[str, str], enabl
     return _res(compact_json(data, max_chars=cap), f"Read app preferences ({group or 'all'})")
 
 
+def _summary_money(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], period: str, depth: str) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    pr = resolve_period(period) or resolve_period("last_30d")
+    start, end = pr
+    if "transactions" in enabled:
+        sp, sp_n, sp_g = _bucket_totals(conn, start, end, "spending", "category")
+        inc, inc_n, _ = _bucket_totals(conn, start, end, "income", "category")
+        out["period"] = f"{start}..{end}"
+        out["spending"] = round(sp, 2)
+        out["spending_tx"] = sp_n
+        out["income"] = round(inc, 2)
+        out["net"] = round(inc - sp, 2)
+        if depth == "detail":
+            out["top_categories"] = [[k, round(v[0], 2)] for k, v in sorted(sp_g.items(), key=lambda x: -x[1][0])[:6]]
+    if "accounts" in enabled:
+        d = A.compute_dashboard(conn, "3M") or {}
+        s = d.get("summary") or d.get("kpis") or {}
+        if s:
+            out["net_worth"] = round(float(s.get("net_worth") or 0), 2)
+    if "subscriptions" in enabled:
+        bs = (A.compute_subscriptions(conn) or {}).get("summary") or {}
+        out["bills_due_7d"] = bs.get("due_7d_count", 0)
+        out["bills_due_7d_total"] = round(float(bs.get("due_7d_total") or 0), 2)
+    return out
+
+
+def _t_get_summary(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], args: dict[str, Any], cap: int) -> dict[str, Any]:
+    raw_mods = args.get("modules")
+    if isinstance(raw_mods, list) and raw_mods:
+        wanted = [str(m).strip().lower() for m in raw_mods if str(m).strip()]
+    else:
+        wanted = ["money", "wellness", "running", "disc_golf", "school", "vehicles", "reminders", "calendar"]
+    period = str(args.get("period") or "last_30d").strip()
+    depth = "detail" if str(args.get("depth") or "summary").strip().lower() == "detail" else "summary"
+    mods_fn = _modules()
+    alias = {"health": "wellness", "bills": "subscriptions", "budget": "goals", "tasks": "reminders"}
+    sections: dict[str, Any] = {}
+    skipped: list[str] = []
+
+    for m_raw in wanted[:12]:
+        m = alias.get(m_raw, m_raw)
+        if m == "money":
+            if {"transactions", "accounts", "subscriptions"} & enabled:
+                sections["money"] = _summary_money(conn, settings, enabled, period, depth)
+            else:
+                skipped.append("money (off)")
+            continue
+        if m == "email":
+            if "sensitive_mail" not in enabled:
+                skipped.append("email (needs Mail consent)")
+                continue
+            rows = conn.execute(
+                "SELECT subject, from_addr, date_iso, snippet FROM mail_cache ORDER BY date_iso DESC, id DESC LIMIT ?",
+                (10 if depth == "detail" else 5,),
+            ).fetchall()
+            sections["email"] = [dict(r) for r in rows]
+            continue
+        entry = mods_fn.get(m)
+        if not entry:
+            skipped.append(f"{m} (unknown)")
+            continue
+        dom, loader = entry
+        if dom not in enabled:
+            skipped.append(f"{m} (off)")
+            continue
+        try:
+            data = loader(conn, settings, {})
+            if not isinstance(data, dict):
+                continue
+            picked = data.get("summary") or data.get("smart_counts") or data.get("kpis") or data.get("totals")
+            if isinstance(picked, dict):
+                items = list(picked.items())[: (10 if depth == "detail" else 5)]
+                sections[m] = {k: (round(v, 2) if isinstance(v, float) else v) for k, v in items if v not in (None, "")}
+            else:
+                sections[m] = _clean(data, 4 if depth == "summary" else 8)
+        except Exception:
+            skipped.append(f"{m} (error)")
+
+    out: dict[str, Any] = {"period": period, "depth": depth, "modules": sections}
+    if skipped:
+        out["skipped"] = skipped
+    txt = compact_json(out, max_chars=cap)
+    return _res(txt, f"Summary across {len(sections)} module(s) ({period}, {depth})")
+
+
+def _t_suggest_automations(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], args: dict[str, Any], cap: int) -> dict[str, Any]:
+    focus = str(args.get("focus") or "all").strip().lower()
+    today = dt.date.today()
+    d90 = (today - dt.timedelta(days=90)).isoformat()
+    d180 = (today - dt.timedelta(days=180)).isoformat()
+    suggestions: list[dict[str, Any]] = []
+
+    # 1. Repeated merchants without a category_rules entry -> add_category_rule
+    if focus in ("all", "categories") and "transactions" in enabled:
+        existing_pats = [
+            str(r[0] or "").strip().lower()
+            for r in conn.execute("SELECT pattern FROM category_rules WHERE COALESCE(enabled, 1) = 1").fetchall()
+            if str(r[0] or "").strip()
+        ]
+        rows = conn.execute(
+            "SELECT merchant, description, category, type FROM transactions WHERE date >= ? AND type IN ('expense','payment','withdrawal','fee')",
+            (d180,),
+        ).fetchall()
+        by_m: dict[str, dict[str, int]] = {}
+        for r in rows:
+            m = str(r["merchant"] or r["description"] or "").strip()
+            cat = str(r["category"] or "").strip()
+            if not m or not cat or cat.lower() in ("other", "uncategorized"):
+                continue
+            key = m.lower()[:40]
+            if any(p in key or key in p for p in existing_pats):
+                continue
+            b = by_m.setdefault(key, {"_label": m[:40], "_total": 0})
+            b["_total"] += 1
+            b[cat] = b.get(cat, 0) + 1
+        for key, b in sorted(by_m.items(), key=lambda x: -x[1]["_total"]):
+            tot = int(b["_total"])
+            if tot < 3:
+                continue
+            cats = [(k, v) for k, v in b.items() if not k.startswith("_")]
+            best_cat, best_n = max(cats, key=lambda x: x[1])
+            if best_n / tot >= 0.7:
+                suggestions.append({
+                    "kind": "category_rule",
+                    "reason": f"{b['_label']} appeared {tot} times in 180d ({best_n}/{tot} as {best_cat}) with no rule.",
+                    "proposed_action": {
+                        "action_type": "add_category_rule",
+                        "summary": f"Auto-categorize {b['_label']} as {best_cat}",
+                        "payload": {"pattern": key, "category": best_cat, "tx_type": "expense", "match_type": "contains"},
+                    },
+                })
+                if len(suggestions) >= 5:
+                    break
+
+    # 2. Untracked monthly recurring charges -> add_subscription
+    if focus in ("all", "bills") and "transactions" in enabled and "subscriptions" in enabled:
+        active_subs = [
+            str(r[0] or "").strip().lower() + " " + str(r[1] or "").strip().lower()
+            for r in conn.execute("SELECT name, vendor FROM subscriptions WHERE COALESCE(status, 'active') = 'active'").fetchall()
+        ]
+        txs = conn.execute(
+            "SELECT date, merchant, description, amount FROM transactions WHERE date >= ? AND type IN ('expense','payment','withdrawal') AND amount > 0 ORDER BY date ASC",
+            (d180,),
+        ).fetchall()
+        groups: dict[str, list[tuple[dt.date, float, str]]] = {}
+        for r in txs:
+            label = str(r["merchant"] or r["description"] or "").strip()
+            if not label:
+                continue
+            key = label.lower()[:32]
+            if any(key in s or (s.strip() and s.strip().split()[0] in key) for s in active_subs if len(s.strip()) >= 3):
+                continue
+            try:
+                dt_obj = dt.date.fromisoformat(str(r["date"])[:10])
+            except ValueError:
+                continue
+            groups.setdefault(key, []).append((dt_obj, float(r["amount"]), label[:40]))
+        for key, pts in groups.items():
+            if len(pts) < 2:
+                continue
+            pts.sort(key=lambda x: x[0])
+            gap = (pts[-1][0] - pts[-2][0]).days
+            a1, a2 = pts[-2][1], pts[-1][1]
+            if 24 <= gap <= 36 and a1 > 0 and abs(a2 - a1) / a1 <= 0.12:
+                suggestions.append({
+                    "kind": "untracked_bill",
+                    "reason": f"{pts[-1][2]} charged ~${a2:.2f} about {gap} days apart and isn't in Bills.",
+                    "proposed_action": {
+                        "action_type": "add_subscription",
+                        "summary": f"Track recurring bill: {pts[-1][2]} (${a2:.2f}/mo)",
+                        "payload": {"name": pts[-1][2], "vendor": pts[-1][2], "amount": round(a2, 2), "frequency": "monthly"},
+                    },
+                })
+                if len([x for x in suggestions if x["kind"] == "untracked_bill"]) >= 4:
+                    break
+
+    # 3. Modules with zero rows in the last 90 days -> set_modules off
+    if focus in ("all", "modules"):
+        dis = {x.strip() for x in str(settings.get("disabled_sections") or "").split(",") if x.strip()}
+        checks = (
+            ("school", "school", ("SELECT COUNT(*) FROM assignments WHERE COALESCE(created_at, due_date) >= ?", "SELECT COUNT(*) FROM school_items WHERE COALESCE(created_at, due_date) >= ?")),
+            ("vehicles", "vehicles", ("SELECT COUNT(*) FROM vehicle_records WHERE date >= ?", "SELECT COUNT(*) FROM vehicle_odometer_logs WHERE date >= ?")),
+            ("disc_golf", "disc_golf", ("SELECT COUNT(*) FROM disc_golf_rounds WHERE date >= ?",)),
+            ("running", "running", ("SELECT COUNT(*) FROM runs WHERE date >= ?",)),
+            ("shopping", "shopping", ("SELECT COUNT(*) FROM shopping_items WHERE created_at >= ?",)),
+        )
+        unused: list[str] = []
+        for mod_key, sec_key, queries in checks:
+            if sec_key in dis:
+                continue
+            total_90 = 0
+            for qsql in queries:
+                try:
+                    total_90 += int(conn.execute(qsql, (d90,)).fetchone()[0])
+                except sqlite3.Error:
+                    continue
+            if total_90 == 0:
+                unused.append(mod_key)
+        if unused:
+            suggestions.append({
+                "kind": "unused_modules",
+                "reason": f"No entries in the last 90 days for: {', '.join(unused)}.",
+                "proposed_action": {
+                    "action_type": "set_modules",
+                    "summary": f"Hide unused module(s): {', '.join(unused)}",
+                    "payload": {"off": unused},
+                },
+            })
+
+    # 4. Recurring overdue reminders -> routine / automation suggestion
+    if focus in ("all", "reminders") and "reminders_routines" in enabled:
+        overdue = conn.execute(
+            "SELECT id, title, due_date, repeat_rule FROM reminders WHERE COALESCE(is_completed, 0) = 0 AND due_date != '' AND due_date < ? ORDER BY due_date ASC LIMIT 5",
+            (today.isoformat(),),
+        ).fetchall()
+        if len(overdue) >= 2:
+            titles = ", ".join(str(r["title"])[:28] for r in overdue[:3])
+            suggestions.append({
+                "kind": "overdue_reminders",
+                "reason": f"{len(overdue)} overdue reminders (e.g. {titles}).",
+                "proposed_action": {
+                    "action_type": "add_ai_automation",
+                    "summary": "Weekly overdue reminder triage",
+                    "payload": {
+                        "name": "Weekly Overdue Triage",
+                        "cadence": "weekly",
+                        "prompt": "Review my overdue reminders and help me reschedule or complete the top 3.",
+                    },
+                },
+            })
+
+    payload = {"count": len(suggestions), "focus": focus, "suggestions": suggestions}
+    return _res(compact_json(payload, max_chars=cap), f"Found {len(suggestions)} automation suggestion(s)")
+
+
 def _t_propose_actions(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], args: dict[str, Any], cap: int) -> dict[str, Any]:
     from . import ai_customize
     ai = _ai()
@@ -728,6 +963,20 @@ _TOOLS: dict[str, dict[str, Any]] = {
         "parameters": {"type": "object", "properties": {
             "group": {"type": "string", "description": "optional: theme, layout, home, mode, notifications, modules, or all"}}},
     },
+    "get_summary": {
+        "domains": None, "fn": _t_get_summary,
+        "description": "Cross-module summary in one call (money, wellness/health, running, disc_golf, school, vehicles, reminders, calendar, goals, investments, credit, gig, diet; email only with sensitive_mail consent). Use depth='summary' for compact overviews or 'detail' for breakdowns.",
+        "parameters": {"type": "object", "properties": {
+            "modules": {"type": "array", "items": {"type": "string"}, "description": "e.g. ['money','health','disc_golf','school']"},
+            "period": {"type": "string", "description": "e.g. this_week, last_7d, last_30d, this_month"},
+            "depth": {"type": "string", "enum": ["summary", "detail"]}}},
+    },
+    "suggest_automations": {
+        "domains": None, "fn": _t_suggest_automations,
+        "description": "Compute real automation suggestions in Python from the user's data: repeated merchants missing category rules, untracked recurring charges, modules unused for 90 days, and overdue reminders. Returns ready-to-propose actions.",
+        "parameters": {"type": "object", "properties": {
+            "focus": {"type": "string", "enum": ["all", "categories", "bills", "modules", "reminders"]}}},
+    },
     "propose_actions": {
         "domains": None, "fn": _t_propose_actions,
         "description": "Propose changes (add/update records, reminders, notes, goals, budgets, update_settings batch, set_theme, set_modules, run_task). Safe low-risk adds auto-apply under Smart Auto with Undo; higher-risk changes wait in the Review Queue.",
@@ -741,9 +990,9 @@ _TOOLS: dict[str, dict[str, Any]] = {
 # Tool sets per capability tier (ai_capability.py).
 # Any tool in _TOOLS whose domain is enabled can still execute if called even if omitted from the tier schema.
 TOOL_SETS: dict[str, tuple[str, ...]] = {
-    "lite": ("search", "money", "get_module", "get_preferences", "propose_actions"),
-    "standard_core": ("search", "query_transactions", "compare_spending", "get_module", "get_preferences", "propose_actions"),
-    "standard_extra": ("get_accounts", "get_bills", "get_budget_status", "get_records", "describe_data"),
+    "lite": ("search", "money", "get_module", "get_preferences", "get_summary", "propose_actions"),
+    "standard_core": ("search", "query_transactions", "compare_spending", "get_module", "get_preferences", "get_summary", "propose_actions"),
+    "standard_extra": ("get_accounts", "get_bills", "get_budget_status", "suggest_automations", "get_records", "describe_data"),
 }
 
 _TOOL_DOMAIN_HINTS: dict[str, tuple[str, ...]] = {
