@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn an extracted Electron win32 folder into LifeLedger.exe + loader (used by CI and the installer build).
 
-    python installers/prepare_electron_runtime.py electron-runtime --version 13.10.0
+    python installers/prepare_electron_runtime.py electron-runtime --version 13.10.1
 
 Result: electron-runtime/LifeLedger.exe starts electron/main.js with no arguments, so the Windows taskbar
 pins "LifeLedger" and reopens it correctly. See backend/desktop_shell.py for the why.

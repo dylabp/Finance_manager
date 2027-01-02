@@ -220,7 +220,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.10.0"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.10.1"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -26288,7 +26288,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.10.0";
+      s.src = "/ai_assistant.js?v=13.10.1";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);
@@ -30116,11 +30116,11 @@ Script.complete();`;
       let mainHtml = "";
 
       if (activeTab === "feed") {
-        mainHtml = `
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+        mainHtml = `<div class="ll-feed-shell">
+          <div class="ll-feed-filters">
             ${[["all", "All Activity"], ["following", "Following"], ["disc_golf", "🥏 Disc Golf"], ["running", "🏃 Running"], ["workouts", "💪 Workouts"], ["aces", "★ Aces"]].map(([k, l]) => `<button type="button" class="btn ${feedFilter === k ? "btn-primary" : "btn-ghost"} btn-sm" data-comm-ff="${k}">${l}</button>`).join("")}
           </div>
-          <div style="display:flex;flex-direction:column;gap:10px;max-height:56vh;overflow-y:auto">
+          <div class="ll-feed-list">
             ${feedItems.length ? feedItems.map((it, fi) => {
               const a = it.author || {};
               const st = it.stats || {};
@@ -30161,7 +30161,7 @@ Script.complete();`;
                 ${renderKudosRow(a, it, fi)}
               </div>`;
             }).join("") : `<div class="muted" style="padding:18px;text-align:center">Nothing here yet. This is where friends&apos; rounds, runs and workouts show up (tap 👏 to give kudos, 💬 to comment). Your own stay in Disc Golf, Running and Workouts. Turn on sharing in <strong>🔒 Privacy</strong> or follow friends on this server.</div>`}
-          </div>`;
+          </div></div>`;
       } else if (activeTab === "boards") {
         const metrics = [
           ["dg_rounds", "DG Rounds"], ["dg_best", "Best vs Par"], ["dg_avg", "Avg vs Par"],
@@ -30431,8 +30431,8 @@ Script.complete();`;
                     const together = Comm.roundsWithMember(d.user_id, dgData.rounds || []);
                     body = `${kpiGrid}${together.length ? `<div class="muted" style="font-size:12px">🤝 You've played <strong>${together.length}</strong> round${together.length === 1 ? "" : "s"} together. Open <strong>Compare</strong> to see them.</div>` : ""}`;
                   } else if (sub === "rounds") {
-                    body = `<input type="search" id="comm-round-search" value="${V.esc(roundSearch)}" placeholder="Search rounds by course or date…" style="width:100%;margin-bottom:8px;padding:6px 10px;font-size:12px" />
-                ${Comm.memberRoundsNote ? Comm.memberRoundsNote(theirRounds, d) : ""}${profileRoundsHtml(fRounds, d)}`;
+                    body = `<div class="ll-prof-rounds-shell"><input type="search" id="comm-round-search" value="${V.esc(roundSearch)}" placeholder="Search rounds by course or date…" style="width:100%;margin-bottom:8px;padding:6px 10px;font-size:12px" />
+                ${Comm.memberRoundsNote ? Comm.memberRoundsNote(theirRounds, d) : ""}${profileRoundsHtml(fRounds, d)}</div>`;
                   } else if (sub === "courses") {
                     body = `<div class="table-wrap" style="max-height:340px;overflow:auto"><table><thead><tr><th>Course</th><th class="right">Rounds</th><th class="right">Avg</th><th class="right">Best</th></tr></thead><tbody>${theirCourses.map((c) => `<tr><td>${V.esc(c.course_name)}</td><td class="right num">${c.rounds}</td><td class="right num">${Comm.fmtDiff(c.avg_diff)}</td><td class="right num"><strong>${Comm.fmtDiff(c.best_diff)}</strong></td></tr>`).join("")}</tbody></table></div>`;
                   } else if (sub === "bag") {
@@ -30617,7 +30617,7 @@ Script.complete();`;
       if (window.LLRoundApp) window.LLRoundApp.bindCards(document);
       document.querySelectorAll("[data-comm-open]").forEach((el) => {
         el.onclick = (ev) => {
-          if (ev.target.closest("[data-comm-kudos], [data-comm-cmt-open], [data-comm-view-profile], input, textarea, select") ) return;
+          if (ev.target.closest("[data-comm-kudos], [data-comm-cmt-open], [data-comm-view-profile], [data-rc-share], [data-rc-seg], input, textarea, select") ) return;
           const it = feedItems[Number(el.dataset.commOpen)];
           if (!it) return;
           ev.stopPropagation();

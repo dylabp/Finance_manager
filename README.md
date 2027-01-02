@@ -1,9 +1,9 @@
-# LifeLedger (`v13.10.0`)
+# LifeLedger (`v13.10.1`)
 
 > **Disclaimer:** A personal project built for fun and everyday use by me and my friends. AI was used during development. It is free, local-first and open source (GPL-3.0). Your data stays on your own computer unless you choose self-hosted, end-to-end-encrypted sync.
 
-**Current Version:** `v13.10.0` (SQLite schema `v37`)  
-**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.10.0`, bundles Mobile PWA `v13.10.0` at `/m/`)  
+**Current Version:** `v13.10.1` (SQLite schema `v37`)  
+**Companion Sync Server & Mobile PWA:** [`Life_Ledger_Server`](https://github.com/dylabp/Life_Ledger_Server) (`v11.10.1`, bundles Mobile PWA `v13.10.1` at `/m/`)  
 **Full history:** [CHANGELOG.md](CHANGELOG.md) (or the **Changelog** tab inside the app)
 
 ---
@@ -139,7 +139,8 @@ Each connection is labelled *Working · keep*, *Needs reconnect* or *Extra · sa
 
 Newest first. The full grouped history is in [CHANGELOG.md](CHANGELOG.md).
 
-- **`v13.10.0` (Current)** — Contact lenses: track remaining supply (simple pairs count or separate Left/Right eye counts) with quick -1/+1/+6/+12/+30 buttons, low-stock threshold, and estimated run-out date; Contact lenses: Daily (1d), Weekly (7d), 2 weeks (14d), Monthly (30d), Quarterly (90d), Yearly (365d) presets plus inline custom days input (no browser prompt); New pair subtracts 1 and Undo restores it; Contact lenses: replacement dates, run-out date, low-stock and out-of-contacts reorder alerts now appear automatically in Reminders, Calendar, My Day, and desktop Notifications (toggleable via Settings -> Integrations); Unified Budget & Goals (#136): merged budgeting into Goals with Plan & Inputs, Summary & Trends, Assign Transactions, zero-dep .xlsx import preview, redistributed inline Smart Detectors, and upgraded auto-categorization (schema v38) (`Life_Ledger_Server v11.10.0`).
+- **`v13.10.1` (Current)** — Constrained desktop feed width with Strava/UDisc-style split round cards; Lazy Esri satellite preview on GPS cards with styled topographic fallback; omitted completely when no GPS data; Added score distribution bar, stat chips, compact par-annotated scorecard strip, share button, and sleek footer (`Life_Ledger_Server v11.10.1`).
+- **`v13.10.0`** — Contact lenses: track remaining supply (simple pairs count or separate Left/Right eye counts) with quick -1/+1/+6/+12/+30 buttons, low-stock threshold, and estimated run-out date; Contact lenses: Daily (1d), Weekly (7d), 2 weeks (14d), Monthly (30d), Quarterly (90d), Yearly (365d) presets plus inline custom days input (no browser prompt); New pair subtracts 1 and Undo restores it; Contact lenses: replacement dates, run-out date, low-stock and out-of-contacts reorder alerts now appear automatically in Reminders, Calendar, My Day, and desktop Notifications (toggleable via Settings -> Integrations); Unified Budget & Goals (#136): merged budgeting into Goals with Plan & Inputs, Summary & Trends, Assign Transactions, zero-dep .xlsx import preview, redistributed inline Smart Detectors, and upgraded auto-categorization (schema v38) (`Life_Ledger_Server v11.10.0`).
 - **`v13.9.7`** — Desktop: Edit Home now also edits the sidebar (drag to reorder or move under a header, x to hide, + to show); New per-item 'Show in sidebar' switches in Settings > Home Screen and Sidebar; hiding never turns the app off; Phone: Home icon drag rewritten (long press carries straight into the drag, survives background refreshes, lift feedback, thumb-size badges, edge auto-scroll); Layout settings reorganised: Home Screen, Sidebar and App Layout pages grouped; phone App Layout has Home Screen, Navigation (inline tab list) and Display cards (`Life_Ledger_Server v11.9.7`).
 - **`v13.9.6`** — Tool calls written as text are read even after a short sentence or under a change name, with one silent retry if the JSON is broken; AI chat is a fixed-height workspace so the Review Queue and chat history no longer slide under the top bars; Delete a downloaded Ollama model from the AI Assistant (🗑 with a confirm) (`Life_Ledger_Server v11.9.6`).
 - **`v13.9.5`** — Settings → Apps & Modules has a Start page picker (My Day stays the default); My Day can now be turned off; the logo and app launch open your start page; If you turn off your start page app it switches back to My Day, or the first app left; Phone opens to the same start page and has the same picker (`Life_Ledger_Server v11.9.5`).

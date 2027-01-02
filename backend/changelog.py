@@ -2,6 +2,17 @@
 
 CHANGELOG = [
     {
+        "version": "13.10.1",
+        "date": "2027-01-02",
+        "channel": "release",
+        "title": "Release v13.10.1 — Disc golf feed card revamp (#149)",
+        "highlights": [
+            "Constrained desktop feed width with Strava/UDisc-style split round cards",
+            "Lazy Esri satellite preview on GPS cards with styled topographic fallback; omitted completely when no GPS data",
+            "Added score distribution bar, stat chips, compact par-annotated scorecard strip, share button, and sleek footer",
+        ],
+    },
+    {
         "version": "13.10.0",
         "date": "2027-01-01",
         "channel": "release",

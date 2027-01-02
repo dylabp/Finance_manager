@@ -150,9 +150,20 @@ class Card(unittest.TestCase):
         self.assertIn("ll-rc-par over", r[2]); self.assertIn(">+3<", r[2])
 
     def test_gps_and_no_gps_layouts(self):
-        gps, plain = run_js("""out([R.cardHtml(item({ detail: detail({ pins: pinsFor([1, 2]) }) }), {}), R.cardHtml(item(), {})]);""")
-        self.assertIn("<svg", gps); self.assertIn("data-rc-seg", gps)
-        self.assertNotIn("<svg", plain); self.assertNotIn("data-rc-seg", plain)  # scorecard-only: no empty map box, no toggle
+        gps, plain, map_only, compact = run_js("""out([
+          R.cardHtml(item({ detail: detail({ pins: pinsFor([1, 2]) }) }), {}),
+          R.cardHtml(item(), {}),
+          R.cardHtml(item({ detail: detail({ scores: [], pins: pinsFor([1, 2]) }) }), {}),
+          R.cardHtml(item({ detail: null }), {}),
+        ]);""")
+        self.assertIn('data-rc-layout="both"', gps)
+        self.assertIn("ll-rc-map-card", gps); self.assertIn("ll-rc-sk", gps); self.assertIn("data-rc-geo", gps); self.assertIn("data-rc-seg", gps)
+        self.assertIn('data-rc-layout="card"', plain)
+        self.assertNotIn("ll-rc-map-card", plain); self.assertNotIn("ll-rc-sk", plain); self.assertNotIn("data-rc-geo", plain); self.assertNotIn("data-rc-seg", plain)
+        self.assertIn('data-rc-layout="map"', map_only)
+        self.assertIn("ll-rc-map-card", map_only); self.assertNotIn("ll-rc-cardpane", map_only)
+        self.assertIn('data-rc-layout="compact"', compact)
+        self.assertNotIn("ll-rc-map-card", compact); self.assertNotIn("ll-rc-cardpane", compact)
 
     def test_front_back_rows(self):
         rows = run_js("""
@@ -175,8 +186,58 @@ class Card(unittest.TestCase):
         self.assertIn("ACE", ace)
         self.assertIn("Partial 10/18H", partial)
         self.assertIn("Scorecard not shared yet", none)
-        self.assertNotIn("<svg", none)
+        self.assertNotIn("ll-rc-map-card", none); self.assertNotIn("ll-rc-sk", none); self.assertNotIn("data-rc-geo", none)
         self.assertIn("Scorecard not shared", off)
+
+    def test_breakdown_bar_stats_weather_handle_and_share(self):
+        html = run_js("""out(R.cardHtml(item({
+          author: { display_name: "Sam Reynolds", username: "sam_r", avatar_emoji: "🥏", user_id: 7 },
+          detail: detail({
+            pins: pinsFor([1, 2]),
+            dists: [310, 420, 280, 510, 240, 460],
+            info: { duration_min: 95, weather: "Sunny 68F", wind: "8 mph W", rating: 965 },
+          }),
+        }), {}));""")
+        self.assertIn("@sam_r", html)
+        self.assertIn("GPS Verified", html)
+        self.assertIn("Sunny 68F", html)
+        self.assertIn("8 mph W", html)
+        self.assertIn("~965", html)
+        self.assertIn("2,220 ft", html)
+        self.assertIn("ll-rc-dbar", html)
+        self.assertIn("2</strong> Birdies", html)
+        self.assertIn("2</strong> Pars", html)
+        self.assertIn("2</strong> Bogeys", html)
+        self.assertIn("Fairway", html); self.assertIn("C1 Putt", html); self.assertIn("C1 Reg", html); self.assertIn("Scramble", html)
+        self.assertIn("data-rc-share", html)
+        self.assertIn("2 pars", html)
+
+    def test_rating_and_weather_omitted_when_absent_and_extra_fields_escaped(self):
+        html = run_js("""out(R.cardHtml(item({
+          layout_name: "<script>alert(1)</script>",
+          author: { display_name: "Sam", username: "<b>u</b>", avatar_emoji: "🥏", user_id: 7 },
+          detail: detail({ info: { weather: "<img src=x>", wind: "<svg onload=1>" } }),
+          detail_from: "<i>Pat</i>",
+        }), {}));""")
+        self.assertNotIn("<script>", html)
+        self.assertNotIn("<img", html)
+        self.assertNotIn("<svg onload", html)
+        self.assertNotIn("<i>Pat", html)
+        self.assertNotIn("ll-rc-rating", html)
+        self.assertIn("&lt;script&gt;", html)
+        self.assertIn("&lt;svg onload=1&gt;", html)
+        self.assertIn("&lt;i&gt;Pat", html)
+
+    def test_feed_container_constrained_and_sat_bounds_filter_outliers(self):
+        css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"\.ll-feed-shell\s*\{[^}]*max-width:\s*\d+px")
+        geo = run_js("""
+          const bad = [{ hole: 1, stroke: 2, lie: "Fairway", lat: 40.5, lng: -100.0 }];
+          const html = R.cardHtml(item({ detail: detail({ pins: pinsFor([1, 2]), shots: bad }) }), {});
+          const m = /data-rc-geo="([^"]+)"/.exec(html);
+          out(m ? JSON.parse(m[1].replace(/&quot;/g, '"')) : null);""")
+        self.assertIsNotNone(geo)
+        self.assertLess(geo["b"][2], 40.01)  # 55 km outlier dropped from satellite bounds
 
     def test_companions_and_duration_and_open_attr(self):
         html = run_js("""out(R.cardHtml(item({ detail: detail({ info: { duration_min: 95 } }) }), { openAttr: 'data-comm-open="3"', companions: [{ name: "Riley", is_viewer: false }, { name: "Me", is_viewer: true }] }));""")
