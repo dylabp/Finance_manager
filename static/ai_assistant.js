@@ -214,7 +214,98 @@ window.LifeLedgerAI = (function () {
     _st.convActions = data.actions || [];
   }
 
-  function renderRiskBadge(risk, isSens) {
+  const ACTION_META = {
+    add_transaction: ["💳", "Add Transaction"], update_transaction: ["💳", "Edit Transaction"], delete_transaction: ["🗑", "Delete Transaction"],
+    add_account: ["🏦", "Add Account"], update_account: ["🏦", "Edit Account"],
+    add_subscription: ["🔁", "Add Bill"], update_subscription: ["🔁", "Edit Bill"], delete_subscription: ["🗑", "Delete Bill"],
+    add_goal: ["🎯", "Add Goal"], update_goal: ["🎯", "Edit Goal"], delete_goal: ["🗑", "Delete Goal"],
+    add_note: ["📝", "Add Note"], update_note: ["📝", "Edit Note"], delete_note: ["🗑", "Delete Note"],
+    add_reminder: ["⏰", "Add Reminder"], complete_reminder: ["✓", "Complete Reminder"], delete_reminder: ["🗑", "Delete Reminder"],
+    add_shopping_item: ["🛒", "Add Shopping Item"], update_shopping_item: ["🛒", "Edit Shopping Item"], delete_shopping_item: ["🗑", "Delete Shopping Item"],
+    add_assignment: ["🎓", "Add Assignment"], update_assignment: ["🎓", "Edit Assignment"],
+    add_workout: ["💪", "Log Workout"], add_daily_wellness: ["🌿", "Log Daily Wellness"],
+    add_medication: ["💊", "Add Medication"], update_medication: ["💊", "Edit Medication"],
+    add_diet_entry: ["🥗", "Log Meal"],
+    add_appointment: ["📅", "Schedule Appointment"], update_appointment: ["📅", "Edit Appointment"],
+    add_planner_block: ["🗓", "Add Planner Block"], update_planner_block: ["🗓", "Edit Planner Block"],
+    add_financial_plan: ["📈", "Add Financial Plan"], update_financial_plan: ["📈", "Edit Financial Plan"],
+    add_vehicle: ["🚗", "Add Vehicle"], update_vehicle: ["🚗", "Edit Vehicle"], add_vehicle_maintenance: ["🔧", "Log Maintenance"],
+    add_spark_entry: ["⚡", "Add Gig Entry"], update_spark_entry: ["⚡", "Edit Gig Entry"],
+    add_running_entry: ["🏃", "Log Run"],
+    add_disc_golf_disc: ["🥏", "Add Disc"], update_disc_golf_disc: ["🥏", "Edit Disc"], update_disc_golf_course: ["🥏", "Edit Course"],
+    add_upkeep: ["🏠", "Add Upkeep Item"],
+    set_budget: ["💰", "Set Budget"],
+    update_setting: ["⚙", "Update Setting"], update_settings: ["⚙", "Update Settings"],
+    set_theme: ["🎨", "Update Theme"], set_modules: ["🧩", "Toggle Modules"], run_task: ["▶", "Run App Task"],
+    add_category_rule: ["🏷", "Add Category Rule"], add_ai_automation: ["🤖", "Add AI Automation"],
+  };
+  const FIELD_LABELS = {
+    title: "Title", name: "Name", due_date: "Due date", date: "Date", block_date: "Date", time: "Time",
+    start_time: "Start", end_time: "End", due_time: "Time", priority: "Priority", notes: "Notes",
+    content: "Details", description: "Description", category: "Category", merchant: "Merchant",
+    amount: "Amount", balance: "Balance", monthly_payment: "Monthly payment", weekly_limit: "Weekly limit",
+    target_amount: "Target", current_amount: "Saved", apr: "APR", credit_limit: "Credit limit",
+    due_day: "Due day", frequency: "Frequency", key: "Setting", value: "Value", status: "Status",
+    is_completed: "Completed", calories: "Calories", distance_miles: "Miles", duration_min: "Minutes",
+    course: "Course", location: "Location", tags: "Tags",
+  };
+  const MONEY_FIELDS = new Set(["amount", "balance", "monthly_payment", "weekly_limit", "target_amount", "current_amount", "credit_limit", "original_amount", "cost", "base_pay", "tips", "incentives"]);
+  const AUTONOMY_LABELS = { strict: "Strict", auto_read: "Auto-Read", smart: "Smart Auto", full: "Full Auto" };
+
+  function fmtHumanDate(raw) {
+    const s = String(raw || "").trim();
+    const mDate = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+    if (!mDate) return s;
+    const d = new Date(Number(mDate[1]), Number(mDate[2]) - 1, Number(mDate[3]), Number(mDate[4] || 0), Number(mDate[5] || 0));
+    if (isNaN(d.getTime())) return s;
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const diff = Math.round((day - today) / 86400000);
+    const dayLbl = diff === 0 ? "Today" : diff === 1 ? "Tomorrow" : diff === -1 ? "Yesterday"
+      : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+    if (mDate[4] != null) {
+      const tLbl = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+      return `${dayLbl} at ${tLbl}`;
+    }
+    return dayLbl;
+  }
+
+  function fmtHumanVal(key, val) {
+    if (val === null || val === undefined || val === "") return "—";
+    if (typeof val === "boolean" || (key.startsWith("is_") && (val === 0 || val === 1 || val === "0" || val === "1"))) {
+      return (val === true || val === 1 || val === "1" || val === "true") ? "Yes" : "No";
+    }
+    if (val === "true" || val === "false") return val === "true" ? "Yes" : "No";
+    if (MONEY_FIELDS.has(key) && !isNaN(Number(val))) return `$${Number(val).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    if (key === "apr" && !isNaN(Number(val))) return `${Number(val)}%`;
+    if (/(date|_at)$/i.test(key) && /^\d{4}-\d{2}-\d{2}/.test(String(val))) return fmtHumanDate(val);
+    if (typeof val === "object") return JSON.stringify(val);
+    return String(val);
+  }
+
+  function fieldLabel(k) {
+    return FIELD_LABELS[k] || String(k || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  function riskWords(a) {
+    const t = String(a.action_type || "");
+    const tbl = String(a.target_table || "");
+    if (a.is_sensitive) return ["Asks first: sensitive area", "badge-red"];
+    if (a.status === "blocked") return ["Blocked by safety rules", "badge-red"];
+    if (t.startsWith("delete_")) return ["Asks first: deletes a record", "badge-red"];
+    if (tbl === "medications") return ["Asks first: changes medication", "badge-red"];
+    if (["transactions", "accounts", "subscriptions"].includes(tbl)) return ["Asks first: changes money", "badge-red"];
+    if (a.risk_level === "high") return ["Asks first: high-impact change", "badge-red"];
+    if (a.risk_level === "low") return ["Low risk: safe addition", "badge-green"];
+    return ["Asks first: edits data or settings", "badge-yellow"];
+  }
+
+  function renderRiskBadge(risk, isSens, aObj) {
+    if (aObj) {
+      const [txt, cls] = riskWords(aObj);
+      return `<span class="badge ${cls}" style="font-size:10px">${esc(txt)}</span>`;
+    }
     const r = String(risk || "medium").toLowerCase();
     const cls = r === "high" ? "badge-red" : (r === "low" ? "badge-green" : "badge-yellow");
     return `<span class="badge ${cls}" style="font-size:10px">${esc(r.toUpperCase())} RISK</span>${isSens ? ' <span class="badge badge-red" style="font-size:10px">SENSITIVE</span>' : ""}`;
@@ -222,31 +313,70 @@ window.LifeLedgerAI = (function () {
 
   function renderActionCard(a) {
     const isPending = a.status === "pending";
-    const borderCol = a.risk_level === "high" ? "#ef4444" : (a.risk_level === "low" ? "var(--green,#00c805)" : "#f59e0b");
-    let beforeHtml = "";
-    try {
-      const bObj = JSON.parse(a.before_json || "{}");
-      if (bObj && Object.keys(bObj).length) {
-        beforeHtml = `<div style="flex:1;min-width:190px"><div class="muted" style="font-size:10.5px;margin-bottom:3px">BEFORE (current DB)</div><pre style="margin:0;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.22);border-radius:7px;padding:7px;font-size:11px;max-height:140px;overflow:auto">${esc(JSON.stringify(bObj, null, 2))}</pre></div>`;
+    const isAutoDone = a.status === "committed" && String(a.committed_by || "").startsWith("auto_");
+    const [icon, title] = ACTION_META[a.action_type] || ["⚡", fieldLabel(a.action_type)];
+    const canUndo = a.status === "committed" && a.log_id && a.log_status !== "reverted";
+    const wasUndone = a.log_status === "reverted";
+
+    if (isAutoDone) {
+      return `
+        <div class="ll-ai-done-card">
+          <div><strong>✓ ${esc(title)}:</strong> ${esc(a.summary)}${wasUndone ? ' <span class="muted">(undone)</span>' : ""}</div>
+          ${canUndo ? `<button type="button" class="btn btn-ghost btn-xs" data-ai-card-undo="${a.log_id}">Undo</button>` : `<span class="muted" style="font-size:11px">${wasUndone ? "↩ Undone" : "Saved"}</span>`}
+        </div>`;
+    }
+
+    const borderCol = a.status === "blocked" || a.risk_level === "high" ? "#ef4444" : (a.risk_level === "low" ? "var(--green,#00c805)" : "#f59e0b");
+    let pObj = {};
+    let bObj = {};
+    try { pObj = JSON.parse(a.payload_json || "{}"); } catch {}
+    try { bObj = JSON.parse(a.before_json || "{}"); } catch {}
+    if (!pObj || typeof pObj !== "object") pObj = {};
+    if (!bObj || typeof bObj !== "object") bObj = {};
+
+    let bodyHtml = "";
+    const hasBefore = Object.keys(bObj).length > 0;
+    if (a.action_type === "update_setting" && pObj.key) {
+      bodyHtml = `<table class="ll-ai-diff-table"><thead><tr><th>Setting</th><th>Before</th><th>After</th></tr></thead>
+        <tbody><tr><td><strong>${esc(fieldLabel(pObj.key))}</strong> <span class="muted">(<code>${esc(pObj.key)}</code>)</span></td>
+        <td class="ll-ai-diff-before">${esc(fmtHumanVal(pObj.key, bObj.value))}</td>
+        <td class="ll-ai-diff-after">${esc(fmtHumanVal(pObj.key, pObj.value))}</td></tr></tbody></table>`;
+    } else if (hasBefore && !String(a.action_type || "").startsWith("delete_")) {
+      const keys = Object.keys(pObj).filter((k) => String(bObj[k] ?? "") !== String(pObj[k] ?? ""));
+      const shownKeys = keys.length ? keys : Object.keys(pObj);
+      bodyHtml = `<table class="ll-ai-diff-table"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>`
+        + shownKeys.map((k) => `<tr><td><strong>${esc(fieldLabel(k))}</strong></td><td class="ll-ai-diff-before">${esc(fmtHumanVal(k, bObj[k]))}</td><td class="ll-ai-diff-after">${esc(fmtHumanVal(k, pObj[k]))}</td></tr>`).join("")
+        + `</tbody></table>`;
+    } else {
+      const entries = Object.entries(pObj).filter(([, v]) => v !== null && v !== undefined && v !== "");
+      if (entries.length) {
+        bodyHtml = `<table class="ll-ai-diff-table"><tbody>`
+          + entries.map(([k, v]) => `<tr><td style="width:140px"><strong>${esc(fieldLabel(k))}</strong></td><td>${esc(fmtHumanVal(k, v))}</td></tr>`).join("")
+          + `</tbody></table>`;
       }
-    } catch {}
+    }
+
     return `
       <div style="border:1px solid var(--border);border-left:4px solid ${borderCol};background:var(--surface-2);border-radius:10px;padding:11px;margin-top:8px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <div style="font-weight:700;font-size:12.5px">⚡ ${esc(a.summary)}</div>
-          <div style="display:flex;gap:6px;align-items:center">${renderRiskBadge(a.risk_level, a.is_sensitive)} <span class="badge" style="font-size:10px">${esc(a.status.toUpperCase())}</span></div>
+          <div style="font-weight:700;font-size:12.5px">${icon} ${esc(title)} — <span style="font-weight:500">${esc(a.summary)}</span></div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${renderRiskBadge(a.risk_level, a.is_sensitive, a)} ${a.status !== "pending" ? `<span class="badge" style="font-size:10px">${esc(a.status.toUpperCase())}</span>` : ""}</div>
         </div>
-        <div class="muted" style="font-size:11.5px;margin-top:3px"><code>${esc(a.action_type)}</code> → <code>${esc(a.target_table)}${a.target_id ? ` #${a.target_id}` : ""}</code>${a.reason ? ` • ${esc(a.reason)}` : ""}</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-          ${beforeHtml}
-          <div style="flex:1;min-width:190px"><div class="muted" style="font-size:10.5px;margin-bottom:3px">${beforeHtml ? "PROPOSED CHANGE" : "PAYLOAD"}</div><pre style="margin:0;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.24);border-radius:7px;padding:7px;font-size:11px;max-height:140px;overflow:auto">${esc(fmtJson(a.payload_json))}</pre></div>
-        </div>
+        ${a.reason ? `<div class="muted" style="font-size:11.5px;margin-top:3px">${esc(a.reason)}</div>` : ""}
+        ${bodyHtml}
+        <details class="ll-ai-json-details">
+          <summary>Advanced / View JSON</summary>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+            ${hasBefore ? `<div style="flex:1;min-width:180px"><div class="muted" style="font-size:10px;margin-bottom:2px">BEFORE</div><pre style="margin:0;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.22);border-radius:7px;padding:6px;font-size:10.5px;max-height:140px;overflow:auto">${esc(JSON.stringify(bObj, null, 2))}</pre></div>` : ""}
+            <div style="flex:1;min-width:180px"><div class="muted" style="font-size:10px;margin-bottom:2px">${hasBefore ? "PROPOSED CHANGE" : "PAYLOAD"}</div><pre style="margin:0;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.24);border-radius:7px;padding:6px;font-size:10.5px;max-height:140px;overflow:auto">${esc(fmtJson(a.payload_json))}</pre></div>
+          </div>
+          ${isPending ? `<div style="margin-top:6px"><button type="button" class="btn btn-ghost btn-xs" data-ai-act-edit="${a.id}">✎ Edit JSON</button></div>` : ""}
+        </details>
         ${isPending ? `
           <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:9px;justify-content:flex-end">
-            <button type="button" class="btn btn-ghost btn-xs" data-ai-act-edit="${a.id}">✎ Edit JSON</button>
             <button type="button" class="btn btn-ghost btn-xs" data-ai-act-reject="${a.id}">✕ Reject</button>
             <button type="button" class="btn btn-primary btn-xs" data-ai-act-approve="${a.id}">✓ Backup &amp; Commit</button>
-          </div>` : (a.reject_reason ? `<div class="muted" style="font-size:11px;margin-top:6px">Rejected: ${esc(a.reject_reason)}</div>` : "")}
+          </div>` : (canUndo ? `<div style="display:flex;justify-content:flex-end;margin-top:6px"><button type="button" class="btn btn-ghost btn-xs" data-ai-card-undo="${a.log_id}">↩ Undo</button></div>` : (a.reject_reason ? `<div class="${a.status === "blocked" ? "neg" : "muted"}" style="font-size:11px;margin-top:6px">${a.status === "blocked" ? "🚫 " : "Rejected: "}${esc(a.reject_reason)}</div>` : ""))}
       </div>`;
   }
 
@@ -254,7 +384,10 @@ window.LifeLedgerAI = (function () {
     const s = (_st.boot && _st.boot.settings) || {};
     const pInfo = activeProviderInfo(s);
     const sensOn = _listSetting(s, "ai_sensitive_consent_json").length > 0 || (s.dev_ai_allow_sensitive_access === "true" && s.ai_sensitive_disclaimer_accepted === "true");
-    const autoMode = s.dev_ai_auto_commit_mode || "review_all";
+    const autoLv = s.ai_autonomy_level || (_st.boot && _st.boot.autonomy_level) || "smart";
+    const hdrTierLbl = (_st.lastCtx && (_st.lastCtx.tier_label || _st.lastCtx.tier))
+      ? `${_st.lastCtx.tier_label || _st.lastCtx.tier} · ${_st.lastCtx.tier_source || "auto"}`
+      : ((s.ai_capability_tier && s.ai_capability_tier !== "auto") ? `${s.ai_capability_tier} · manual` : "Auto tier");
     const showThink = s.ai_show_thinking !== "false";
     const showTel = s.ai_show_telemetry === "true";
     const uiMode = s.ai_ui_mode === "advanced" ? "advanced" : "basic";
@@ -275,7 +408,7 @@ window.LifeLedgerAI = (function () {
       ["backups", "🛡 Backups & Audit"],
     ];
     return `
-      <div class="card" style="margin-bottom:14px;padding:13px 16px;border-left:4px solid ${sensOn ? "#ef4444" : "#10b981"}">
+      <div class="card" style="margin-bottom:10px;padding:10px 14px;border-left:4px solid ${sensOn ? "#ef4444" : "#10b981"}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <div>
             <div style="font-weight:800;font-size:15px">🤖 LifeLedger AI Assistant <span id="ai-live-phase-pill" class="badge ${activePhase === "error" ? "badge-red" : (_st.sending || rt.busy) ? "badge-yellow" : "badge-green"}" style="font-size:9.5px">${phaseLabel(activePhase)}${elapsedSec ? ` ${elapsedSec}s` : ""}</span></div>
@@ -283,7 +416,13 @@ window.LifeLedgerAI = (function () {
               Provider: <strong>${esc(pInfo.label)}</strong> (<code>${esc(pInfo.model)}</code>)
               • ${pInfo.cloud ? '<span style="color:#f59e0b;font-weight:700">☁ Cloud API (leaves device)</span>' : '<span style="color:#10b981;font-weight:700">🔒 Local Only</span>'}
               • Sensitive Data: <strong style="color:${sensOn ? "#ef4444" : "#10b981"}">${sensOn ? "SOME UNLOCKED" : "BLOCKED"}</strong>
-              • Commits: <strong style="color:${autoMode === "review_all" ? "#10b981" : "#f59e0b"}">${autoMode === "review_all" ? "Review All" : autoMode}</strong>
+              • <span class="badge badge-neutral" id="ai-hdr-tier-chip" style="font-size:10px;padding:1px 7px" title="Capability tier scales prompt size, tools, and lookup rounds">${esc(hdrTierLbl)}</span>
+              <select id="ai-hdr-autonomy" class="ll-ai-chip-select" title="Autonomy level: controls when AI asks before reading or changing data">
+                <option value="strict" ${autoLv === "strict" ? "selected" : ""}>Strict</option>
+                <option value="auto_read" ${autoLv === "auto_read" ? "selected" : ""}>Auto-Read</option>
+                <option value="smart" ${autoLv === "smart" ? "selected" : ""}>Smart Auto</option>
+                <option value="full" ${autoLv === "full" ? "selected" : ""}>Full Auto</option>
+              </select>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:11px">
               <span class="muted"><strong>Loaded in memory:</strong></span>
@@ -357,6 +496,7 @@ window.LifeLedgerAI = (function () {
         <div style="max-width:86%;min-width:240px;background:var(--surface-2);border:1px dashed rgba(245,158,11,0.55);border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.5">
           <div class="muted" style="font-size:10.5px;margin-bottom:4px"><strong id="ai-live-thinking-bubble">🧠 Thinking…</strong></div>
           <div id="ai-live-notice" class="muted" style="font-size:11px;margin-bottom:4px"></div>
+          <div id="ai-live-approvals"></div>
           <div id="ai-live-tools"></div>
           <details id="ai-live-think-wrap" style="display:none;margin:4px 0 8px;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.28);border-radius:8px;padding:6px 9px;font-size:11.5px">
             <summary style="cursor:pointer;font-weight:700;color:#c4b5fd">🧠 Thinking process (<span id="ai-live-think-n">0</span> chars)</summary>
@@ -379,6 +519,16 @@ window.LifeLedgerAI = (function () {
       if (txt) txt.innerHTML = L.text ? renderMarkdownLite(stripActionBlocks(L.text)) : "";
       const tl = document.getElementById("ai-live-tools");
       if (tl) tl.innerHTML = renderToolSteps(L.tools);
+      const ap = document.getElementById("ai-live-approvals");
+      if (ap) {
+        const waiting = (L.approvals || []).filter((x) => x.state === "waiting");
+        ap.innerHTML = waiting.map((x) => `<div class="ll-ai-approval-box">
+          <span>🔒 Allow <strong>${esc(x.name)}</strong>${toolArgsShort(x.arguments) ? ` (${esc(toolArgsShort(x.arguments))})` : ""}?</span>
+          <span style="display:flex;gap:6px">
+            <button type="button" class="btn btn-primary btn-xs" data-ai-tool-allow="${esc(x.call_id)}" data-allow="1">Allow</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-ai-tool-allow="${esc(x.call_id)}" data-allow="0">Deny</button>
+          </span></div>`).join("");
+      }
       const nt = document.getElementById("ai-live-notice");
       if (nt) nt.textContent = L.notice || "";
       const wrap = document.getElementById("ai-live-think-wrap");
@@ -707,21 +857,42 @@ window.LifeLedgerAI = (function () {
     const sens = doms.filter((d) => d.sensitive);
     const consented = _listSetting(s, "ai_sensitive_consent_json");
     const cloudSens = _listSetting(s, "ai_cloud_sensitive_domains_json");
-    const autoMode = s.dev_ai_auto_commit_mode || "review_all";
+    const autoLv = s.ai_autonomy_level || (_st.boot && _st.boot.autonomy_level) || "smart";
+    const autoMeta = (_st.boot && _st.boot.autonomy_levels) || {};
+    let domOverrides = {};
+    try { domOverrides = JSON.parse(s.ai_autonomy_overrides_json || "{}"); } catch {}
     const hardBlocked = (_st.boot && _st.boot.hard_blocked) || [];
 
     return `
       <div class="card" style="margin-bottom:14px">
-        <h3 style="margin:0 0 6px">⚙ Agent Commit Review Mode (Exception Override)</h3>
-        <div class="muted" style="font-size:11.5px;margin-bottom:8px">By default, LifeLedger AI works like a careful coding agent — every database write is queued for your review and backed up first.</div>
+        <h3 style="margin:0 0 6px">⚙ Autonomy Level</h3>
+        <div class="muted" style="font-size:11.5px;margin-bottom:8px">Choose how independent the assistant can be. Money changes, medications, deletes, and hard-blocked secrets <strong>always</strong> ask or stay blocked at every level.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <select id="ai-commit-mode-sel" style="min-width:290px">
-            <option value="review_all" ${autoMode === "review_all" ? "selected" : ""}>✓ Review All Before Commit (Default Recommended)</option>
-            <option value="auto_low_risk" ${autoMode === "auto_low_risk" ? "selected" : ""}>⚠ Dev Override: Auto-Commit Low-Risk Additions</option>
-            <option value="auto_all_non_sensitive" ${autoMode === "auto_all_non_sensitive" ? "selected" : ""}>🔥 Dev Override: Auto-Commit All Non-Sensitive Writes</option>
+            <option value="strict" ${autoLv === "strict" ? "selected" : ""}>Strict — Asks before every lookup and change</option>
+            <option value="auto_read" ${autoLv === "auto_read" ? "selected" : ""}>Auto-Read — Reads automatically, asks before changes</option>
+            <option value="smart" ${autoLv === "smart" ? "selected" : ""}>Smart Auto (Default) — Safe adds auto-apply with Undo</option>
+            <option value="full" ${autoLv === "full" ? "selected" : ""}>Full Auto — Low &amp; medium auto-apply; still asks for money/meds/deletes</option>
           </select>
-          <button type="button" class="btn btn-primary btn-sm" id="ai-btn-save-commit-mode">Save Mode</button>
+          <button type="button" class="btn btn-primary btn-sm" id="ai-btn-save-commit-mode">Save Level</button>
         </div>
+        ${autoMeta[autoLv] ? `<div class="muted" style="font-size:11px;margin-top:6px">${esc(autoMeta[autoLv].desc)}</div>` : ""}
+        ${isAdvMode() ? `
+          <details style="margin-top:10px;font-size:12px">
+            <summary style="cursor:pointer;font-weight:700">Advanced: Per-Domain Overrides</summary>
+            <div class="muted" style="font-size:11px;margin:6px 0">Override low/medium write behavior per area. High-risk actions (money, meds, deletes) always ask regardless.</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px">
+              ${nonSens.map((d) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--surface-2);padding:5px 8px;border-radius:7px">
+                <span style="font-size:11.5px">${esc(d.label)}</span>
+                <select class="ai-ov-sel" data-ai-ov-dom="${esc(d.key)}" style="font-size:11px;padding:2px 4px">
+                  <option value="" ${!domOverrides[d.key] ? "selected" : ""}>Default</option>
+                  <option value="auto" ${domOverrides[d.key] === "auto" ? "selected" : ""}>Auto</option>
+                  <option value="ask" ${domOverrides[d.key] === "ask" ? "selected" : ""}>Ask</option>
+                </select>
+              </div>`).join("")}
+            </div>
+            <button type="button" class="btn btn-ghost btn-xs" id="ai-btn-save-overrides" style="margin-top:8px">Save Overrides</button>
+          </details>` : ""}
       </div>
 
       <div class="card" style="margin-bottom:14px">
@@ -1041,7 +1212,7 @@ window.LifeLedgerAI = (function () {
                   <tr style="border-bottom:1px solid var(--border-subtle)">
                     <td style="padding:6px;white-space:nowrap">${esc(l.created_at)}</td>
                     <td style="padding:6px"><strong>${esc(l.summary)}</strong><div class="muted"><code>${esc(l.action_type)}</code> → <code>${esc(l.target_table)}</code></div>${l.error_msg ? `<div class="neg">${esc(l.error_msg)}</div>` : ""}</td>
-                    <td style="padding:6px"><span class="badge ${l.committed_by === "dev_auto_override" ? "badge-yellow" : "badge-green"}" style="font-size:9.5px">${esc(l.committed_by)}</span></td>
+                    <td style="padding:6px"><span class="badge ${l.status === "blocked" ? "badge-red" : String(l.committed_by || "").startsWith("auto_") || l.committed_by === "dev_auto_override" ? "badge-yellow" : "badge-green"}" style="font-size:9.5px">${esc(l.committed_by)}</span></td>
                     <td style="padding:6px">${esc(l.status)}</td>
                     <td style="padding:6px"><code>${esc(l.backup_filename || "—")}</code></td>
                     <td style="padding:6px;white-space:nowrap">
@@ -1429,7 +1600,7 @@ window.LifeLedgerAI = (function () {
         _st.sending = true;
         _st.sendStartedAt = Date.now();
         _st.chatError = "";
-        _st.live = { text: "", thinking: "", phase: "building_context", tools: [], notice: "" };
+        _st.live = { text: "", thinking: "", phase: "building_context", tools: [], approvals: [], notice: "" };
         _st.abort = new AbortController();
         _st.messages.push({ id: `tmp-${Date.now()}`, role: "user", content: txt });
         repaint(container);
@@ -1446,6 +1617,13 @@ window.LifeLedgerAI = (function () {
             _st.lastCtx = e;
             const m = document.getElementById("ai-ctx-meter");
             if (m) m.outerHTML = renderCtxMeter();
+            const hc = document.getElementById("ai-hdr-tier-chip");
+            if (hc && (e.tier_label || e.tier)) hc.textContent = `${e.tier_label || e.tier} · ${e.tier_source || "auto"}`;
+          }
+          else if (e.type === "tool_approval") {
+            if (!L.approvals) L.approvals = [];
+            L.approvals.push({ call_id: e.call_id, name: e.name, arguments: e.arguments, summary: e.summary, state: "waiting" });
+            paintLive();
           }
           else if (e.type === "token") { L.phase = "writing"; L.text += e.text; paintLive(); }
           else if (e.type === "retract") { L.text = L.text.slice(0, Math.max(0, L.text.length - (e.chars || 0))) + (e.text || ""); paintLive(); }
@@ -1732,17 +1910,63 @@ window.LifeLedgerAI = (function () {
     };
 
     // --- Data Access & Safety ---
+    const hdrAuto = document.getElementById("ai-hdr-autonomy");
+    if (hdrAuto) hdrAuto.onchange = async () => {
+      const lv = hdrAuto.value;
+      const res = await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_autonomy_level: lv }) });
+      _st.boot.settings = res.settings;
+      _st.boot.autonomy_level = lv;
+      syncLocalSettings(res.settings);
+      toast(`Autonomy set to ${AUTONOMY_LABELS[lv] || lv}.`);
+      repaint(container);
+    };
+    const msgScroll = document.getElementById("ai-msg-scroll");
+    if (msgScroll) msgScroll.addEventListener("click", async (ev) => {
+      const ab = ev.target && ev.target.closest ? ev.target.closest("[data-ai-tool-allow]") : null;
+      if (!ab) return;
+      const callId = ab.dataset.aiToolAllow;
+      const allow = ab.dataset.allow === "1";
+      if (_st.live && _st.live.approvals) {
+        const ent = _st.live.approvals.find((x) => x.call_id === callId);
+        if (ent) ent.state = allow ? "allowed" : "denied";
+        paintLive();
+      }
+      try {
+        await api("/api/ai/tool_approval", { method: "POST", body: JSON.stringify({ call_id: callId, allow }) });
+      } catch (err) { toast(err.message || String(err), true); }
+    });
+    container.querySelectorAll("[data-ai-card-undo]").forEach((b) => {
+      b.onclick = async () => {
+        const id = Number(b.dataset.aiCardUndo);
+        try {
+          await api(`/api/ai/actions/${id}/undo`, { method: "POST", body: JSON.stringify({}) });
+          toast("Action undone ✓");
+          await refreshBootstrap();
+          if (_st.activeConvId) await openConversation(_st.activeConvId);
+          repaint(container);
+        } catch (err) { toast(err.message, true); }
+      };
+    });
     const saveMode = document.getElementById("ai-btn-save-commit-mode");
     if (saveMode) saveMode.onclick = async () => {
-      const mv = document.getElementById("ai-commit-mode-sel").value;
-      if (mv !== "review_all") {
-        const ok = confirm(`Enable Dev Exception Override "${mv}"?\n\nMatching AI writes will commit automatically after taking a pre-AI backup (logged in Audit Log for 1-click Undo).`);
-        if (!ok) return;
-      }
-      const res = await api("/api/ai/config", { method: "POST", body: JSON.stringify({ dev_ai_auto_commit_mode: mv }) });
+      const lv = document.getElementById("ai-commit-mode-sel").value;
+      const res = await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_autonomy_level: lv }) });
+      _st.boot.settings = res.settings;
+      _st.boot.autonomy_level = lv;
+      syncLocalSettings(res.settings);
+      toast(`Autonomy set to ${AUTONOMY_LABELS[lv] || lv}.`);
+      repaint(container);
+    };
+    const saveOv = document.getElementById("ai-btn-save-overrides");
+    if (saveOv) saveOv.onclick = async () => {
+      const ov = {};
+      container.querySelectorAll(".ai-ov-sel").forEach((sel) => {
+        if (sel.value === "auto" || sel.value === "ask") ov[sel.dataset.aiOvDom] = sel.value;
+      });
+      const res = await api("/api/ai/config", { method: "POST", body: JSON.stringify({ ai_autonomy_overrides_json: ov }) });
       _st.boot.settings = res.settings;
       syncLocalSettings(res.settings);
-      toast(`Commit mode set to ${mv}.`);
+      toast("Per-domain overrides saved ✓");
       repaint(container);
     };
     const domAll = document.getElementById("ai-btn-dom-all");

@@ -5554,7 +5554,7 @@ html[data-custom-cols="4"] .grid.g-3 { grid-template-columns: repeat(4, minmax(0
 }
 
 /* =====================================================================
- * v11.10.3 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
+ * v11.10.4 — PER-THEME LIGHT / DARK POLARITY + WINDOWS ERA THEMES
  * (Windows 11, 10, 8, 7, Vista, XP, 98 — each with Light & Dark modes)
  * ===================================================================== */
 
@@ -6395,7 +6395,7 @@ html[data-sidebar-side="right"] .sidebar {
   transform: rotate(90deg);
 }
 
-/* ---- v11.10.3: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
+/* ---- v11.10.4: Expanded Theme Customization Engine (Card Style, Border, Font, Bg Pattern & 4 New Themes) ---- */
 html[data-card-style="elevated"] .card {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
   border-color: transparent;
@@ -6440,7 +6440,7 @@ html[data-bg-pattern="aurora_mesh"] body {
     radial-gradient(at 55% 95%, color-mix(in srgb, var(--purple, #a855f7) 11%, transparent) 0, transparent 50%);
 }
 
-/* 4 New Dual-Mode v11.10.3 Themes */
+/* 4 New Dual-Mode v11.10.4 Themes */
 [data-theme="emerald_ledger"][data-polarity="dark"] {
   --bg: #07120e; --surface: #0e1f18; --surface-2: #142c22; --sidebar-bg: #091712;
   --border: #1e4234; --border-subtle: #153126; --text: #ebf9f2; --text-secondary: #9ac9b4;
@@ -6484,7 +6484,7 @@ html[data-bg-pattern="aurora_mesh"] body {
   --accent-fg: #ffffff;
 }
 
-/* ---- v11.10.3: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
+/* ---- v11.10.4: Persistent Top-Right Fresh Experience Simulator Exit Pill ---- */
 .ll-sim-exit-bar {
   position: fixed;
   top: 10px;
@@ -9690,13 +9690,23 @@ html[data-polarity="light"] .ll-rc, html[data-polarity="light"] .ll-rapp,
 .health-tracking-row .subtab-btn { font-size: 12px; padding: 5px 10px; }
 
 /* AI Assistant chat: a fixed-height workspace under the sticky top bars, so the Review Queue and chat history never slide beneath them */
-.ll-ai-chat { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px; align-items: stretch; height: max(480px, calc(100vh - var(--topbar-h, 63px) - var(--cat-h, 0px) - 230px)); }
+.ll-ai-chat { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 12px; align-items: stretch; height: max(360px, calc(100vh - var(--topbar-h, 63px) - var(--cat-h, 0px) - 215px)); }
 .ll-ai-hist { display: flex; flex-direction: column; min-height: 0; }
 .ll-ai-hist-list { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow-y: auto; }
-.ll-ai-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
-.ll-ai-queue { flex: 0 1 auto; max-height: 45%; overflow-y: auto; }
+.ll-ai-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.ll-ai-queue { flex: 0 1 auto; max-height: 36%; overflow-y: auto; }
 .ll-ai-thread { flex: 1 1 0; min-height: 0; }
 .ll-ai-thread #ai-msg-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.ll-ai-chip-select { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer; vertical-align: middle; }
+.ll-ai-done-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; padding: 7px 11px; border-radius: 9px; border: 1px solid rgba(16,185,129,0.35); background: rgba(16,185,129,0.08); font-size: 12px; }
+.ll-ai-diff-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 7px; }
+.ll-ai-diff-table th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--border-subtle); }
+.ll-ai-diff-table td { padding: 4px 6px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+.ll-ai-diff-before { color: #f87171; }
+.ll-ai-diff-after { color: #34d399; font-weight: 600; }
+.ll-ai-json-details { margin-top: 8px; font-size: 11px; }
+.ll-ai-json-details summary { cursor: pointer; color: var(--muted); font-weight: 600; user-select: none; }
+.ll-ai-approval-box { margin: 6px 0; padding: 8px 10px; border-radius: 9px; border: 1px solid #f59e0b; background: rgba(245,158,11,0.1); font-size: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 900px) { .ll-ai-chat { display: block; height: auto; } .ll-ai-thread #ai-msg-scroll { max-height: 60vh; } .ll-ai-hist-list { max-height: 200px; } .ll-ai-main { margin-top: 12px; } }
 
 /* Sidebar items: hide + edit during Home edit mode */

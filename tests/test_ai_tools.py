@@ -328,10 +328,12 @@ class ToolLoopTests(unittest.TestCase):
             "ai_disclaimer_accepted": "true", "ai_active_provider": "ollama",
             "ai_ollama_url": f"http://127.0.0.1:{cls.srv.server_address[1]}", "ai_ollama_model": "demo:1b",
             "ai_num_ctx": "auto", "ai_tools_enabled": "true", "ai_tool_rounds": "2",
+            "ai_autonomy_level": "auto_read",
         })
 
     @classmethod
     def tearDownClass(cls):
+        db.update_settings({"ai_autonomy_level": "smart"})
         cls.srv.shutdown()
 
     def run_turn(self, prompt, **extra):

@@ -1318,7 +1318,16 @@ class PulseHandler(BaseHTTPRequestHandler):
                             except Exception:
                                 md["tool_trace"] = []
                             msgs.append(md)
-                        acts = [dict(r) for r in conn.execute("SELECT * FROM ai_pending_actions WHERE conversation_id = ? ORDER BY id ASC", (cid,)).fetchall()]
+                        acts = []
+                        for r in conn.execute(
+                            """SELECT a.*,
+                                      (SELECT l.id FROM ai_action_log l WHERE l.pending_action_id = a.id ORDER BY l.id DESC LIMIT 1) AS log_id,
+                                      (SELECT l.status FROM ai_action_log l WHERE l.pending_action_id = a.id ORDER BY l.id DESC LIMIT 1) AS log_status,
+                                      (SELECT l.committed_by FROM ai_action_log l WHERE l.pending_action_id = a.id ORDER BY l.id DESC LIMIT 1) AS committed_by
+                               FROM ai_pending_actions a WHERE a.conversation_id = ? ORDER BY a.id ASC""",
+                            (cid,),
+                        ).fetchall():
+                            acts.append(dict(r))
                         self._send_json({"ok": True, "conversation": dict(c_row), "messages": msgs, "actions": acts})
                         return
                     if path == "/api/ai/automations":
@@ -3288,6 +3297,12 @@ class PulseHandler(BaseHTTPRequestHandler):
                         if path == "/api/ai/chat":
                             self._send_json(ai_mod.run_chat_turn(conn, body or {}))
                             return
+                        if path == "/api/ai/tool_approval":
+                            cid_tok = str((body or {}).get("call_id") or "").strip()
+                            allow = bool((body or {}).get("allow"))
+                            found = ai_mod.resolve_tool_approval(cid_tok, allow)
+                            self._send_json({"ok": found, "call_id": cid_tok, "allow": allow}, 200 if found else 404)
+                            return
                         m_ai_edit = re.fullmatch(r"/api/ai/actions/(\d+)/edit", path)
                         if m_ai_edit:
                             aid = int(m_ai_edit.group(1))
@@ -3295,6 +3310,14 @@ class PulseHandler(BaseHTTPRequestHandler):
                             if not isinstance(p_obj, dict):
                                 self._send_error("payload must be a JSON object.", 400)
                                 return
+                            cur_row = conn.execute("SELECT action_type, target_table FROM ai_pending_actions WHERE id = ? AND status = 'pending'", (aid,)).fetchone()
+                            if cur_row:
+                                b_reason = ai_mod.check_hard_boundary(cur_row["action_type"], cur_row["target_table"], p_obj)
+                                if b_reason:
+                                    ai_mod.log_blocked_action(conn, cur_row["action_type"], cur_row["target_table"], f"Edited action #{aid}", b_reason, pending_action_id=aid)
+                                    conn.commit()
+                                    self._send_error(b_reason, 400)
+                                    return
                             conn.execute(
                                 "UPDATE ai_pending_actions SET payload_json = ? WHERE id = ? AND status = 'pending'",
                                 (json.dumps(p_obj), aid),

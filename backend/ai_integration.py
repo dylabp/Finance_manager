@@ -47,7 +47,9 @@ from .db import (
 )
 from .locks import RecordLockedError, assert_unlocked
 from . import ai_providers as _prv
+from . import ai_safety
 from .ai_providers import AIError
+from .ai_safety import check_hard_boundary, log_blocked_action, resolve_tool_approval
 
 # ---------------------------------------------------------------------------
 # Constants & Local-Only Secret Store (DATA_DIR/ai_local.json, 0600)
@@ -64,9 +66,9 @@ _ACTION_BLOCK_RE = re.compile(
 SUPPORTED_PROVIDERS = ("ollama", "openai_compat", "anthropic", "gemini")
 
 AUTO_COMMIT_MODES = {
-    "review_all": "Review All (Recommended Default)",
-    "auto_low_risk": "Dev Override: Auto-Commit Low-Risk Additions",
-    "auto_all_non_sensitive": "Dev Override: Auto-Commit All Non-Sensitive Writes",
+    "review_all": "Auto-Read (Ask Before Every Change)",
+    "auto_low_risk": "Smart Auto (Safe Adds Auto-Apply)",
+    "auto_all_non_sensitive": "Full Auto (Low & Medium Auto-Apply)",
 }
 
 _INSTALL_JOB: dict[str, Any] = {
@@ -124,6 +126,9 @@ AI_CONFIG_SETTING_KEYS = (
     "ai_tools_enabled",
     "ai_tool_rounds",
     "ai_capability_tier",
+    "ai_autonomy_level",
+    "ai_autonomy_overrides_json",
+    "ai_autonomy_migrated",
     "ai_first_token_sec",
     "ai_idle_sec",
     "ai_total_sec",
@@ -585,10 +590,34 @@ def ensure_ai_tables(conn: sqlite3.Connection) -> None:
         )"""
     )
     conn.commit()
+    migrate_legacy_autonomy(conn)
 
 
-# ---------------------------------------------------------------------------
-# Lightweight Hardware Detection + Interactive LLM Calculator
+def migrate_legacy_autonomy(conn: sqlite3.Connection) -> str:
+    """One-time migration to the new autonomy scale.
+    Default is `smart` for everyone; legacy `auto_all_non_sensitive` becomes `full`.
+    The legacy `dev_ai_auto_commit_mode` key stays untouched and readable."""
+    row_mig = conn.execute("SELECT value FROM settings WHERE key = 'ai_autonomy_migrated'").fetchone()
+    if row_mig and str(row_mig["value"]) == "true":
+        r = conn.execute("SELECT value FROM settings WHERE key = 'ai_autonomy_level'").fetchone()
+        return str(r["value"]) if r and r["value"] in ai_safety.AUTONOMY_LEVELS else "smart"
+    row_cur = conn.execute("SELECT value FROM settings WHERE key = 'ai_autonomy_level'").fetchone()
+    cur_val = str(row_cur["value"] or "").strip().lower() if row_cur else ""
+    if cur_val in ai_safety.AUTONOMY_LEVELS:
+        new_level = cur_val
+    else:
+        row_old = conn.execute("SELECT value FROM settings WHERE key = 'dev_ai_auto_commit_mode'").fetchone()
+        old_mode = str(row_old["value"] or "").strip() if row_old else ""
+        new_level = "full" if old_mode == "auto_all_non_sensitive" else "smart"
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES ('ai_autonomy_level', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (new_level,),
+    )
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES ('ai_autonomy_migrated', 'true') ON CONFLICT(key) DO UPDATE SET value='true'",
+    )
+    conn.commit()
+    return new_level
 # ---------------------------------------------------------------------------
 
 LLM_CATALOG: list[dict[str, Any]] = [
@@ -2147,51 +2176,51 @@ def build_context(
 # ---------------------------------------------------------------------------
 
 ACTION_SPECS: dict[str, dict[str, Any]] = {
-    "add_transaction": {"table": "transactions", "domain": "transactions", "risk": "low", "op": "insert"},
-    "update_transaction": {"table": "transactions", "domain": "transactions", "risk": "medium", "op": "update"},
-    "delete_transaction": {"table": "transactions", "domain": "transactions", "risk": "high", "op": "delete"},
-    "add_account": {"table": "accounts", "domain": "accounts", "risk": "medium", "op": "insert"},
-    "update_account": {"table": "accounts", "domain": "accounts", "risk": "medium", "op": "update"},
-    "add_subscription": {"table": "subscriptions", "domain": "subscriptions", "risk": "medium", "op": "insert"},
-    "update_subscription": {"table": "subscriptions", "domain": "subscriptions", "risk": "medium", "op": "update"},
-    "delete_subscription": {"table": "subscriptions", "domain": "subscriptions", "risk": "high", "op": "delete"},
-    "add_goal": {"table": "goals", "domain": "budgets_goals", "risk": "low", "op": "insert"},
-    "update_goal": {"table": "goals", "domain": "budgets_goals", "risk": "medium", "op": "update"},
-    "delete_goal": {"table": "goals", "domain": "budgets_goals", "risk": "high", "op": "delete"},
-    "add_note": {"table": "notes", "domain": "notes", "risk": "low", "op": "insert"},
-    "update_note": {"table": "notes", "domain": "notes", "risk": "medium", "op": "update"},
-    "delete_note": {"table": "notes", "domain": "notes", "risk": "high", "op": "delete"},
-    "add_reminder": {"table": "reminders", "domain": "reminders_routines", "risk": "low", "op": "insert"},
-    "complete_reminder": {"table": "reminders", "domain": "reminders_routines", "risk": "low", "op": "update"},
-    "delete_reminder": {"table": "reminders", "domain": "reminders_routines", "risk": "high", "op": "delete"},
-    "add_shopping_item": {"table": "shopping_items", "domain": "reminders_routines", "risk": "low", "op": "insert"},
-    "update_shopping_item": {"table": "shopping_items", "domain": "reminders_routines", "risk": "low", "op": "update"},
-    "delete_shopping_item": {"table": "shopping_items", "domain": "reminders_routines", "risk": "medium", "op": "delete"},
-    "add_assignment": {"table": "assignments", "domain": "school", "risk": "low", "op": "insert"},
-    "update_assignment": {"table": "assignments", "domain": "school", "risk": "medium", "op": "update"},
-    "add_workout": {"table": "wellness_workouts", "domain": "wellness", "risk": "low", "op": "insert"},
-    "add_daily_wellness": {"table": "wellness_daily", "domain": "wellness", "risk": "low", "op": "insert"},
-    "add_medication": {"table": "medications", "domain": "medications", "risk": "medium", "op": "insert"},
-    "update_medication": {"table": "medications", "domain": "medications", "risk": "high", "op": "update"},
-    "add_diet_entry": {"table": "diet_entries", "domain": "diet", "risk": "low", "op": "insert"},
-    "add_appointment": {"table": "appointments", "domain": "calendar_planner", "risk": "low", "op": "insert"},
-    "update_appointment": {"table": "appointments", "domain": "calendar_planner", "risk": "medium", "op": "update"},
-    "add_planner_block": {"table": "planner_blocks", "domain": "calendar_planner", "risk": "low", "op": "insert"},
-    "update_planner_block": {"table": "planner_blocks", "domain": "calendar_planner", "risk": "low", "op": "update"},
-    "add_financial_plan": {"table": "financial_plans", "domain": "financial_plans", "risk": "low", "op": "insert"},
-    "update_financial_plan": {"table": "financial_plans", "domain": "financial_plans", "risk": "medium", "op": "update"},
-    "add_vehicle": {"table": "vehicles", "domain": "vehicles", "risk": "low", "op": "insert"},
-    "update_vehicle": {"table": "vehicles", "domain": "vehicles", "risk": "medium", "op": "update"},
-    "add_vehicle_maintenance": {"table": "vehicle_maintenance", "domain": "vehicles", "risk": "low", "op": "insert"},
-    "add_spark_entry": {"table": "spark_entries", "domain": "jobs_income", "risk": "low", "op": "insert"},
-    "update_spark_entry": {"table": "spark_entries", "domain": "jobs_income", "risk": "medium", "op": "update"},
-    "add_running_entry": {"table": "runs", "domain": "running_disc_golf", "risk": "low", "op": "insert"},
-    "add_disc_golf_disc": {"table": "disc_golf_discs", "domain": "running_disc_golf", "risk": "low", "op": "insert"},
-    "update_disc_golf_disc": {"table": "disc_golf_discs", "domain": "running_disc_golf", "risk": "low", "op": "update"},
-    "update_disc_golf_course": {"table": "disc_golf_courses", "domain": "running_disc_golf", "risk": "medium", "op": "update"},
-    "add_upkeep": {"table": "upkeep_items", "domain": "calendar_planner", "risk": "low", "op": "insert"},
-    "set_budget": {"table": "budgets", "domain": "budgets_goals", "risk": "low", "op": "upsert"},
-    "update_setting": {"table": "settings", "domain": "settings_safe", "risk": "medium", "op": "setting"},
+    "add_transaction": {"table": "transactions", "domain": "transactions", "risk": "high", "tier": "high_write", "op": "insert"},
+    "update_transaction": {"table": "transactions", "domain": "transactions", "risk": "high", "tier": "high_write", "op": "update"},
+    "delete_transaction": {"table": "transactions", "domain": "transactions", "risk": "high", "tier": "high_write", "op": "delete"},
+    "add_account": {"table": "accounts", "domain": "accounts", "risk": "high", "tier": "high_write", "op": "insert"},
+    "update_account": {"table": "accounts", "domain": "accounts", "risk": "high", "tier": "high_write", "op": "update"},
+    "add_subscription": {"table": "subscriptions", "domain": "subscriptions", "risk": "high", "tier": "high_write", "op": "insert"},
+    "update_subscription": {"table": "subscriptions", "domain": "subscriptions", "risk": "high", "tier": "high_write", "op": "update"},
+    "delete_subscription": {"table": "subscriptions", "domain": "subscriptions", "risk": "high", "tier": "high_write", "op": "delete"},
+    "add_goal": {"table": "goals", "domain": "budgets_goals", "risk": "medium", "tier": "medium_write", "op": "insert"},
+    "update_goal": {"table": "goals", "domain": "budgets_goals", "risk": "medium", "tier": "medium_write", "op": "update"},
+    "delete_goal": {"table": "goals", "domain": "budgets_goals", "risk": "high", "tier": "high_write", "op": "delete"},
+    "add_note": {"table": "notes", "domain": "notes", "risk": "low", "tier": "low_write", "op": "insert"},
+    "update_note": {"table": "notes", "domain": "notes", "risk": "medium", "tier": "medium_write", "op": "update"},
+    "delete_note": {"table": "notes", "domain": "notes", "risk": "high", "tier": "high_write", "op": "delete"},
+    "add_reminder": {"table": "reminders", "domain": "reminders_routines", "risk": "low", "tier": "low_write", "op": "insert"},
+    "complete_reminder": {"table": "reminders", "domain": "reminders_routines", "risk": "low", "tier": "low_write", "op": "update"},
+    "delete_reminder": {"table": "reminders", "domain": "reminders_routines", "risk": "high", "tier": "high_write", "op": "delete"},
+    "add_shopping_item": {"table": "shopping_items", "domain": "reminders_routines", "risk": "low", "tier": "low_write", "op": "insert"},
+    "update_shopping_item": {"table": "shopping_items", "domain": "reminders_routines", "risk": "medium", "tier": "medium_write", "op": "update"},
+    "delete_shopping_item": {"table": "shopping_items", "domain": "reminders_routines", "risk": "high", "tier": "high_write", "op": "delete"},
+    "add_assignment": {"table": "assignments", "domain": "school", "risk": "low", "tier": "low_write", "op": "insert"},
+    "update_assignment": {"table": "assignments", "domain": "school", "risk": "medium", "tier": "medium_write", "op": "update"},
+    "add_workout": {"table": "wellness_workouts", "domain": "wellness", "risk": "low", "tier": "low_write", "op": "insert"},
+    "add_daily_wellness": {"table": "wellness_daily", "domain": "wellness", "risk": "low", "tier": "low_write", "op": "insert"},
+    "add_medication": {"table": "medications", "domain": "medications", "risk": "high", "tier": "high_write", "op": "insert"},
+    "update_medication": {"table": "medications", "domain": "medications", "risk": "high", "tier": "high_write", "op": "update"},
+    "add_diet_entry": {"table": "diet_entries", "domain": "diet", "risk": "low", "tier": "low_write", "op": "insert"},
+    "add_appointment": {"table": "appointments", "domain": "calendar_planner", "risk": "low", "tier": "low_write", "op": "insert"},
+    "update_appointment": {"table": "appointments", "domain": "calendar_planner", "risk": "medium", "tier": "medium_write", "op": "update"},
+    "add_planner_block": {"table": "planner_blocks", "domain": "calendar_planner", "risk": "low", "tier": "low_write", "op": "insert"},
+    "update_planner_block": {"table": "planner_blocks", "domain": "calendar_planner", "risk": "medium", "tier": "medium_write", "op": "update"},
+    "add_financial_plan": {"table": "financial_plans", "domain": "financial_plans", "risk": "medium", "tier": "medium_write", "op": "insert"},
+    "update_financial_plan": {"table": "financial_plans", "domain": "financial_plans", "risk": "medium", "tier": "medium_write", "op": "update"},
+    "add_vehicle": {"table": "vehicles", "domain": "vehicles", "risk": "medium", "tier": "medium_write", "op": "insert"},
+    "update_vehicle": {"table": "vehicles", "domain": "vehicles", "risk": "medium", "tier": "medium_write", "op": "update"},
+    "add_vehicle_maintenance": {"table": "vehicle_maintenance", "domain": "vehicles", "risk": "low", "tier": "low_write", "op": "insert"},
+    "add_spark_entry": {"table": "spark_entries", "domain": "jobs_income", "risk": "medium", "tier": "medium_write", "op": "insert"},
+    "update_spark_entry": {"table": "spark_entries", "domain": "jobs_income", "risk": "medium", "tier": "medium_write", "op": "update"},
+    "add_running_entry": {"table": "runs", "domain": "running_disc_golf", "risk": "low", "tier": "low_write", "op": "insert"},
+    "add_disc_golf_disc": {"table": "disc_golf_discs", "domain": "running_disc_golf", "risk": "low", "tier": "low_write", "op": "insert"},
+    "update_disc_golf_disc": {"table": "disc_golf_discs", "domain": "running_disc_golf", "risk": "medium", "tier": "medium_write", "op": "update"},
+    "update_disc_golf_course": {"table": "disc_golf_courses", "domain": "running_disc_golf", "risk": "medium", "tier": "medium_write", "op": "update"},
+    "add_upkeep": {"table": "upkeep_items", "domain": "calendar_planner", "risk": "low", "tier": "low_write", "op": "insert"},
+    "set_budget": {"table": "budgets", "domain": "budgets_goals", "risk": "medium", "tier": "medium_write", "op": "upsert"},
+    "update_setting": {"table": "settings", "domain": "settings_safe", "risk": "medium", "tier": "medium_write", "op": "setting"},
 }
 
 
@@ -2232,7 +2261,7 @@ def build_system_prompt(context_text: str, settings: dict[str, str] | None = Non
             "- You are NOT a licensed financial advisor, tax professional, or doctor.\n"
             f"RESPONSE STYLE ({style_info[0]}): {style_info[2]}\n"
             + (f"USER CUSTOM INSTRUCTIONS: {custom_inst}\n" if custom_inst else "")
-            + "CHANGING DATA: only through the propose_actions tool; every proposal waits in the user's Review Queue (with a backup) until they approve. "
+            + "CHANGING DATA: only through the propose_actions tool; depending on the user's autonomy setting, low-risk adds may apply immediately with backup and Undo while higher-risk changes wait for approval. "
             "Propose only what was asked, or safe additive items (notes, reminders, goals, budgets, shopping items, tasks) for planning requests. "
             "NEVER propose changing loan/bill payment amounts, balances, APRs, credit limits, due days, medication dosages, or deleting anything unless the user explicitly asked for that exact change. "
             f"Allowed action_type values: {action_names}. For update_setting the safe keys are: {safe_keys}. "
@@ -2330,20 +2359,35 @@ def parse_and_queue_actions(
         except Exception:
             continue
 
-    auto_mode = str(settings.get("dev_ai_auto_commit_mode") or "review_all").strip()
-    if auto_mode not in AUTO_COMMIT_MODES:
-        auto_mode = "review_all"
+    autonomy_level = ai_safety.effective_autonomy_level(settings)
+    disclaimer_ok = settings.get("ai_disclaimer_accepted") == "true"
+
+    candidates = [x for x in raw_items[:20] if isinstance(x, dict)]
+    delete_batch_err = ai_safety.check_batch_delete_limit([
+        {"action_type": str(x.get("action_type") or ""), "op": (ACTION_SPECS.get(str(x.get("action_type") or "").strip()) or {}).get("op", "")}
+        for x in candidates
+    ])
+    blocked_any = False
 
     to_auto_commit: list[int] = []
 
-    for item in raw_items[:20]:
-        if not isinstance(item, dict):
-            continue
+    for item in candidates:
         atype = str(item.get("action_type") or "").strip()
         spec = ACTION_SPECS.get(atype)
+        payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
+        tbl_hint = str(spec["table"] if spec else item.get("target_table") or "").strip()
+        op_hint = str(spec["op"] if spec else "").strip()
+        summary_hint = str(item.get("summary") or f"{atype} on {tbl_hint or 'data'}").strip()[:180]
+
+        block_reason = ai_safety.check_hard_boundary(atype, tbl_hint, payload, op=op_hint)
+        if not block_reason and delete_batch_err and ai_safety.is_delete_action(atype, op_hint):
+            block_reason = delete_batch_err
+        if block_reason:
+            ai_safety.log_blocked_action(conn, atype, tbl_hint, summary_hint, block_reason, committed_by="safety_boundary")
+            blocked_any = True
+            continue
         if not spec:
             continue
-        payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
         if atype == "update_setting":
             skey = str(payload.get("key") or "").strip()
             if skey not in SAFE_AI_MUTABLE_SETTINGS:
@@ -2367,12 +2411,14 @@ def parse_and_queue_actions(
             before = {"key": skey, "value": settings.get(skey, "")}
 
         is_sens = 1 if spec["domain"] not in enabled_domains and spec["domain"].startswith("sensitive_") else 0
-        summary = str(item.get("summary") or f"{atype} on {spec['table']}").strip()[:180]
+        summary = summary_hint
         reason = str(item.get("reason") or "").strip()[:300]
         risk = str(spec["risk"])
+        tier = str(spec.get("tier") or "medium_write")
         # Automatically escalate edits to critical financial terms (car/loan monthly payment, balance, APR, due_day) to high risk
         if spec["op"] == "update" and spec["table"] in ("accounts", "subscriptions") and any(k in payload for k in _CRITICAL_FIN_FIELDS):
             risk = "high"
+            tier = "high_write"
         cur = conn.execute(
             """INSERT INTO ai_pending_actions
                (conversation_id, message_id, action_type, domain_key, target_table, target_id,
@@ -2397,23 +2443,37 @@ def parse_and_queue_actions(
         row_obj = dict(conn.execute("SELECT * FROM ai_pending_actions WHERE id = ?", (aid,)).fetchone())
         queued.append(row_obj)
 
-        if (
-            not is_sens
-            and settings.get("ai_disclaimer_accepted") == "true"
-            and (
-                (auto_mode == "auto_low_risk" and risk == "low" and spec["op"] == "insert")
-                or (auto_mode == "auto_all_non_sensitive" and risk in ("low", "medium"))
-            )
-        ):
+        decision = ai_safety.decide(
+            tier,
+            settings,
+            domain=spec["domain"],
+            is_sensitive=bool(is_sens),
+            is_blocked=False,
+            disclaimer_accepted=disclaimer_ok,
+        )
+        if decision == "run":
             to_auto_commit.append(aid)
 
-    conn.commit()
+    if queued or blocked_any:
+        conn.commit()
 
     if to_auto_commit:
-        commit_actions_batch(conn, to_auto_commit, committed_by="dev_auto_override")
+        commit_actions_batch(
+            conn,
+            to_auto_commit,
+            committed_by=f"auto_{autonomy_level}",
+            throttle_low_risk=True,
+        )
         refreshed = []
         for q in queued:
-            r = conn.execute("SELECT * FROM ai_pending_actions WHERE id = ?", (q["id"],)).fetchone()
+            r = conn.execute(
+                """SELECT a.*,
+                          (SELECT l.id FROM ai_action_log l WHERE l.pending_action_id = a.id ORDER BY l.id DESC LIMIT 1) AS log_id,
+                          (SELECT l.status FROM ai_action_log l WHERE l.pending_action_id = a.id ORDER BY l.id DESC LIMIT 1) AS log_status,
+                          (SELECT l.committed_by FROM ai_action_log l WHERE l.pending_action_id = a.id ORDER BY l.id DESC LIMIT 1) AS committed_by
+                   FROM ai_pending_actions a WHERE a.id = ?""",
+                (q["id"],),
+            ).fetchone()
             refreshed.append(dict(r) if r else q)
         return refreshed
 
@@ -2582,42 +2642,127 @@ def _execute_single_action(conn: sqlite3.Connection, action: dict[str, Any]) -> 
     return None, after
 
 
+def _recent_pre_ai_backup(max_age_sec: int = 600) -> str:
+    """Return filename of a pre-AI backup created within `max_age_sec`, else ''."""
+    try:
+        bkps = list_backups().get("backups") or []
+    except Exception:
+        return ""
+    now = dt.datetime.now()
+    for b in bkps:
+        fname = str(b.get("filename") or "")
+        if not fname.startswith("lifeledger-backup-pre-ai-"):
+            continue
+        if fname.startswith("lifeledger-backup-pre-ai-undo") or fname.startswith("lifeledger-backup-pre-ai-restore"):
+            continue
+        try:
+            created = dt.datetime.fromisoformat(str(b.get("created_at") or ""))
+            if (now - created).total_seconds() <= max_age_sec:
+                return fname
+        except ValueError:
+            continue
+    return ""
+
+
 def commit_actions_batch(
     conn: sqlite3.Connection,
     action_ids: list[int],
     committed_by: str = "user_approved",
+    *,
+    throttle_low_risk: bool = False,
 ) -> dict[str, Any]:
     if not action_ids:
-        return {"ok": True, "committed": [], "failed": [], "backup_filename": ""}
-    # ALWAYS create a full pre-AI JSON backup before applying any batch!
-    bkp = run_auto_backup(reason="pre-ai", force=True)
-    bkp_name = str(bkp.get("filename") or "")
+        return {"ok": True, "committed": [], "failed": [], "backup_filename": "", "backup_reused": False, "log_id": None}
+
+    loaded: list[tuple[int, dict[str, Any] | None]] = []
+    for aid in action_ids:
+        row = conn.execute("SELECT * FROM ai_pending_actions WHERE id = ?", (int(aid),)).fetchone()
+        loaded.append((int(aid), dict(row) if row else None))
+
+    runnable: list[dict[str, Any]] = []
     committed: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
     now_iso = dt.datetime.now().isoformat(timespec="seconds")
 
-    for aid in action_ids:
-        row = conn.execute("SELECT * FROM ai_pending_actions WHERE id = ?", (int(aid),)).fetchone()
-        if not row:
+    # Commit-time hard safety re-check (including bulk-delete limit).
+    pending_items = [act for _, act in loaded if act and act.get("status") == "pending"]
+    batch_del_err = ai_safety.check_batch_delete_limit([
+        {"action_type": str(a.get("action_type") or ""), "op": (ACTION_SPECS.get(str(a.get("action_type") or "")) or {}).get("op", "")}
+        for a in pending_items
+    ])
+    for aid, act in loaded:
+        if not act:
             failed.append({"id": aid, "error": "Pending action not found."})
             continue
-        act = dict(row)
         if act["status"] != "pending":
             failed.append({"id": aid, "error": f"Action already {act['status']}."})
             continue
         try:
+            parsed_payload = json.loads(act.get("payload_json") or "{}")
+            if not isinstance(parsed_payload, dict):
+                parsed_payload = {}
+        except Exception:
+            parsed_payload = {}
+        spec = ACTION_SPECS.get(act["action_type"])
+        op_hint = str(spec["op"] if spec else "")
+        reason = ai_safety.check_hard_boundary(act["action_type"], act.get("target_table") or "", parsed_payload, op=op_hint)
+        if not reason and batch_del_err and ai_safety.is_delete_action(act["action_type"], op_hint):
+            reason = batch_del_err
+        if reason:
+            conn.execute(
+                "UPDATE ai_pending_actions SET status = 'blocked', reject_reason = ?, resolved_at = ? WHERE id = ?",
+                (reason[:240], now_iso, aid),
+            )
+            ai_safety.log_blocked_action(
+                conn,
+                act["action_type"],
+                act.get("target_table") or "",
+                act.get("summary") or "",
+                reason,
+                pending_action_id=aid,
+                target_id=act.get("target_id"),
+                risk_level=str(act.get("risk_level") or "high"),
+                committed_by=committed_by,
+            )
+            conn.commit()
+            failed.append({"id": aid, "error": reason, "blocked": True})
+            continue
+        runnable.append(act)
+
+    if not runnable:
+        return {"ok": len(failed) == 0, "committed": [], "failed": failed, "backup_filename": "", "backup_reused": False, "log_id": None}
+
+    # Throttle backups for auto-applied low_write inserts (reuse within 10 minutes);
+    # medium/high writes and manual approvals always take a fresh backup.
+    all_low_insert = throttle_low_risk and all(
+        (ACTION_SPECS.get(a["action_type"]) or {}).get("tier") == "low_write"
+        and (ACTION_SPECS.get(a["action_type"]) or {}).get("op") == "insert"
+        and not a.get("is_sensitive")
+        for a in runnable
+    )
+    reused = False
+    bkp_name = _recent_pre_ai_backup(600) if all_low_insert else ""
+    if bkp_name:
+        reused = True
+    else:
+        bkp = run_auto_backup(reason="pre-ai", force=True)
+        bkp_name = str(bkp.get("filename") or "")
+
+    for act in runnable:
+        aid = int(act["id"])
+        try:
             created_id, after = _execute_single_action(conn, act)
             conn.execute(
                 "UPDATE ai_pending_actions SET status = 'committed', resolved_at = ? WHERE id = ?",
-                (now_iso, int(aid)),
+                (now_iso, aid),
             )
-            conn.execute(
+            cur_log = conn.execute(
                 """INSERT INTO ai_action_log
                    (pending_action_id, action_type, target_table, target_id, created_record_id,
                     summary, risk_level, committed_by, backup_filename, before_json, after_json, status)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'committed')""",
                 (
-                    int(aid),
+                    aid,
                     act["action_type"],
                     act["target_table"],
                     act.get("target_id"),
@@ -2630,8 +2775,15 @@ def commit_actions_batch(
                     json.dumps(after),
                 ),
             )
+            log_id = int(cur_log.lastrowid)
             conn.commit()
-            committed.append({"id": int(aid), "created_record_id": created_id, "summary": act["summary"]})
+            committed.append({
+                "id": aid,
+                "log_id": log_id,
+                "action_type": act["action_type"],
+                "created_record_id": created_id,
+                "summary": act["summary"],
+            })
         except (RecordLockedError, Exception) as exc:
             conn.rollback()
             err_msg = str(exc)[:260]
@@ -2641,7 +2793,7 @@ def commit_actions_batch(
                     summary, risk_level, committed_by, backup_filename, before_json, after_json, status, error_msg)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'failed', ?)""",
                 (
-                    int(aid),
+                    aid,
                     act["action_type"],
                     act["target_table"],
                     act.get("target_id"),
@@ -2654,9 +2806,16 @@ def commit_actions_batch(
                 ),
             )
             conn.commit()
-            failed.append({"id": int(aid), "error": err_msg})
+            failed.append({"id": aid, "error": err_msg})
 
-    return {"ok": len(failed) == 0, "committed": committed, "failed": failed, "backup_filename": bkp_name}
+    return {
+        "ok": len(failed) == 0,
+        "committed": committed,
+        "failed": failed,
+        "backup_filename": bkp_name,
+        "backup_reused": reused,
+        "log_id": committed[-1]["log_id"] if committed else None,
+    }
 
 
 def undo_logged_action(conn: sqlite3.Connection, log_id: int) -> dict[str, Any]:
@@ -2745,6 +2904,16 @@ def save_ai_config(body: dict[str, Any]) -> dict[str, Any]:
         elif k == "dev_ai_auto_commit_mode":
             m = str(v or "review_all").strip()
             updates[k] = m if m in AUTO_COMMIT_MODES else "review_all"
+            if "ai_autonomy_level" not in body:
+                updates["ai_autonomy_level"] = ai_safety.map_legacy_mode(updates[k])
+                updates["ai_autonomy_migrated"] = "true"
+        elif k == "ai_autonomy_level":
+            lv = str(v or "smart").strip().lower()
+            updates[k] = lv if lv in ai_safety.AUTONOMY_LEVELS else "smart"
+            updates["ai_autonomy_migrated"] = "true"
+        elif k == "ai_autonomy_overrides_json":
+            ov = ai_safety.parse_domain_overrides({"ai_autonomy_overrides_json": v})
+            updates[k] = json.dumps(ov)
         elif k == "ai_active_provider":
             p = str(v or "ollama").strip().lower()
             updates[k] = p if p in SUPPORTED_PROVIDERS else "ollama"
@@ -2892,6 +3061,9 @@ def get_bootstrap_bundle(conn: sqlite3.Connection) -> dict[str, Any]:
         "domains": list_domains_with_counts(conn, settings),
         "hard_blocked": HARD_BLOCKED_TABLES,
         "auto_commit_modes": AUTO_COMMIT_MODES,
+        "autonomy_levels": ai_safety.AUTONOMY_META,
+        "autonomy_level": ai_safety.effective_autonomy_level(settings),
+        "action_tiers": {k: v["tier"] for k, v in ACTION_SPECS.items()},
         "response_styles": {k: {"label": v[0], "desc": v[1]} for k, v in RESPONSE_STYLES.items()},
         "presets": AI_PRESETS + custom_presets,
         "custom_presets": custom_presets,
@@ -3214,7 +3386,8 @@ def run_chat_stream(
         sys_prompt, manifest, history, hist_tokens, used_tokens = plan(bool(tools))
         yield {"type": "context", "window": window, "window_source": window_src, "used_tokens": used_tokens, "reserve_tokens": reserve,
                "domains": len(manifest.get("included_domains") or []), "tools": len(tools or []),
-               "tier": tier, "tier_source": tier_src, "tier_label": tier_label}
+               "tier": tier, "tier_source": tier_src, "tier_label": tier_label,
+               "autonomy_level": ai_safety.effective_autonomy_level(settings)}
         msgs: list[dict[str, Any]] = [{"role": "system", "content": sys_prompt}] + history
         raw_rounds = str(settings.get("ai_tool_rounds") or "").strip()
         if raw_rounds in ("", "6"):
@@ -3349,15 +3522,26 @@ def run_chat_stream(
             msgs.append({"role": "assistant", "content": "".join(round_text), "tool_calls": [
                 {"id": c["id"], "name": c["name"], "arguments": c["arguments"]} for c in calls]})
             for c in calls:
-                yield {"type": "tool_call", "id": c["id"], "name": c["name"], "arguments": c["arguments"]}
+                call_id = str(c.get("id") or f"call_{rounds}_{len(tool_trace)}")
+                yield {"type": "tool_call", "id": call_id, "name": c["name"], "arguments": c["arguments"]}
                 _set_runtime_phase("tool", busy=True, provider=prov, model=mdl)
+                if c["name"] != "propose_actions" and ai_safety.decide("read", settings) == "ask":
+                    ai_safety.register_tool_approval(call_id)
+                    yield {"type": "tool_approval", "call_id": call_id, "name": c["name"], "arguments": c["arguments"], "summary": f"Allow lookup: {c['name']}"}
+                    allowed = ai_safety.wait_tool_approval(call_id, timeout=120.0, cancel=cancel)
+                    if not allowed:
+                        res = {"ok": False, "text": "The user declined this data lookup.", "summary": "Declined by user"}
+                        tool_trace.append({"name": c["name"], "arguments": c["arguments"], "summary": res["summary"], "ok": False})
+                        yield {"type": "tool_result", "id": call_id, "name": c["name"], "summary": res["summary"], "ok": False}
+                        msgs.append({"role": "tool", "tool_call_id": call_id, "name": c["name"], "content": res["text"]})
+                        continue
                 left = window - reserve - _msgs_tokens(msgs, tools, cpt)
                 cap_chars = max(800, min(int(profile.get("result_cap") or ai_tools.RESULT_CAP), int(left * cpt * 0.45)))
                 res = ai_tools.run_tool(conn, settings, enabled, c["name"], c["arguments"], cap_chars)
                 proposals.extend(res.get("actions") or [])
                 tool_trace.append({"name": c["name"], "arguments": c["arguments"], "summary": res["summary"], "ok": bool(res["ok"])})
-                yield {"type": "tool_result", "id": c["id"], "name": c["name"], "summary": res["summary"], "ok": bool(res["ok"])}
-                msgs.append({"role": "tool", "tool_call_id": c["id"], "name": c["name"], "content": res["text"]})
+                yield {"type": "tool_result", "id": call_id, "name": c["name"], "summary": res["summary"], "ok": bool(res["ok"])}
+                msgs.append({"role": "tool", "tool_call_id": call_id, "name": c["name"], "content": res["text"]})
             room_left = window - reserve - _msgs_tokens(msgs, tools, cpt)
             if rounds >= max_rounds or room_left < 700:
                 # Out of tool budget or window: make the model answer with what it has.
