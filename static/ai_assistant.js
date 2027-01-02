@@ -398,11 +398,22 @@ window.LifeLedgerAI = (function () {
 
   function fmtK(n) { n = Number(n) || 0; return n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n); }
 
+  function isAdvMode() {
+    const dm = (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.mode) || "";
+    const sm = (_st.boot && _st.boot.settings && _st.boot.settings.mode) || "";
+    const m = (dm || sm || "basic").toLowerCase();
+    return m === "advanced" || m === "analyst";
+  }
+
   function renderCtxMeter() {
     const c = _st.lastCtx;
     if (!c) return "";
     const pct = Math.min(100, Math.round((c.used_tokens / Math.max(1, c.window)) * 100));
-    return `<div id="ai-ctx-meter" class="muted" style="font-size:10.5px;display:flex;align-items:center;gap:8px" title="Tokens in this request (data briefing + chat history) compared with the model's context window. Room is kept free for the reply.">
+    const tierChip = c.tier_label || c.tier
+      ? `<span class="badge badge-neutral" id="ai-tier-chip" style="font-size:10px;padding:1px 7px" title="Capability profile scales tool count, briefing size, and lookup rounds to match this model">${esc(c.tier_label || c.tier)}${c.tier_source ? ` · ${esc(c.tier_source)}` : ""}</span>`
+      : "";
+    return `<div id="ai-ctx-meter" class="muted" style="font-size:10.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap" title="Tokens in this request (data briefing + chat history) compared with the model's context window. Room is kept free for the reply.">
+      ${tierChip}
       <span>🧮 Context ~${fmtK(c.used_tokens)} of ${fmtK(c.window)} tokens (${esc(c.window_source)})${c.tools ? ` • ${c.tools} data tools` : (c.domains ? ` • ${c.domains} data areas` : "")}</span>
       <span style="flex:0 0 90px;height:5px;background:var(--surface-2);border-radius:3px;overflow:hidden"><span style="display:block;height:100%;width:${pct}%;background:${pct > 85 ? "#f59e0b" : "#22c55e"}"></span></span></div>`;
   }
@@ -937,6 +948,13 @@ window.LifeLedgerAI = (function () {
           <div class="form-field"><label>Let the AI look things up (data tools)</label>
             <select id="ai-a-tools"><option value="true" ${s.ai_tools_enabled !== "false" ? "selected" : ""}>On — it fetches exact numbers (recommended)</option><option value="false" ${s.ai_tools_enabled === "false" ? "selected" : ""}>Off — send a bigger briefing instead</option></select></div>
           <div class="form-field"><label>Max lookups per question (1–12)</label><input type="number" id="ai-a-rounds" min="1" max="12" step="1" value="${esc(s.ai_tool_rounds || "6")}" /></div>
+          ${isAdvMode() ? `<div class="form-field"><label>Capability Tier Override</label>
+            <select id="ai-a-tier">
+              <option value="auto" ${(!s.ai_capability_tier || s.ai_capability_tier === "auto") ? "selected" : ""}>Auto (match model size &amp; window)</option>
+              <option value="lite" ${s.ai_capability_tier === "lite" ? "selected" : ""}>Lite (compact prompt, ≤8 tools, 2 rounds)</option>
+              <option value="standard" ${s.ai_capability_tier === "standard" ? "selected" : ""}>Standard (≤10 tools, 4 rounds)</option>
+              <option value="max" ${s.ai_capability_tier === "max" ? "selected" : ""}>Max (all tools, parallel hints, 8 rounds)</option>
+            </select></div>` : ""}
           <div class="form-field"><label>History Messages (2–40)</label><input type="number" id="ai-a-hist" min="2" max="40" step="1" value="${esc(s.ai_history_limit || "12")}" /></div>
           <div class="form-field"><label>Wait for first reply (s, blank = auto)</label><input type="number" id="ai-a-t-first" min="10" max="1800" step="10" placeholder="local 180 / cloud 60" value="${esc(s.ai_first_token_sec || "")}" /></div>
           <div class="form-field"><label>Stop if silent for (s)</label><input type="number" id="ai-a-t-idle" min="10" max="600" step="10" placeholder="60" value="${esc(s.ai_idle_sec || "")}" /></div>
@@ -1308,6 +1326,7 @@ window.LifeLedgerAI = (function () {
           ai_history_limit: Number(document.getElementById("ai-a-hist").value || 12),
           ai_tools_enabled: document.getElementById("ai-a-tools").value === "true",
           ai_tool_rounds: Number(document.getElementById("ai-a-rounds").value || 6),
+          ...(document.getElementById("ai-a-tier") ? { ai_capability_tier: document.getElementById("ai-a-tier").value } : {}),
           ai_first_token_sec: document.getElementById("ai-a-t-first").value,
           ai_idle_sec: document.getElementById("ai-a-t-idle").value,
           ai_total_sec: document.getElementById("ai-a-t-total").value,

@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "13.10.3",
+        "date": "2027-01-02",
+        "channel": "release",
+        "title": "Release v13.10.3 — AI: capability tiers (Lite/Standard/Max)",
+        "highlights": [
+            "Added automatic and overridable AI capability tiers (Lite, Standard, Max) in backend/ai_capability.py. Lite uses a compact prompt and <=8 tools including a grouped money router; Standard ranks and caps tools at 10; Max sends all tools with parallel lookup hints. Hidden valid tools still execute when domain-enabled, and the chat context meter now displays the active tier chip (with an override dropdown in Advanced/Analyst mode). Also fixed a hardcoded subscription ID in test_smart_detector_duplicates.py.",
+        ],
+    },
+    {
         "version": "13.10.2",
         "date": "2027-01-02",
         "channel": "release",

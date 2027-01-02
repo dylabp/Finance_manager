@@ -405,8 +405,8 @@ class AutomationRuns(DbCase):
     def test_row_attached_to_a_bill_payment_is_left_alone(self) -> None:
         a = self._tx(source="shortcut", merchant="Starbucks", amount=6.5)
         self._tx(source="plaid", external_id="plaid:s1", merchant="Starbucks", amount=6.5)
-        self.conn.execute("INSERT INTO subscriptions (name, amount, frequency, next_due_date) VALUES ('Coffee', 6.5, 'monthly', '2027-01-01')")
-        self.conn.execute("INSERT INTO subscription_charges (subscription_id, transaction_id, charge_date, amount) VALUES (1, ?, '2026-12-27', 6.5)", (a,))
+        sid = int(self.conn.execute("INSERT INTO subscriptions (name, amount, frequency, next_due_date) VALUES ('Coffee', 6.5, 'monthly', '2027-01-01')").lastrowid)
+        self.conn.execute("INSERT INTO subscription_charges (subscription_id, transaction_id, charge_date, amount) VALUES (?, ?, '2026-12-27', 6.5)", (sid, a))
         self.conn.commit()
         self.assertEqual(auto_resolve_duplicates(self.conn)["merged"], 0)
         self.assertEqual(self._count("transactions"), 2)

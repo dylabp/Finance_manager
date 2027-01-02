@@ -526,6 +526,38 @@ def _t_get_records(conn: sqlite3.Connection, settings: dict[str, str], enabled: 
     return _res(text, f"Read {len(clean)} of {total} rows from {tbl}")
 
 
+def _t_money(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], args: dict[str, Any], cap: int) -> dict[str, Any]:
+    """Router tool for Lite models: dispatches query/compare/accounts/bills/budget to existing handlers."""
+    kind = str(args.get("op") or args.get("kind_op") or args.get("view") or args.get("kind") or "query").strip().lower()
+    alias = {"tx": "query", "transactions": "query", "spending": "query", "income": "query",
+             "cmp": "compare", "diff": "compare", "account": "accounts", "balances": "accounts",
+             "bill": "bills", "subscriptions": "bills", "subs": "bills", "budgets": "budget"}
+    op = alias.get(kind, kind)
+    dom_map = {"query": "transactions", "compare": "transactions", "accounts": "accounts",
+               "bills": "subscriptions", "budget": "budgets_goals"}
+    if op not in dom_map:
+        return _res("Unknown money op. Use one of: query, compare, accounts, bills, budget.", f"money: unknown op {op}", False)
+    if dom_map[op] not in enabled:
+        return _res(f"The {dom_map[op]} area is switched off for the AI.", f"money.{op}: domain off", False)
+    if op == "query":
+        q_args = dict(args)
+        if kind in ("spending", "income"):
+            q_args["kind"] = kind
+        elif str(args.get("tx_kind") or "").lower() in ("spending", "income", "invested", "transfer", "all"):
+            q_args["kind"] = str(args["tx_kind"]).lower()
+        return _t_query_transactions(conn, settings, enabled, q_args, cap)
+    if op == "compare":
+        c_args = dict(args)
+        if str(args.get("tx_kind") or "").lower() in ("spending", "income", "invested", "transfer"):
+            c_args["kind"] = str(args["tx_kind"]).lower()
+        return _t_compare_spending(conn, settings, enabled, c_args, cap)
+    if op == "accounts":
+        return _t_get_accounts(conn, settings, enabled, args, cap)
+    if op == "bills":
+        return _t_get_bills(conn, settings, enabled, args, cap)
+    return _t_get_budget_status(conn, settings, enabled, args, cap)
+
+
 def _t_propose_actions(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], args: dict[str, Any], cap: int) -> dict[str, Any]:
     ai = _ai()
     good, bad = [], []
@@ -621,6 +653,21 @@ _TOOLS: dict[str, dict[str, Any]] = {
             "columns": {"type": "array", "items": {"type": "string"}},
             "order_by": {"type": "string"}, "descending": {"type": "boolean"}, "limit": {"type": "integer"}}, "required": ["table"]},
     },
+    "money": {
+        "domains": {"transactions", "accounts", "subscriptions", "budgets_goals"}, "fn": _t_money,
+        "description": "Money router (one tool for Lite models). op='query' (transactions), 'compare' (two periods), 'accounts' (balances/net worth), 'bills' (due soon), or 'budget' (this week).",
+        "parameters": {"type": "object", "properties": {
+            "op": {"type": "string", "enum": ["query", "compare", "accounts", "bills", "budget"]},
+            "period": {"type": "string", "description": "query: " + ", ".join(PERIODS) + ", or YYYY-MM"},
+            "period_a": {"type": "string", "description": "compare: default this_month"},
+            "period_b": {"type": "string", "description": "compare: default last_month"},
+            "tx_kind": {"type": "string", "enum": ["spending", "income", "invested", "transfer", "all"]},
+            "category": {"type": "string"},
+            "merchant": {"type": "string"},
+            "group_by": {"type": "string", "enum": ["none", "category", "merchant", "month", "week", "account"]},
+            "days_ahead": {"type": "integer"},
+            "limit": {"type": "integer"}}, "required": ["op"]},
+    },
     "propose_actions": {
         "domains": None, "fn": _t_propose_actions,
         "description": "Propose changes (add/update records, reminders, notes, goals, budgets, settings). They go to the user's Review Queue and nothing changes until the user approves. Only propose what was asked for; never change loan/bill amounts, balances, APRs, dosages or delete records unless the user explicitly asked.",
@@ -631,12 +678,72 @@ _TOOLS: dict[str, dict[str, Any]] = {
 }
 
 
-def tool_specs(enabled: set[str]) -> list[dict[str, Any]]:
-    """Tool definitions to send to the model, limited to what the enabled data areas allow."""
-    return [
-        {"name": n, "description": d["description"], "parameters": d["parameters"]}
-        for n, d in _TOOLS.items()
+# Tool sets per capability tier (ai_capability.py).
+# Any tool in _TOOLS whose domain is enabled can still execute if called even if omitted from the tier schema.
+TOOL_SETS: dict[str, tuple[str, ...]] = {
+    "lite": ("search", "money", "get_module", "propose_actions"),
+    "standard_core": ("search", "query_transactions", "compare_spending", "get_module", "propose_actions"),
+    "standard_extra": ("get_accounts", "get_bills", "get_budget_status", "get_records", "describe_data"),
+}
+
+_TOOL_DOMAIN_HINTS: dict[str, tuple[str, ...]] = {
+    "get_accounts": ("accounts",),
+    "get_bills": ("subscriptions",),
+    "get_budget_status": ("budgets_goals",),
+    "get_records": (),
+    "describe_data": (),
+}
+
+
+def tool_specs(
+    enabled: set[str],
+    tier: str = "max",
+    prompt: str = "",
+    history: list[dict[str, str]] | None = None,
+) -> list[dict[str, Any]]:
+    """Tool definitions to send to the model, filtered by enabled domains and capability tier."""
+    allowed_names = {
+        n for n, d in _TOOLS.items()
         if d["domains"] is None or (d["domains"] & enabled)
+    }
+    t = str(tier or "max").strip().lower()
+    if t == "lite":
+        chosen = [n for n in TOOL_SETS["lite"] if n in allowed_names]
+    elif t == "standard":
+        chosen = [n for n in TOOL_SETS["standard_core"] if n in allowed_names]
+        # Score optional tools against prompt + last 2 turns so Standard stays compact (<= 10 tools).
+        recent_txt = " ".join(
+            [str(prompt or "")] + [str((m or {}).get("content") or "") for m in (history or [])[-2:]]
+        ).lower()
+        ai = _ai()
+        dom_by_key = {d["key"]: d for d in ai.DATA_DOMAINS}
+        def _rank(tn: str) -> tuple[int, str]:
+            sc = 0
+            for dk in _TOOL_DOMAIN_HINTS.get(tn, ()):
+                dom = dom_by_key.get(dk)
+                if dom:
+                    sc += ai._score_domain_relevance(dom, recent_txt)
+            if tn == "get_accounts" and any(w in recent_txt for w in ("account", "balance", "net worth", "debt", "loan", "apr", "bank", "card")):
+                sc += 5
+            if tn == "get_bills" and any(w in recent_txt for w in ("bill", "sub", "subscription", "due", "renew", "autopay")):
+                sc += 5
+            if tn == "get_budget_status" and any(w in recent_txt for w in ("budget", "weekly", "limit", "overspend")):
+                sc += 5
+            if tn == "get_records" and any(w in recent_txt for w in ("row", "list", "record", "table", "find", "id", "exact", "filter")):
+                sc += 3
+            if tn == "describe_data" and any(w in recent_txt for w in ("what data", "can you see", "tables", "columns", "schema")):
+                sc += 4
+            return (-sc, tn)
+        extras = sorted((n for n in TOOL_SETS["standard_extra"] if n in allowed_names), key=_rank)
+        for ex in extras:
+            if len(chosen) >= 10:
+                break
+            chosen.append(ex)
+    else:
+        chosen = [n for n in _TOOLS if n in allowed_names and n != "money"]
+    return [
+        {"name": n, "description": _TOOLS[n]["description"], "parameters": _TOOLS[n]["parameters"]}
+        for n in chosen
     ]
 
 

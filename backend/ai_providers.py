@@ -969,35 +969,47 @@ def list_models(cfg: dict[str, Any]) -> dict[str, Any]:
     return {"ok": False, "models": [], "error": f"Unsupported provider: {prov}", "code": "error"}
 
 
-def model_context_len(cfg: dict[str, Any]) -> int | None:
-    """The context window the server will really use for this model, or None if unknown."""
+def model_meta(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Model metadata from the server: {'context_length': int | None, 'parameter_size': str}."""
     prov = cfg.get("provider")
     model = cfg.get("model") or ""
     base = (cfg.get("base") or "").rstrip("/")
+    out: dict[str, Any] = {"context_length": None, "parameter_size": ""}
     if not model:
-        return None
+        return out
     try:
         if prov == "ollama":
             d = _json_request("POST", f"{base}/api/show", {"model": model}, None, 6.0, "Ollama")
+            det = d.get("details") or {}
+            if det.get("parameter_size"):
+                out["parameter_size"] = str(det["parameter_size"])
             info = d.get("model_info") or {}
             for k, v in info.items():
                 if str(k).endswith(".context_length") and isinstance(v, (int, float)):
-                    return int(v)
-            return None
+                    out["context_length"] = int(v)
+                    break
+            return out
         if prov == "openai_compat" and is_local_url(base):
             res = list_models(cfg)
             for m in res.get("models") or []:
                 if m["id"] == model and m.get("context"):
-                    return int(m["context"])
-            return None
+                    out["context_length"] = int(m["context"])
+                    break
+            return out
         if prov == "gemini":
             res = list_models(cfg)
             for m in res.get("models") or []:
                 if m["id"] == model and m.get("context"):
-                    return int(m["context"])
+                    out["context_length"] = int(m["context"])
+                    break
     except Exception:
-        return None
-    return None
+        return out
+    return out
+
+
+def model_context_len(cfg: dict[str, Any]) -> int | None:
+    """The context window the server will really use for this model, or None if unknown."""
+    return model_meta(cfg).get("context_length")
 
 
 def detect_local(timeout: float = 0.5) -> list[dict[str, Any]]:

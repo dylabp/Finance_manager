@@ -123,6 +123,7 @@ AI_CONFIG_SETTING_KEYS = (
     "ai_timeout_sec",
     "ai_tools_enabled",
     "ai_tool_rounds",
+    "ai_capability_tier",
     "ai_first_token_sec",
     "ai_idle_sec",
     "ai_total_sec",
@@ -1489,29 +1490,38 @@ def resolve_cfg(settings: dict[str, str], provider_override: str | None = None, 
     }
 
 
-_WINDOW_CACHE: dict[tuple[str, str, str], tuple[float, int | None]] = {}
+_WINDOW_CACHE: dict[tuple[str, str, str], tuple[float, int | None, str]] = {}
 _OLLAMA_AUTO_CAP = 16384  # KV-cache memory grows with the window; keep "auto" laptop-friendly
 _CLOUD_DEFAULT_WINDOW = 120000
 
 
-def resolve_window(cfg: dict[str, Any]) -> tuple[int, str]:
-    """The context window (tokens) to plan for, and where that number came from."""
-    if cfg.get("num_ctx_setting"):
-        return int(cfg["num_ctx_setting"]), "manual"
+def resolve_window_info(cfg: dict[str, Any]) -> tuple[int, str, str]:
+    """(context window tokens, source, parameter_size string) cached per model."""
     key = (cfg["provider"], cfg["base"], cfg["model"])
     hit = _WINDOW_CACHE.get(key)
     if hit and time.monotonic() - hit[0] < 60:
         model_ctx = hit[1]
+        param_size = hit[2] if len(hit) >= 3 else ""
     else:
-        model_ctx = _prv.model_context_len(cfg)
-        _WINDOW_CACHE[key] = (time.monotonic(), model_ctx)
+        meta = _prv.model_meta(cfg) if hasattr(_prv, "model_meta") else {"context_length": _prv.model_context_len(cfg), "parameter_size": ""}
+        model_ctx = meta.get("context_length")
+        param_size = str(meta.get("parameter_size") or "")
+        _WINDOW_CACHE[key] = (time.monotonic(), model_ctx, param_size)
+    if cfg.get("num_ctx_setting"):
+        return int(cfg["num_ctx_setting"]), "manual", param_size
     if cfg["provider"] == "ollama":
         # Ollama allocates whatever num_ctx we send, so cap it; never exceed what the model supports.
-        return max(4096, min(model_ctx or 8192, _OLLAMA_AUTO_CAP)), ("model" if model_ctx else "default")
+        return max(4096, min(model_ctx or 8192, _OLLAMA_AUTO_CAP)), ("model" if model_ctx else "default"), param_size
     if cfg["local"]:
         # LM Studio / llama.cpp: the loaded context length is what the server really uses.
-        return max(2048, model_ctx or 4096), ("server" if model_ctx else "default")
-    return min(model_ctx or _CLOUD_DEFAULT_WINDOW, 200000), ("model" if model_ctx else "default")
+        return max(2048, model_ctx or 4096), ("server" if model_ctx else "default"), param_size
+    return min(model_ctx or _CLOUD_DEFAULT_WINDOW, 200000), ("model" if model_ctx else "default"), param_size
+
+
+def resolve_window(cfg: dict[str, Any]) -> tuple[int, str]:
+    """The context window (tokens) to plan for, and where that number came from."""
+    win, src, _ = resolve_window_info(cfg)
+    return win, src
 
 
 def call_llm(
@@ -1943,7 +1953,7 @@ def _build_data_glossary_and_digest(conn: sqlite3.Connection, enabled: set[str])
             pass
 
     try:
-        from . import ai_tools
+        from . import ai_capability, ai_tools
 
         digest += ai_tools.headline_lines(conn, get_settings(conn), enabled)
     except Exception:
@@ -2185,22 +2195,39 @@ ACTION_SPECS: dict[str, dict[str, Any]] = {
 }
 
 
-def build_system_prompt(context_text: str, settings: dict[str, str] | None = None, tools: bool = False) -> str:
+def build_system_prompt(context_text: str, settings: dict[str, str] | None = None, tools: bool = False, profile: dict[str, Any] | None = None) -> str:
     s = settings or {}
     action_names = ", ".join(sorted(ACTION_SPECS.keys()))
     style_key = str(s.get("ai_response_style") or "balanced").strip().lower()
     style_info = RESPONSE_STYLES.get(style_key) or RESPONSE_STYLES["balanced"]
     custom_inst = str(s.get("ai_custom_instructions") or "").strip()[:1200]
     safe_keys = ", ".join(sorted(SAFE_AI_MUTABLE_SETTINGS))
+    prof = profile or {}
+    if tools and prof.get("prompt") == "compact":
+        today = dt.date.today()
+        return (
+            f"You are LifeLedger AI. Today is {today.isoformat()}."
+            + (f" Currency: {s.get('currency')}." if s.get("currency") else "") + "\n"
+            "Call tools for exact numbers; never guess.\n"
+            "- money(op='query'|'compare'|'accounts'|'bills'|'budget', period='this_month'|'last_month')\n"
+            "- search(query) = find any item\n"
+            "- get_module(name) = dashboard, goals, subscriptions, investments, credit, school, assignments, vehicles, wellness, running, disc_golf, diet, calendar, my_day, reminders\n"
+            "- propose_actions(actions) = propose changes for review (never change balances, loans, APRs, dosages, or delete unless asked)\n"
+            f"STYLE: {style_info[0]}. Be concise and exact.\n"
+            + (f"NOTES: {custom_inst[:400]}\n" if custom_inst else "")
+            + f"=== BRIEFING ===\n{context_text}\n=== END ==="
+        )
     if tools:
         today = dt.date.today()
+        parallel_line = "- When you need multiple independent lookups, call those tools in parallel in one turn.\n" if prof.get("parallel_hint") else ""
         return (
             f"You are LifeLedger AI, a personal life & finance assistant inside LifeLedger Desktop. Today is {today.strftime('%A')} {today.isoformat()}."
             + (f" Currency: {s.get('currency')}." if s.get("currency") else "") + "\n"
             "HOW TO ANSWER:\n"
             "- The BRIEFING below has headline numbers. For anything else (a date range, category, merchant, list, trend, record) CALL A TOOL. Never guess or estimate a number you can look up.\n"
             "- query_transactions = exact spending/income maths (pass `period` like this_month or last_month; never work out dates yourself). compare_spending = two periods side by side, with the biggest changes ranked. get_module = the app's own analytics (same numbers as its screens). search = find things by keyword. get_records = raw rows. describe_data = what exists.\n"
-            "- Say briefly what you looked at (e.g. \"from your transactions, Mar 1-31\"). If a tool errors or returns nothing, say so; if an area is switched off or blocked, say you can't see it.\n"
+            + parallel_line
+            + "- Say briefly what you looked at (e.g. \"from your transactions, Mar 1-31\"). If a tool errors or returns nothing, say so; if an area is switched off or blocked, say you can't see it.\n"
             "- Be specific: exact names, dollar amounts, dates, percentages. Answer as shortly as the question allows.\n"
             "- You are NOT a licensed financial advisor, tax professional, or doctor.\n"
             f"RESPONSE STYLE ({style_info[0]}): {style_info[2]}\n"
@@ -2780,6 +2807,9 @@ def save_ai_config(body: dict[str, Any]) -> dict[str, Any]:
                 updates[k] = str(max(1, min(12, int(float(v)))))
             except (TypeError, ValueError):
                 pass
+        elif k == "ai_capability_tier":
+            tv = str(v or "auto").strip().lower()
+            updates[k] = tv if tv in ("auto", "lite", "standard", "max") else "auto"
         elif k in ("ai_first_token_sec", "ai_idle_sec", "ai_total_sec"):
             lo, hi = {"ai_first_token_sec": (10, 1800), "ai_idle_sec": (10, 600), "ai_total_sec": (30, 3600)}[k]
             if str(v or "").strip() == "":
@@ -3033,7 +3063,7 @@ _MONEY_WORDS = re.compile(r"\b(spen[dt]|spending|cost|expens\w*|income|earn\w*|p
 
 def _retrieval_preface(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], prompt: str, cap: int) -> str:
     """For models without tool support: run the obvious lookups up front and hand over the results."""
-    from . import ai_tools
+    from . import ai_capability, ai_tools
 
     parts: list[str] = []
     if "transactions" in enabled and _MONEY_WORDS.search(prompt):
@@ -3060,7 +3090,7 @@ def run_chat_stream(
     {"type": "error"} after the user's message is saved. Closing the generator (the client pressed
     Stop) saves whatever was written so far, marked 'stopped'.
     """
-    from . import ai_tools
+    from . import ai_capability, ai_tools
 
     ensure_ai_tables(conn)
     settings = get_settings(conn)
@@ -3126,13 +3156,12 @@ def run_chat_stream(
     try:
         _set_runtime_phase("building_context", busy=True, provider=prov, model=mdl)
         yield {"type": "phase", "phase": "building_context"}
-        window, window_src = resolve_window(cfg)
+        window, window_src, param_size = resolve_window_info(cfg)
         cfg["num_ctx"] = window
+        tier_info = ai_capability.info_for(cfg, window, settings, param_size=param_size)
+        tier, tier_src, tier_label, profile = tier_info["tier"], tier_info["source"], tier_info["label"], tier_info["profile"]
         enabled = get_enabled_domains(settings)
         key = (prov, cfg["base"], mdl)
-        tools: list[dict[str, Any]] | None = None
-        if str(settings.get("ai_tools_enabled") or "true").lower() != "false" and key not in _NO_TOOLS:
-            tools = ai_tools.tool_specs(enabled) or None
         cpt = _cpt(prov, mdl)
         reserve = min(int(cfg["max_tokens"]), max(512, window // 2))
         try:
@@ -3149,18 +3178,22 @@ def run_chat_stream(
         all_tool_names = set(ai_tools._TOOLS)
         raw_history = [{"role": r["role"], "content": r["content"]} for r in reversed(hist_rows)
                        if not (r["role"] == "assistant" and _prv.parse_text_tool_calls(r["content"], all_tool_names, ACTION_SPECS))]
+        tools: list[dict[str, Any]] | None = None
+        if str(settings.get("ai_tools_enabled") or "true").lower() != "false" and key not in _NO_TOOLS:
+            tools = ai_tools.tool_specs(enabled, tier=tier, prompt=prompt, history=raw_history) or None
 
         def plan(use_tools: bool) -> tuple[str, dict[str, Any], list[dict[str, str]], int, int]:
             """(system prompt, manifest, history, history tokens, used tokens) sized to the window."""
             tool_tokens = _prv.estimate_tokens(json.dumps(tools), cpt) if (use_tools and tools) else 0
-            base_tokens = _prv.estimate_tokens(build_system_prompt("", settings, use_tools), cpt) + 120 + tool_tokens
+            base_tokens = _prv.estimate_tokens(build_system_prompt("", settings, use_tools, profile=profile), cpt) + 120 + tool_tokens
             avail = max(600, window - reserve - base_tokens)
             hist = _fit_history(raw_history, int(avail * 0.4), cpt)
             hist_tokens = sum(_prv.estimate_tokens(m["content"], cpt) + 4 for m in hist)
-            ctx_chars = max(2500, int((avail - hist_tokens) * cpt))
+            ctx_chars = max(2000, int((avail - hist_tokens) * cpt))
+            brief_cap = int(profile.get("briefing_chars") or _TOOL_BRIEFING_CHARS)
             if use_tools:
-                ctx_text, man = build_context(conn, settings, user_prompt=prompt, budget_chars=min(ctx_chars, _TOOL_BRIEFING_CHARS), digest_only=True)
-                ctx_chars = min(ctx_chars, _TOOL_BRIEFING_CHARS)
+                ctx_text, man = build_context(conn, settings, user_prompt=prompt, budget_chars=min(ctx_chars, brief_cap), digest_only=True)
+                ctx_chars = min(ctx_chars, brief_cap)
             else:
                 ctx_text, man = build_context(conn, settings, user_prompt=prompt, budget_chars=ctx_chars)
             if len(ctx_text) > ctx_chars * 1.15:
@@ -3168,20 +3201,26 @@ def run_chat_stream(
             man.update({
                 "context_window": window, "context_window_source": window_src, "reply_reserve_tokens": reserve,
                 "history_tokens": hist_tokens, "est_tokens": _prv.estimate_tokens(ctx_text, cpt), "char_count": len(ctx_text),
+                "tier": tier, "tier_source": tier_src, "tier_label": tier_label,
                 "tools": [t["name"] for t in tools] if (use_tools and tools) else [],
                 # In tool mode the briefing carries no per-domain rows (the model looks things up), so the
                 # chat shows how many data areas it can reach and how many lookups it made instead of "0 domains".
                 "tool_mode": bool(use_tools and tools),
                 "reachable_domains": len([k for k in enabled if not k.startswith("sensitive_")]) if (use_tools and tools) else len(man.get("included_domains") or []),
             })
-            sp = build_system_prompt(ctx_text, settings, use_tools)
+            sp = build_system_prompt(ctx_text, settings, use_tools, profile=profile)
             return sp, man, hist, hist_tokens, _prv.estimate_tokens(sp, cpt) + tool_tokens + hist_tokens
 
         sys_prompt, manifest, history, hist_tokens, used_tokens = plan(bool(tools))
         yield {"type": "context", "window": window, "window_source": window_src, "used_tokens": used_tokens, "reserve_tokens": reserve,
-               "domains": len(manifest.get("included_domains") or []), "tools": len(tools or [])}
+               "domains": len(manifest.get("included_domains") or []), "tools": len(tools or []),
+               "tier": tier, "tier_source": tier_src, "tier_label": tier_label}
         msgs: list[dict[str, Any]] = [{"role": "system", "content": sys_prompt}] + history
-        max_rounds = max(1, min(12, int(float(settings.get("ai_tool_rounds") or 6))))
+        raw_rounds = str(settings.get("ai_tool_rounds") or "").strip()
+        if raw_rounds in ("", "6"):
+            max_rounds = int(profile.get("max_rounds") or 6)
+        else:
+            max_rounds = max(1, min(12, int(float(raw_rounds))))
         rounds = 0
         text_tool_calls = 0
         text_call_notice = False
@@ -3197,8 +3236,10 @@ def run_chat_stream(
             probe = ""
             holding: bool | None = None
             held: list[str] = []
-            known_tools = {t["name"] for t in tools} if tools else set()
-            call_aliases = set(ACTION_SPECS) if "propose_actions" in known_tools else set()
+            # Any known tool is accepted even if hidden from this tier's schema list (run_tool still enforces domain gates).
+            sent_tools = {t["name"] for t in tools} if tools else set()
+            known_tools = set(all_tool_names) if tools else set()
+            call_aliases = set(ACTION_SPECS) if "propose_actions" in sent_tools else set()
             call_names = known_tools | call_aliases
             need_repair = False
 
@@ -3248,7 +3289,8 @@ def run_chat_stream(
                     msgs = [{"role": "system", "content": sys_prompt}] + history
                     yield {"type": "notice", "message": "This model can't use tools, so I'm sending a larger data briefing with the obvious lookups already done."}
                     yield {"type": "context", "window": window, "window_source": window_src, "used_tokens": used_tokens, "reserve_tokens": reserve,
-                           "domains": len(manifest.get("included_domains") or []), "tools": 0}
+                           "domains": len(manifest.get("included_domains") or []), "tools": 0,
+                           "tier": tier, "tier_source": tier_src, "tier_label": tier_label}
                     continue
                 raise
             finally:
@@ -3310,7 +3352,7 @@ def run_chat_stream(
                 yield {"type": "tool_call", "id": c["id"], "name": c["name"], "arguments": c["arguments"]}
                 _set_runtime_phase("tool", busy=True, provider=prov, model=mdl)
                 left = window - reserve - _msgs_tokens(msgs, tools, cpt)
-                cap_chars = max(800, min(ai_tools.RESULT_CAP, int(left * cpt * 0.45)))
+                cap_chars = max(800, min(int(profile.get("result_cap") or ai_tools.RESULT_CAP), int(left * cpt * 0.45)))
                 res = ai_tools.run_tool(conn, settings, enabled, c["name"], c["arguments"], cap_chars)
                 proposals.extend(res.get("actions") or [])
                 tool_trace.append({"name": c["name"], "arguments": c["arguments"], "summary": res["summary"], "ok": bool(res["ok"])})
@@ -3374,6 +3416,8 @@ def run_chat_stream(
         "response_chars": len("".join(text_parts)),
         "finish_reason": str(done.get("finish_reason") or ""),
         "context_window": window,
+        "tier": manifest.get("tier") or "",
+        "tier_source": manifest.get("tier_source") or "",
         "context_chars": int(manifest.get("char_count") or 0),
         "context_est_tokens": int(manifest.get("est_tokens") or 0),
         "context_domains": int(manifest.get("reachable_domains") or 0) if manifest.get("tool_mode") else len(manifest.get("included_domains") or []),
