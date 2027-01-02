@@ -129,11 +129,20 @@ _SECRET_KEY_BOUNDARY_RE = re.compile(
 )
 
 
+# Explicit non-secret exceptions where "pin"/"pins" means disc golf basket pins, not a passcode.
+_NON_SECRET_KEY_EXCEPTIONS: frozenset[str] = frozenset({
+    "dg_basket_pin_check",
+    "dg_round_pins_to_course",
+})
+
+
 def is_secret_setting_key(key: str) -> bool:
     """True if a settings key looks like a credential, token, lock, vault, or sync secret."""
     k = str(key or "").strip().lower()
     if not k:
         return True
+    if k in _NON_SECRET_KEY_EXCEPTIONS:
+        return False
     if any(sub in k for sub in _SECRET_KEY_SUBSTRINGS):
         return True
     if _SECRET_KEY_BOUNDARY_RE.search(k):

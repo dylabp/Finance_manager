@@ -558,19 +558,73 @@ def _t_money(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[st
     return _t_get_budget_status(conn, settings, enabled, args, cap)
 
 
+def _t_get_preferences(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], args: dict[str, Any], cap: int) -> dict[str, Any]:
+    from . import ai_customize
+    group = str(args.get("group") or "").strip().lower()
+    data = ai_customize.get_preferences(settings, group=group)
+    return _res(compact_json(data, max_chars=cap), f"Read app preferences ({group or 'all'})")
+
+
 def _t_propose_actions(conn: sqlite3.Connection, settings: dict[str, str], enabled: set[str], args: dict[str, Any], cap: int) -> dict[str, Any]:
+    from . import ai_customize
     ai = _ai()
     good, bad = [], []
+    hints: list[str] = []
     for a in (args.get("actions") or [])[:20]:
-        if isinstance(a, dict) and str(a.get("action_type") or "") in ai.ACTION_SPECS:
-            good.append(a)
-        else:
+        if not (isinstance(a, dict) and str(a.get("action_type") or "") in ai.ACTION_SPECS):
             bad.append(str((a or {}).get("action_type") if isinstance(a, dict) else a)[:40])
+            continue
+        atype = str(a["action_type"])
+        pl = a.get("payload") if isinstance(a.get("payload"), dict) else {}
+        if atype == "update_setting":
+            ok, norm, err = ai_customize.validate_setting(str(pl.get("key") or ""), pl.get("value"))
+            if not ok:
+                hints.append(err)
+                continue
+            a = {**a, "payload": {"key": str(pl.get("key") or "").strip(), "value": norm}}
+        elif atype == "update_settings":
+            upd = pl.get("updates") if isinstance(pl.get("updates"), dict) else {k: v for k, v in pl.items() if k != "updates"}
+            cleaned: dict[str, str] = {}
+            bad_u = False
+            for sk, sv in upd.items():
+                ok, norm, err = ai_customize.validate_setting(sk, sv)
+                if not ok:
+                    hints.append(err)
+                    bad_u = True
+                else:
+                    cleaned[str(sk).strip()] = norm
+            if bad_u or not cleaned:
+                continue
+            a = {**a, "payload": {"updates": cleaned}}
+        elif atype == "set_theme":
+            ok, upd, err = ai_customize.validate_theme_payload(pl, settings)
+            if not ok:
+                hints.append(err)
+                continue
+            a = {**a, "payload": {**pl, "_validated": upd}}
+        elif atype == "set_modules":
+            ok, cleaned_m, err = ai_customize.validate_modules_payload(pl)
+            if not ok:
+                hints.append(err)
+                continue
+            a = {**a, "payload": cleaned_m}
+        elif atype == "run_task":
+            ok, cleaned_t, err = ai_customize.validate_task_payload(pl)
+            if not ok:
+                hints.append(err)
+                continue
+            a = {**a, "payload": cleaned_t}
+        good.append(a)
     if not good:
-        return _res("No valid actions. Allowed action_type values: " + ", ".join(sorted(ai.ACTION_SPECS)), "Proposed changes: none valid", False)
-    # The engine queues these into the user's Review Queue after the reply is saved.
-    note = f"Recorded {len(good)} proposal(s) for the user to review. Nothing is changed until they approve." + (f" Ignored invalid: {', '.join(bad)}." if bad else "")
-    r = _res(note, f"Proposed {len(good)} change(s) for your review")
+        msg = "No valid actions."
+        if hints:
+            msg += " " + " ".join(hints[:3])
+        else:
+            msg += " Allowed action_type values: " + ", ".join(sorted(ai.ACTION_SPECS))
+        return _res(msg, "Proposed changes: invalid", False)
+    # The engine queues these into the user's Review Queue (or auto-applies safe ones per autonomy level).
+    note = f"Recorded {len(good)} proposal(s)." + (f" Ignored invalid: {', '.join(bad)}." if bad else "") + (f" Rejected: {' '.join(hints[:3])}" if hints else "")
+    r = _res(note, f"Proposed {len(good)} change(s)")
     r["actions"] = good
     return r
 
@@ -668,9 +722,15 @@ _TOOLS: dict[str, dict[str, Any]] = {
             "days_ahead": {"type": "integer"},
             "limit": {"type": "integer"}}, "required": ["op"]},
     },
+    "get_preferences": {
+        "domains": None, "fn": _t_get_preferences,
+        "description": "Read current non-secret app preferences (theme, layout, home screen, notifications, module prefs), available theme preset IDs, module keys (for set_modules), and runnable tasks. Call first on vague customization requests.",
+        "parameters": {"type": "object", "properties": {
+            "group": {"type": "string", "description": "optional: theme, layout, home, mode, notifications, modules, or all"}}},
+    },
     "propose_actions": {
         "domains": None, "fn": _t_propose_actions,
-        "description": "Propose changes (add/update records, reminders, notes, goals, budgets, settings). They go to the user's Review Queue and nothing changes until the user approves. Only propose what was asked for; never change loan/bill amounts, balances, APRs, dosages or delete records unless the user explicitly asked.",
+        "description": "Propose changes (add/update records, reminders, notes, goals, budgets, update_settings batch, set_theme, set_modules, run_task). Safe low-risk adds auto-apply under Smart Auto with Undo; higher-risk changes wait in the Review Queue.",
         "parameters": {"type": "object", "properties": {"actions": {"type": "array", "items": {"type": "object", "properties": {
             "action_type": {"type": "string"}, "summary": {"type": "string"}, "reason": {"type": "string"},
             "target_id": {"type": "integer"}, "payload": {"type": "object"}}, "required": ["action_type", "payload"]}}}, "required": ["actions"]},
@@ -681,8 +741,8 @@ _TOOLS: dict[str, dict[str, Any]] = {
 # Tool sets per capability tier (ai_capability.py).
 # Any tool in _TOOLS whose domain is enabled can still execute if called even if omitted from the tier schema.
 TOOL_SETS: dict[str, tuple[str, ...]] = {
-    "lite": ("search", "money", "get_module", "propose_actions"),
-    "standard_core": ("search", "query_transactions", "compare_spending", "get_module", "propose_actions"),
+    "lite": ("search", "money", "get_module", "get_preferences", "propose_actions"),
+    "standard_core": ("search", "query_transactions", "compare_spending", "get_module", "get_preferences", "propose_actions"),
     "standard_extra": ("get_accounts", "get_bills", "get_budget_status", "get_records", "describe_data"),
 }
 

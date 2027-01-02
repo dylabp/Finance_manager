@@ -220,7 +220,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.10.4"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.10.5"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -4163,6 +4163,17 @@
             if (c && window.LifeLedgerAI) {
               await window.LifeLedgerAI.render(c, {
                 api, toast, state, openModal, closeModal,
+                setModuleVisibility,
+                applyThemeAndLayout: () => applyThemeAndLayout(state.meta.settings),
+                runSmartSync: () => (typeof runSmartSync === "function" ? runSmartSync({ silent: false }) : null),
+                navigateView: (v) => { state.view = v; renderCurrentView(); },
+                reloadSettings: async () => {
+                  const sNew = await api("/api/settings");
+                  Object.assign(state.meta.settings, sNew);
+                  if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
+                  applyThemeAndLayout(state.meta.settings);
+                  updateChrome();
+                },
                 refreshSettings: () => {
                   if (state.lastData.settingsBundle) state.lastData.settingsBundle.settings = state.meta.settings;
                   updateChrome();
@@ -26323,7 +26334,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.10.4";
+      s.src = "/ai_assistant.js?v=13.10.5";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

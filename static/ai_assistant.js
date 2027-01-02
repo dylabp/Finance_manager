@@ -341,6 +341,18 @@ window.LifeLedgerAI = (function () {
         <tbody><tr><td><strong>${esc(fieldLabel(pObj.key))}</strong> <span class="muted">(<code>${esc(pObj.key)}</code>)</span></td>
         <td class="ll-ai-diff-before">${esc(fmtHumanVal(pObj.key, bObj.value))}</td>
         <td class="ll-ai-diff-after">${esc(fmtHumanVal(pObj.key, pObj.value))}</td></tr></tbody></table>`;
+    } else if ((a.action_type === "update_settings" || a.action_type === "set_theme") && pObj.updates && typeof pObj.updates === "object") {
+      const entries = Object.entries(pObj.updates);
+      bodyHtml = `<table class="ll-ai-diff-table"><thead><tr><th>Setting</th><th>Before</th><th>After</th></tr></thead><tbody>`
+        + entries.map(([k, v]) => `<tr><td><strong>${esc(fieldLabel(k))}</strong></td><td class="ll-ai-diff-before">${esc(fmtHumanVal(k, bObj[k]))}</td><td class="ll-ai-diff-after">${esc(fmtHumanVal(k, v))}</td></tr>`).join("")
+        + `</tbody></table>`;
+    } else if (a.action_type === "set_modules") {
+      const onList = Array.isArray(pObj.on) ? pObj.on : [];
+      const offList = Array.isArray(pObj.off) ? pObj.off : [];
+      bodyHtml = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:11.5px">`
+        + (onList.length ? `<div><strong style="color:#34d399">Turn ON:</strong> ${onList.map((m) => `<span class="badge badge-green">${esc(m)}</span>`).join(" ")}</div>` : "")
+        + (offList.length ? `<div><strong style="color:#f87171">Hide:</strong> ${offList.map((m) => `<span class="badge badge-red">${esc(m)}</span>`).join(" ")}</div>` : "")
+        + `</div>`;
     } else if (hasBefore && !String(a.action_type || "").startsWith("delete_")) {
       const keys = Object.keys(pObj).filter((k) => String(bObj[k] ?? "") !== String(pObj[k] ?? ""));
       const shownKeys = keys.length ? keys : Object.keys(pObj);
@@ -464,7 +476,7 @@ window.LifeLedgerAI = (function () {
         </div>` : ""}`;
   }
 
-  const TOOL_ICON = { search: "🔎", query_transactions: "💳", get_accounts: "🏦", get_bills: "🗓", get_budget_status: "📊", get_module: "📈", get_records: "🗂", describe_data: "🧭", propose_actions: "✍" };
+  const TOOL_ICON = { search: "🔎", query_transactions: "💳", get_accounts: "🏦", get_bills: "🗓", get_budget_status: "📊", get_module: "📈", get_records: "🗂", describe_data: "🧭", get_preferences: "⚙", get_summary: "🧾", suggest_automations: "💡", money: "💰", propose_actions: "✍" };
 
   function toolArgsShort(a) {
     try {
@@ -573,6 +585,7 @@ window.LifeLedgerAI = (function () {
     const convs = (_st.boot && _st.boot.conversations) || [];
     const globalPending = (_st.boot && _st.boot.pending_actions) || [];
     const lowIds = globalPending.filter((a) => a.risk_level === "low" && !a.is_sensitive).map((a) => a.id);
+    const safeBatchIds = globalPending.filter((a) => a.risk_level !== "high" && !a.is_sensitive).map((a) => a.id);
     const showThink = s.ai_show_thinking !== "false";
     const showTel = s.ai_show_telemetry === "true";
     const msgsHtml = _st.messages.length
@@ -631,6 +644,7 @@ window.LifeLedgerAI = (function () {
                 <strong>⏳ Pending Agent Review Queue (${globalPending.length})</strong>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
                   ${lowIds.length ? `<button type="button" class="btn btn-primary btn-xs" id="ai-btn-approve-low">✓ Approve ${lowIds.length} Low-Risk</button>` : ""}
+                  ${safeBatchIds.length > Math.max(1, lowIds.length) ? `<button type="button" class="btn btn-ghost btn-xs" id="ai-btn-approve-safe" title="One backup, commit all non-high-risk pending items (excludes money, meds, deletes, and sensitive areas)">✓ Approve All Safe (${safeBatchIds.length})</button>` : ""}
                   <button type="button" class="btn btn-ghost btn-xs" id="ai-btn-reject-all">✕ Reject All</button>
                 </div>
               </div>
@@ -1682,6 +1696,7 @@ window.LifeLedgerAI = (function () {
             else _st.messages = _st.messages.filter((m) => !String(m.id).startsWith("tmp-"));
             await refreshRuntimeStatus();
           } catch {}
+          if (finalEv && (finalEv.client_effects || []).length) await applyClientEffects(finalEv.client_effects);
           if (finalEv && (finalEv.proposed_actions || []).length) toast(`${finalEv.proposed_actions.length} AI action(s) processed — review below.`);
           repaint(container);
           startRuntimePolling(container, false);
@@ -1698,6 +1713,7 @@ window.LifeLedgerAI = (function () {
         const id = Number(b.dataset.aiActApprove);
         try {
           const r = await api(`/api/ai/actions/${id}/approve`, { method: "POST", body: JSON.stringify({}) });
+          if (r.ok && (r.client_effects || []).length) await applyClientEffects(r.client_effects);
           toast(r.ok ? `Committed! Backup: ${r.backup_filename}` : (r.failed && r.failed[0] ? r.failed[0].error : "Commit failed"), !r.ok);
         } catch (err) { toast(err.message, true); }
         await refreshBootstrap();
@@ -1753,6 +1769,19 @@ window.LifeLedgerAI = (function () {
       if (!ids.length) return;
       if (!confirm(`Create one full pre-AI backup and commit ${ids.length} low-risk action(s)?`)) return;
       const r = await api("/api/ai/actions/approve-batch", { method: "POST", body: JSON.stringify({ action_ids: ids }) });
+      if ((r.client_effects || []).length) await applyClientEffects(r.client_effects);
+      toast(`Committed ${(r.committed || []).length}, failed ${(r.failed || []).length}. Backup: ${r.backup_filename}`);
+      await refreshBootstrap();
+      if (_st.activeConvId) await openConversation(_st.activeConvId);
+      repaint(container);
+    };
+    const appSafe = document.getElementById("ai-btn-approve-safe");
+    if (appSafe) appSafe.onclick = async () => {
+      const ids = (_st.boot.pending_actions || []).filter((a) => a.risk_level !== "high" && !a.is_sensitive).map((a) => a.id);
+      if (!ids.length) return;
+      if (!confirm(`Create one full pre-AI backup and commit ${ids.length} low/medium-risk action(s)? (Money, meds, deletes, and sensitive items stay excluded.)`)) return;
+      const r = await api("/api/ai/actions/approve-batch", { method: "POST", body: JSON.stringify({ action_ids: ids }) });
+      if ((r.client_effects || []).length) await applyClientEffects(r.client_effects);
       toast(`Committed ${(r.committed || []).length}, failed ${(r.failed || []).length}. Backup: ${r.backup_filename}`);
       await refreshBootstrap();
       if (_st.activeConvId) await openConversation(_st.activeConvId);
@@ -1910,6 +1939,31 @@ window.LifeLedgerAI = (function () {
     };
 
     // --- Data Access & Safety ---
+    const applyClientEffects = async (effects) => {
+      if (!Array.isArray(effects) || !effects.length) return;
+      for (const eff of effects) {
+        try {
+          if (eff.type === "reload_settings" && _st.ctx.reloadSettings) {
+            await _st.ctx.reloadSettings();
+          } else if (eff.type === "set_modules" && _st.ctx.setModuleVisibility) {
+            for (const ref of (eff.on || [])) {
+              const [app, sub] = String(ref).split(".");
+              await _st.ctx.setModuleVisibility(app, sub || null, true);
+            }
+            for (const ref of (eff.off || [])) {
+              const [app, sub] = String(ref).split(".");
+              await _st.ctx.setModuleVisibility(app, sub || null, false);
+            }
+          } else if (eff.type === "run_task") {
+            if (eff.task === "server_sync" && _st.ctx.runSmartSync) await _st.ctx.runSmartSync();
+            else if (eff.task === "open_view" && eff.view && _st.ctx.navigateView) _st.ctx.navigateView(eff.view);
+          }
+        } catch (err) {
+          if (toast) toast(err.message || String(err), true);
+        }
+      }
+    };
+
     const hdrAuto = document.getElementById("ai-hdr-autonomy");
     if (hdrAuto) hdrAuto.onchange = async () => {
       const lv = hdrAuto.value;
@@ -1939,7 +1993,8 @@ window.LifeLedgerAI = (function () {
       b.onclick = async () => {
         const id = Number(b.dataset.aiCardUndo);
         try {
-          await api(`/api/ai/actions/${id}/undo`, { method: "POST", body: JSON.stringify({}) });
+          const r = await api(`/api/ai/actions/${id}/undo`, { method: "POST", body: JSON.stringify({}) });
+          await applyClientEffects(r.client_effects);
           toast("Action undone ✓");
           await refreshBootstrap();
           if (_st.activeConvId) await openConversation(_st.activeConvId);

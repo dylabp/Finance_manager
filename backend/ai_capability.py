@@ -25,6 +25,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "prompt": "compact",
         "default_depth": "summary",
         "max_tools": 8,
+        "max_batch_actions": 5,
     },
     "standard": {
         "tier": "standard",
@@ -37,6 +38,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "prompt": "full",
         "default_depth": "summary",
         "max_tools": 10,
+        "max_batch_actions": 10,
     },
     "max": {
         "tier": "max",
@@ -49,6 +51,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "prompt": "full",
         "default_depth": "detail",
         "max_tools": 99,
+        "max_batch_actions": 20,
     },
 }
 

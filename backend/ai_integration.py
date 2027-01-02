@@ -46,6 +46,7 @@ from .db import (
     update_settings,
 )
 from .locks import RecordLockedError, assert_unlocked
+from . import ai_customize
 from . import ai_providers as _prv
 from . import ai_safety
 from .ai_providers import AIError
@@ -337,37 +338,8 @@ def _extract_thinking(raw_text: str, extra_thinking: str = "") -> tuple[str, str
     cleaned = _THINK_TAG_RE.sub(_grab, str(raw_text or "")).strip()
     return cleaned, "\n\n".join(parts).strip()
 
-# Settings keys that the AI itself is allowed to propose changing via update_setting.
-SAFE_AI_MUTABLE_SETTINGS = {
-    "currency",
-    "date_format",
-    "week_start",
-    "ui_mode",
-    "theme",
-    "theme_mode",
-    "layout_mode",
-    "ui_show_global_search",
-    "ui_show_footer_privacy",
-    "checkin_schedule",
-    "checkin_reminder_time",
-    "notif_bills",
-    "notif_meds",
-    "notif_assignments",
-    "notif_reminders",
-    "notif_checkin",
-    "notif_gig",
-    "notif_routines",
-    "notif_workouts",
-    "exp_smart_detectors_enabled",
-    "exp_auto_loan_payment_enabled",
-    "exp_quick_links_enabled",
-    "my_day_remind_spark",
-    "my_day_spark_schedule",
-    "auto_update_check_10m",
-    "auto_backup_enabled",
-    "auto_backup_interval_hours",
-    "auto_backup_keep_count",
-}
+# Settings keys that the AI itself is allowed to propose changing (backed by ai_customize.SETTINGS_CATALOG).
+SAFE_AI_MUTABLE_SETTINGS = ai_customize.SAFE_AI_MUTABLE_SETTINGS
 
 # Settings key substrings ALWAYS redacted from context sent to any LLM.
 _SECRET_SETTING_SUBSTRINGS = (
@@ -2221,6 +2193,10 @@ ACTION_SPECS: dict[str, dict[str, Any]] = {
     "add_upkeep": {"table": "upkeep_items", "domain": "calendar_planner", "risk": "low", "tier": "low_write", "op": "insert"},
     "set_budget": {"table": "budgets", "domain": "budgets_goals", "risk": "medium", "tier": "medium_write", "op": "upsert"},
     "update_setting": {"table": "settings", "domain": "settings_safe", "risk": "medium", "tier": "medium_write", "op": "setting"},
+    "update_settings": {"table": "settings", "domain": "settings_safe", "risk": "medium", "tier": "medium_write", "op": "settings_batch"},
+    "set_theme": {"table": "settings", "domain": "settings_safe", "risk": "medium", "tier": "medium_write", "op": "theme"},
+    "set_modules": {"table": "settings", "domain": "settings_safe", "risk": "medium", "tier": "medium_write", "op": "client_modules"},
+    "run_task": {"table": "tasks", "domain": "settings_safe", "risk": "medium", "tier": "medium_write", "op": "task"},
 }
 
 
@@ -2241,7 +2217,8 @@ def build_system_prompt(context_text: str, settings: dict[str, str] | None = Non
             "- money(op='query'|'compare'|'accounts'|'bills'|'budget', period='this_month'|'last_month')\n"
             "- search(query) = find any item\n"
             "- get_module(name) = dashboard, goals, subscriptions, investments, credit, school, assignments, vehicles, wellness, running, disc_golf, diet, calendar, my_day, reminders\n"
-            "- propose_actions(actions) = propose changes for review (never change balances, loans, APRs, dosages, or delete unless asked)\n"
+            "- get_preferences(group?) = current theme, layout, home screen, notifications, modules & runnable tasks\n"
+            "- propose_actions(actions) = propose changes (incl. update_settings, set_theme, set_modules, run_task). For vague requests like 'redo my home screen' or 'turn off school', call get_preferences first and propose ONE batched change set instead of asking many questions.\n"
             f"STYLE: {style_info[0]}. Be concise and exact.\n"
             + (f"NOTES: {custom_inst[:400]}\n" if custom_inst else "")
             + f"=== BRIEFING ===\n{context_text}\n=== END ==="
@@ -2264,7 +2241,8 @@ def build_system_prompt(context_text: str, settings: dict[str, str] | None = Non
             + "CHANGING DATA: only through the propose_actions tool; depending on the user's autonomy setting, low-risk adds may apply immediately with backup and Undo while higher-risk changes wait for approval. "
             "Propose only what was asked, or safe additive items (notes, reminders, goals, budgets, shopping items, tasks) for planning requests. "
             "NEVER propose changing loan/bill payment amounts, balances, APRs, credit limits, due days, medication dosages, or deleting anything unless the user explicitly asked for that exact change. "
-            f"Allowed action_type values: {action_names}. For update_setting the safe keys are: {safe_keys}. "
+            "CUSTOMIZING & VAGUE REQUESTS: For requests like 'redo my home screen', 'recolor my home screen', 'turn off school', 'change my start page', 'sync my bank stuff', or 'add a gym reminder every weekday', call get_preferences first, then propose ONE batched change set (e.g. update_settings + set_theme + set_modules together) instead of asking lots of questions. Only ask if something truly cannot be guessed. Use run_task for bank_sync, server_sync, detector_scan, refresh_prices, run_backup, or open_view.\n"
+            f"Allowed action_type values: {action_names}. "
             "Updates/deletes need `target_id` from a tool result. set_budget payload: {\"category\": \"Groceries\", \"weekly_limit\": 125}.\n\n"
             "=== BRIEFING ===\n"
             f"{context_text}\n"
@@ -2342,6 +2320,9 @@ def parse_and_queue_actions(
     ai_text: str,
     conversation_id: int | None,
     message_id: int | None,
+    *,
+    client_online: bool = True,
+    max_batch: int = 20,
 ) -> list[dict[str, Any]]:
     matches = _ACTION_BLOCK_RE.findall(ai_text or "")
     if not matches:
@@ -2362,7 +2343,8 @@ def parse_and_queue_actions(
     autonomy_level = ai_safety.effective_autonomy_level(settings)
     disclaimer_ok = settings.get("ai_disclaimer_accepted") == "true"
 
-    candidates = [x for x in raw_items[:20] if isinstance(x, dict)]
+    cap_n = max(1, min(20, int(max_batch or 20)))
+    candidates = [x for x in raw_items[:cap_n] if isinstance(x, dict)]
     delete_batch_err = ai_safety.check_batch_delete_limit([
         {"action_type": str(x.get("action_type") or ""), "op": (ACTION_SPECS.get(str(x.get("action_type") or "").strip()) or {}).get("op", "")}
         for x in candidates
@@ -2390,8 +2372,49 @@ def parse_and_queue_actions(
             continue
         if atype == "update_setting":
             skey = str(payload.get("key") or "").strip()
-            if skey not in SAFE_AI_MUTABLE_SETTINGS:
+            ok_s, norm_s, err_s = ai_customize.validate_setting(skey, payload.get("value"))
+            if not ok_s:
+                ai_safety.log_blocked_action(conn, atype, "settings", summary_hint, err_s, committed_by="validation")
+                blocked_any = True
                 continue
+            payload = {"key": skey, "value": norm_s}
+        elif atype == "update_settings":
+            upd = payload.get("updates") if isinstance(payload.get("updates"), dict) else {k: v for k, v in payload.items() if k != "updates"}
+            cleaned_u: dict[str, str] = {}
+            bad_err = ""
+            for sk, sv in upd.items():
+                ok_s, norm_s, err_s = ai_customize.validate_setting(sk, sv)
+                if not ok_s:
+                    bad_err = err_s
+                    break
+                cleaned_u[str(sk).strip()] = norm_s
+            if bad_err or not cleaned_u:
+                ai_safety.log_blocked_action(conn, atype, "settings", summary_hint, bad_err or "Empty updates.", committed_by="validation")
+                blocked_any = True
+                continue
+            payload = {"updates": cleaned_u}
+        elif atype == "set_theme":
+            ok_t, upd_t, err_t = ai_customize.validate_theme_payload(payload, settings)
+            if not ok_t:
+                ai_safety.log_blocked_action(conn, atype, "settings", summary_hint, err_t, committed_by="validation")
+                blocked_any = True
+                continue
+            payload = {k: v for k, v in payload.items() if k != "_validated"}
+            payload["updates"] = upd_t
+        elif atype == "set_modules":
+            ok_m, cleaned_m, err_m = ai_customize.validate_modules_payload(payload)
+            if not ok_m:
+                ai_safety.log_blocked_action(conn, atype, "settings", summary_hint, err_m, committed_by="validation")
+                blocked_any = True
+                continue
+            payload = cleaned_m
+        elif atype == "run_task":
+            ok_k, cleaned_k, err_k = ai_customize.validate_task_payload(payload)
+            if not ok_k:
+                ai_safety.log_blocked_action(conn, atype, "tasks", summary_hint, err_k, committed_by="validation")
+                blocked_any = True
+                continue
+            payload = cleaned_k
         target_id = item.get("target_id")
         if target_id is not None:
             try:
@@ -2409,12 +2432,18 @@ def parse_and_queue_actions(
         if atype == "update_setting":
             skey = str(payload.get("key") or "")
             before = {"key": skey, "value": settings.get(skey, "")}
+        if atype in ("update_settings", "set_theme"):
+            before = {k: settings.get(k, "") for k in (payload.get("updates") or {}).keys()}
 
         is_sens = 1 if spec["domain"] not in enabled_domains and spec["domain"].startswith("sensitive_") else 0
         summary = summary_hint
         reason = str(item.get("reason") or "").strip()[:300]
         risk = str(spec["risk"])
         tier = str(spec.get("tier") or "medium_write")
+        if atype == "run_task":
+            tmeta = ai_customize.TASKS.get(str(payload.get("task") or "")) or {}
+            tier = str(tmeta.get("tier") or "medium_write")
+            risk = "low" if tier == "low_write" else "medium"
         # Automatically escalate edits to critical financial terms (car/loan monthly payment, balance, APR, due_day) to high risk
         if spec["op"] == "update" and spec["table"] in ("accounts", "subscriptions") and any(k in payload for k in _CRITICAL_FIN_FIELDS):
             risk = "high"
@@ -2451,7 +2480,8 @@ def parse_and_queue_actions(
             is_blocked=False,
             disclaimer_accepted=disclaimer_ok,
         )
-        if decision == "run":
+        is_client_only = spec["op"] == "client_modules" or (atype == "run_task" and bool((ai_customize.TASKS.get(str(payload.get("task") or "")) or {}).get("client")))
+        if decision == "run" and (client_online or not is_client_only):
             to_auto_commit.append(aid)
 
     if queued or blocked_any:
@@ -2509,14 +2539,51 @@ def _execute_single_action(conn: sqlite3.Connection, action: dict[str, Any]) -> 
 
     if atype == "update_setting":
         skey = str(payload.get("key") or "").strip()
-        if skey not in SAFE_AI_MUTABLE_SETTINGS:
-            raise ValueError(f"Setting '{skey}' is not AI-mutable.")
-        sval = str(payload.get("value") if payload.get("value") is not None else "")
+        ok_s, norm_s, err_s = ai_customize.validate_setting(skey, payload.get("value"))
+        if not ok_s:
+            raise ValueError(err_s)
         conn.execute(
             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (skey, sval),
+            (skey, norm_s),
         )
-        return None, {"key": skey, "value": sval}
+        return None, {"key": skey, "value": norm_s, "client_effect": {"type": "reload_settings"}}
+
+    if atype in ("update_settings", "set_theme"):
+        upd = payload.get("updates") if isinstance(payload.get("updates"), dict) else {}
+        if not upd and atype == "set_theme":
+            ok_t, upd, err_t = ai_customize.validate_theme_payload(payload, get_settings(conn))
+            if not ok_t:
+                raise ValueError(err_t)
+        applied_u: dict[str, str] = {}
+        for sk, sv in upd.items():
+            ok_s, norm_s, err_s = ai_customize.validate_setting(sk, sv)
+            if not ok_s:
+                raise ValueError(err_s)
+            applied_u[sk] = norm_s
+        if not applied_u:
+            raise ValueError("No valid settings to update.")
+        for sk, sv in applied_u.items():
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (sk, sv),
+            )
+        return None, {"updates": applied_u, "client_effect": {"type": "reload_settings"}}
+
+    if atype == "set_modules":
+        ok_m, cleaned_m, err_m = ai_customize.validate_modules_payload(payload)
+        if not ok_m:
+            raise ValueError(err_m)
+        return None, {**cleaned_m, "client_effect": {"type": "set_modules", **cleaned_m}}
+
+    if atype == "run_task":
+        ok_k, cleaned_k, err_k = ai_customize.validate_task_payload(payload)
+        if not ok_k:
+            raise ValueError(err_k)
+        task_name = cleaned_k["task"]
+        if ai_customize.TASKS[task_name]["client"]:
+            return None, {**cleaned_k, "client_effect": {"type": "run_task", **cleaned_k}}
+        res_t = ai_customize.execute_backend_task(conn, task_name)
+        return None, {"task": task_name, "result": res_t}
 
     if target_id and spec["op"] in ("update", "delete"):
         assert_unlocked(conn, tbl, int(target_id), "AI edit")
@@ -2682,6 +2749,7 @@ def commit_actions_batch(
     runnable: list[dict[str, Any]] = []
     committed: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
+    client_effects: list[dict[str, Any]] = []
     now_iso = dt.datetime.now().isoformat(timespec="seconds")
 
     # Commit-time hard safety re-check (including bulk-delete limit).
@@ -2777,6 +2845,8 @@ def commit_actions_batch(
             )
             log_id = int(cur_log.lastrowid)
             conn.commit()
+            if isinstance(after, dict) and isinstance(after.get("client_effect"), dict):
+                client_effects.append(after["client_effect"])
             committed.append({
                 "id": aid,
                 "log_id": log_id,
@@ -2815,6 +2885,7 @@ def commit_actions_batch(
         "backup_filename": bkp_name,
         "backup_reused": reused,
         "log_id": committed[-1]["log_id"] if committed else None,
+        "client_effects": client_effects,
     }
 
 
@@ -2846,6 +2917,18 @@ def undo_logged_action(conn: sqlite3.Connection, log_id: int) -> dict[str, Any]:
             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             (str(before["key"]), str(before.get("value") or "")),
         )
+    elif spec["op"] in ("settings_batch", "theme") and isinstance(before, dict) and before:
+        for sk, sv in before.items():
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (str(sk), str(sv if sv is not None else "")),
+            )
+    elif spec["op"] == "client_modules":
+        after_m = json.loads(log.get("after_json") or "{}")
+        rev_eff = {"type": "set_modules", "on": list(after_m.get("off") or []), "off": list(after_m.get("on") or [])}
+        conn.execute("UPDATE ai_action_log SET status = 'reverted' WHERE id = ?", (int(log_id),))
+        conn.commit()
+        return {"ok": True, "reverted_log_id": int(log_id), "client_effects": [rev_eff]}
     elif spec["op"] in ("update", "delete") and isinstance(before, dict) and before.get("id"):
         valid_cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({tbl})").fetchall()}
         cols = [c for c in before.keys() if c in valid_cols]
@@ -3167,7 +3250,7 @@ def run_automation(conn: sqlite3.Connection, automation_id: int) -> dict[str, An
     row = conn.execute("SELECT * FROM ai_automations WHERE id = ?", (int(automation_id),)).fetchone()
     if not row:
         raise ValueError("Automation not found.")
-    res = run_chat_turn(conn, {"prompt": row["prompt"], "conversation_id": None})
+    res = run_chat_turn(conn, {"prompt": row["prompt"], "conversation_id": None, "client_online": False})
     msg_txt = str((res.get("message") or {}).get("content") or "").strip()
     summary = (msg_txt[:220] + "…") if len(msg_txt) > 220 else msg_txt
     now_iso = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -3622,7 +3705,22 @@ def run_chat_stream(
     conn.execute("UPDATE ai_messages SET telemetry_json = ? WHERE id = ?", (json.dumps(telemetry), msg_id))
     conn.commit()
     queue_text = text + (("\n```lifeledger_actions\n" + json.dumps(proposals) + "\n```") if proposals else "")
-    actions = parse_and_queue_actions(conn, settings, queue_text, conv_id, msg_id)
+    actions = parse_and_queue_actions(
+        conn, settings, queue_text, conv_id, msg_id,
+        client_online=bool(body.get("client_online", True)),
+        max_batch=int(profile.get("max_batch_actions") or 20),
+    )
+    client_effects: list[dict[str, Any]] = []
+    for a in actions:
+        if a.get("status") == "committed" and a.get("log_id"):
+            lr = conn.execute("SELECT after_json FROM ai_action_log WHERE id = ?", (int(a["log_id"]),)).fetchone()
+            if lr:
+                try:
+                    aj = json.loads(lr["after_json"] or "{}")
+                    if isinstance(aj.get("client_effect"), dict):
+                        client_effects.append(aj["client_effect"])
+                except Exception:
+                    pass
     pending_count = int(conn.execute("SELECT COUNT(*) FROM ai_pending_actions WHERE status = 'pending'").fetchone()[0])
     _set_runtime_phase("idle", busy=False, provider=prov, model=mdl)
     yield {
@@ -3642,6 +3740,7 @@ def run_chat_stream(
             "tool_trace": tool_trace,
         },
         "proposed_actions": actions,
+        "client_effects": client_effects,
         "pending_count": pending_count,
     }
 

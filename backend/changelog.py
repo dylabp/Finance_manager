@@ -2,6 +2,15 @@
 
 CHANGELOG = [
     {
+        "version": "13.10.5",
+        "date": "2027-01-02",
+        "channel": "release",
+        "title": "Release v13.10.5 — AI: customize registry, batch settings, and run_task actions",
+        "highlights": [
+            "Added backend/ai_customize.py with an explicit allowlist of non-secret settings verified against DEFAULT_SETTINGS, theme preset IDs matched to views.js, module keys matched to module_catalog.js, WCAG contrast checks, nearest-key suggestions, and Full-Control run_task actions (bank_sync, server_sync, detector_scan, refresh_prices, run_backup, open_view). Added get_preferences tool (also in Lite), batch update_settings, set_theme, set_modules (applied in-browser via setModuleVisibility/LL_MODULES), vague-request planning prompt guidance, tier-scaled max_batch_actions (Lite 5, Standard 10, Max 20), and Approve All Safe batch button. Allowed disc golf basket-pin setting keys through the secret-key filter.",
+        ],
+    },
+    {
         "version": "13.10.4",
         "date": "2027-01-02",
         "channel": "release",
