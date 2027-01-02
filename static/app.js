@@ -220,7 +220,7 @@
     financial_plans: ["Long-Term Financial Plans", () => "Debt payoff (Avalanche/Snowball), school financing, car, savings, home & retirement plans — E2EE synced"],
     smart_detectors: ["Smart Detectors & Automations", () => "Pattern detection for recurring bills, duplicates, fees, anomalies, auto-categorize & life alerts"],
     running: ["Running Log", () => "Offline Strava-style runs, Garmin GPX/TCX import, splits, PRs & shoe mileage"],
-    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.10.1"}`],
+    changelog: ["Changelog", () => `Every LifeLedger release, beta & milestone through v${(state.meta && state.meta.app_version) || "13.10.2"}`],
     server_admin: ["Server Admin Panel", () => "Role-gated server users, custom roles, bans, backups, notifications, security & updates"],
     everything: ["Everything — Full Archive", () => "Complete top-to-bottom scrollable view of every table & record in LifeLedger"],
   };
@@ -12929,11 +12929,37 @@
               matchEl.classList.add("hidden");
             }
           }
+          // Update dynamic sub-tab target so clicking a search hit lands directly on the matching in-page section (e.g. General → Extras).
+          if (btn.dataset.settingsSubMap) {
+            let subHit = "";
+            if (q) {
+              try {
+                const sm = JSON.parse(btn.dataset.settingsSubMap);
+                for (const sk of Object.keys(sm)) {
+                  if (sm[sk].some((kw) => {
+                    const kn = normSearch(kw);
+                    const kwWords = kn.split(/\s+/).filter(Boolean);
+                    return terms.some((t) => kn.includes(t) || (t.length >= 5 && kwWords.some((w) => editDist1(t, w))));
+                  })) { subHit = sk; break; }
+                }
+              } catch (_) {}
+            }
+            if (subHit) btn.dataset.settingsSub = subHit;
+            else delete btn.dataset.settingsSub;
+          }
           btn.classList.toggle("hidden", !show);
           if (show) { any = true; totalVisible += 1; }
         });
         grp.classList.toggle("hidden", !any);
       });
+      // Auto-expand matching collapsible Advanced accordions in the active Settings pane while searching.
+      if (q) {
+        document.querySelectorAll(".settings-pane details.sset-adv-details[data-sset-adv-kws]").forEach((det) => {
+          const dk = normSearch(det.dataset.ssetAdvKws || "");
+          const dw = dk.split(/\s+/).filter(Boolean);
+          if (terms.some((t) => tokenMatches(t, dk, dw))) det.open = true;
+        });
+      }
       const emptyEl = document.getElementById("settings-nav-empty");
       if (emptyEl) {
         emptyEl.classList.toggle("hidden", totalVisible > 0 || !q);
@@ -13087,13 +13113,17 @@
         e.preventDefault();
         e.stopPropagation();
         const nextTab = btn.dataset.settingsTab;
+        const nextSub = btn.dataset.settingsSub || "";
         if (!nextTab) return;
         const doSwitch = () => {
           state.view = "settings";
           state.settingsTab = nextTab;
           state.settingsNavOpen = false;
-          // Opening a page that also has sidebar shortcuts to its sub-tabs (General, Setup Hub) starts at its first sub-tab.
-          if (nextTab === "general" || nextTab === "region_setup") {
+          if (nextSub) {
+            if (nextSub === "adv") state.showAllSettings = true;
+            state.settingsSub = Object.assign({}, state.settingsSub || {}, { [nextTab]: nextSub });
+          } else if (nextTab === "general" || nextTab === "region_setup") {
+            // Opening a page directly starts at its first sub-tab unless jumping from a search match.
             state.settingsSub = Object.assign({}, state.settingsSub || {}, { [nextTab]: nextTab === "general" ? "basics" : "hub" });
           }
           const cached = state.lastData.settingsBundle;
@@ -20889,9 +20919,14 @@ Script.complete();`;
     if (setTabBtn) {
       e.preventDefault();
       const nextSt = setTabBtn.dataset.settingsTab;
+      const nextSub = setTabBtn.dataset.settingsSub || "";
       state.view = "settings";
       state.settingsTab = nextSt;
       state.settingsNavOpen = false;
+      if (nextSub) {
+        if (nextSub === "adv") state.showAllSettings = true;
+        state.settingsSub = Object.assign({}, state.settingsSub || {}, { [nextSt]: nextSub });
+      }
       const cached = state.lastData.settingsBundle;
       if (cached) {
         document.getElementById("content").innerHTML = V.renderSettings(cached.settings, cached.rules, cached.budgets, state.meta.categories, cached.logs, cached.diag, state, cached.categoryObjs || []);
@@ -26288,7 +26323,7 @@ Script.complete();`;
     if (_aiModulePromise) return _aiModulePromise;
     _aiModulePromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/ai_assistant.js?v=13.10.1";
+      s.src = "/ai_assistant.js?v=13.10.2";
       s.async = true;
       s.onload = () => {
         if (window.LifeLedgerAI) resolve(window.LifeLedgerAI);

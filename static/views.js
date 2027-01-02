@@ -2711,7 +2711,8 @@ window.PulseViews = (function () {
     customize: { tab: "topbar" },
     sections: { tab: "apps" },
     general_tracking: { tab: "apps" },
-    general_modules: { tab: "general", sub: "modules" }, // now "Extras" (Year in Review + Smart Forms); cycle/diet/wellness switches live in Apps & Modules
+    general_modules: { tab: "general", sub: "modules" }, // "Extras" (Year in Review + Smart Forms) lives inside General
+    extras: { tab: "general", sub: "modules" },          // friendly alias so /settings/extras or stale links land on General → Extras
     look_sections: { tab: "region_setup", sub: "look" },
   };
 
@@ -2868,7 +2869,6 @@ window.PulseViews = (function () {
         items: [
           ["apps", "🧩", "Apps & Modules"],
           ["general", "⚙", "General"],
-          ["general_modules", "✨", "Extras (Wrapped & Forms)"],
           ["disc_golf", "🥏", "Disc Golf"],
           ["modes", "🎚", "Detail Modes"],
           ["integrations", "🔗", "Integrations"],
@@ -2931,11 +2931,12 @@ window.PulseViews = (function () {
     // A page is "active" when it is the open page; shortcut entries (Optional Modules, Health & Disc Golf, Look per App)
     // are active only while their sub-tab is showing, and their parent page only while it is not.
     const _curSub = (state && state.settingsSub && state.settingsSub[tab]) || null;
+    const _groupIds = new Set(SETTINGS_GROUPS.flatMap((g) => g.items.map(([id]) => id)));
     const navIsActive = (id) => {
       const al = SETTINGS_TAB_ALIAS[id];
       if (al && al.sub) return tab === al.tab && _curSub === al.sub;
       if (tab !== id) return false;
-      return !Object.values(SETTINGS_TAB_ALIAS).some((k) => k.tab === id && k.sub && k.sub === _curSub);
+      return !Object.entries(SETTINGS_TAB_ALIAS).some(([aid, k]) => _groupIds.has(aid) && k.tab === id && k.sub && k.sub === _curSub);
     };
     SETTINGS_GROUPS.forEach((grp) => {
       grp.items.forEach(([id, ico, lbl]) => {
@@ -2953,12 +2954,11 @@ window.PulseViews = (function () {
       home: ["home", "home screen", "home tiles", "launcher", "app launcher", "icon hub", "shortcuts", "sub shortcuts", "pin", "pinned", "start page", "default view", "startup view", "simple home", "sidebar items", "hide sidebar item", "show sidebar item", "edit home", "rearrange"],
       ai: ["ai", "ai assistant", "assistant", "ollama", "local model", "api key", "openai", "claude", "anthropic", "llm", "chat", "opt in", "enable ai", "privacy ai", "blocked domains"],
       plugins: ["plugin", "plugins", "add-on", "addon", "extension", "private", "custom", "plugins folder", "loader"],
-      general_modules: ["optional modules", "modules", "cycle tracker", "period tracker", "diet tracker", "wrapped", "year in review", "smart forms", "form fields", "saved suggestions", "autocomplete", "previews", "protect manual", "sync overwrite"],
       disc_golf: ["disc golf", "live round", "essentials", "gps", "scramble", "tee", "pin", "basket", "made in basket", "shot tracker", "mulligan", "water hazard", "provisional", "bag", "flight", "throw style", "courses", "social friend", "send rounds", "udisc"],
       look_sections: ["look per app", "look per section", "section layout", "section color", "accent", "layout per section", "wizard", "customize app"],
       sidebar_style: ["sidebar color", "rename", "nav color", "icon color", "custom names", "menu names", "accent dot", "sidebar items", "hide sidebar item", "show sidebar item"],
       icons: ["app icon", "custom icon", "upload icon", "taskbar", "favicon", "logo", "catppuccin", "png", "pwa icon", "server icon", "sync theme"],
-      general: ["currency", "usd", "date format", "week start", "monday", "sunday", "hub", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches", "cycle tracker", "period tracker", "diet tracker", "nutrition", "wrapped", "year in review", "smart forms", "form fields", "protect manual", "sync overwrite", "saved suggestions", "autocomplete", "smart detector", "recurring", "auto recognize", "loan payment", "medications", "titration", "dose change", "glp-1", "taper", "supplements", "hydration", "water bottle"],
+      general: ["extras", "optional modules", "currency", "usd", "date format", "week start", "monday", "sunday", "hub", "map", "personal hub", "mc world", "minecraft", "custom domain", "spark reminder", "my day", "startup", "default view", "first run", "setup wizard", "focus level", "master switches", "cycle tracker", "period tracker", "diet tracker", "nutrition", "wrapped", "year in review", "smart forms", "form fields", "all fields", "previews", "protect manual", "sync overwrite", "saved suggestions", "autocomplete", "smart detector", "recurring", "auto recognize", "loan payment", "medications", "titration", "dose change", "glp-1", "taper", "supplements", "hydration", "water bottle", "budgets", "weekly goal", "emergency fund", "vehicle due soon", "upkeep", "check-in", "sleep goal", "steps goal", "analyst density"],
       region_setup: ["setup hub", "finish setup", "get started", "getting started", "status", "configured", "not set up", "needs attention", "connect", "wizard", "checklist", "new user", "region", "regional", "units", "locale", "country", "currency", "euro", "gbp", "cad", "jpy", "miles", "kilometers", "km", "pounds", "kg", "celsius", "fahrenheit", "timezone", "date format", "time format", "12h", "24h", "number format", "guided setup", "setup studio", "tour", "onboarding", "per section", "section layout", "section color"],
       apps: ["apps", "modules", "turn on", "turn off", "on off", "enable", "disable", "hide", "show", "hide tab", "sub tab", "sub-tab", "subtab", "tabs", "master switch", "feature switches", "health", "wellness", "sleep", "steps", "activity", "weight", "body", "hydration", "water", "mood", "supplements", "medications", "cycle tracker", "period tracker", "diet tracker", "disc golf", "courses", "people", "running", "workouts", "school", "homework", "work", "gigs", "spark", "jobs", "vehicles", "taxes", "social", "compare", "feed", "boards", "friends", "routines", "reminders", "planner", "shopping", "notes", "mail", "email", "passwords", "file cabinet", "ai", "household", "everything", "vault", "lockdown", "sync", "notifications", "developer", "minimal", "presets", "student", "finance only", "anger", "401k"],
       categories: ["category pack", "basic", "advanced", "max", "clean slate", "budget", "tags", "emoji", "group", "income category", "expense category", "rules"],
@@ -2989,6 +2989,45 @@ window.PulseViews = (function () {
       developer: ["sql", "sqlite", "database inspector", "query runner", "sample data", "sample packs", "github packs", "test notification", "anger management", "hunter", "hunter tracker", "crash out", "crash out sync", "easter egg", "whitelist", "whitelists", "ai assistant", "ollama", "debug", "experimental", "raw tables", "complete shutdown", "classic power-user settings", "classic settings", "simple settings", "developer settings layout"],
       bug_reporter: ["bug", "bugs", "bug report", "bug reporter", "issue", "telemetry", "crash", "error log", "corner button", "floating button", "fab", "always on button", "disabled by default", "personal log"],
       about: ["about", "features", "feature list", "version", "architecture", "security", "disclaimers", "zero knowledge", "e2ee", "setup wizard", "guided setup", "help", "everything", "documentation", "readme"],
+    };
+
+    // Maps in-page sub-tab keys to keywords so clicking a Settings search result opens the matching sub-tab directly.
+    const SETTINGS_SUB_SEARCH = {
+      general: {
+        modules: ["extras", "wrapped", "year in review", "smart forms", "form fields", "all fields", "previews", "protect manual", "sync overwrite", "optional modules"],
+      },
+      notifications: {
+        startup: ["autostart", "background", "launch on startup", "background service"],
+        alerts: ["quiet hours", "dnd", "do not disturb", "focus level", "cooldown", "bills alert", "reminders alert", "medication"],
+      },
+      bank_sync: {
+        guide: ["setup guide", "free bank sync", "trial plan", "client_id", "secret"],
+        matching: ["transfer matching", "credit card payment", "auto recognize", "loan payment", "auto categorize", "smart detector"],
+        adv: ["teller", "deprecated", "legacy"],
+      },
+      backups: {
+        schedule: ["interval", "keep count", "backup folder", "auto backup", "automatic"],
+        saved: ["restore", "saved backups", "snapshot", "download"],
+      },
+      privacy: {
+        tracking: ["tracking", "pixels", "remote images", "telemetry", "cache"],
+        adv: ["audit", "ai access", "sensitive", "broadcast", "locked screen", "lock screen", "footer"],
+      },
+      sync: {
+        controls: ["devices", "revoke device", "sessions", "auto sync"],
+        backups: ["cloud backups", "revision", "history"],
+        extras: ["iphone", "apple health", "shortcuts"],
+        adv: ["server admin"],
+      },
+    };
+    const _curSearchNorm = String((state && state.settingsSearch) || "").toLowerCase().trim();
+    const _matchSubForTab = (tid) => {
+      if (!_curSearchNorm || !SETTINGS_SUB_SEARCH[tid]) return "";
+      const map = SETTINGS_SUB_SEARCH[tid];
+      for (const sk of Object.keys(map)) {
+        if (map[sk].some((kw) => kw.includes(_curSearchNorm) || _curSearchNorm.includes(kw))) return sk;
+      }
+      return "";
     };
 
     const ADV_SETTINGS_TABS = new Set(["topbar", "modes", "sidebar_style", "graphs", "lockdown", "rules", "sync", "advanced", "developer"]);
@@ -3037,7 +3076,7 @@ window.PulseViews = (function () {
       plugins: ["Private add-ons that live outside the app (off by default).", "Only needed if you or someone you trust built a plugin."],
       sidebar_style: ["Rename sidebar groups and recolor menu items to your taste.", "Purely cosmetic."],
       icons: ["Change the app icon and menu icons.", ""],
-      general: ["Everyday basics: currency, dates and your Home screen. Apps and tabs are switched on or off in Apps & Modules.", "Start with currency and date format — everything else is optional."],
+      general: ["Everyday basics: name, currency, dates, daily goals, plus Extras (Year in Review & Smart Forms).", "Start with currency and date format — apps and tabs are switched on or off in Apps & Modules."],
       apps: ["Turn whole apps on or off (Health, Disc Golf, School…) and switch their individual tabs (Mood, Sleep, Compare…) on or off.", "Hiding something never deletes its data. Turn an app back on and your tab choices are still there."],
       region_setup: ["One place to set up and check every feature: each row shows whether it is working and opens the guided setup.", "Start with the Recommended items. Everything else is optional."],
       widgets: ["Small always-visible widgets for your desktop or taskbar.", "Optional."],
@@ -3110,8 +3149,10 @@ window.PulseViews = (function () {
               ${grp.items.map(([id, ico, lbl]) => {
                 const kws = (SETTINGS_SEARCH_INDEX[id] || []).join(", ");
                 const isAdvTab = ADV_SETTINGS_TABS.has(id);
+                const subMap = SETTINGS_SUB_SEARCH[id] || null;
+                const subHit = _matchSubForTab(id);
                 return `
-                <button type="button" class="settings-nav-btn ${navIsActive(id) ? "active" : ""}" data-settings-tab="${id}" data-settings-label="${esc((lbl + " " + grp.label).toLowerCase())}" data-settings-keywords="${esc(kws.toLowerCase())}" data-settings-is-adv="${isAdvTab ? "1" : "0"}">
+                <button type="button" class="settings-nav-btn ${navIsActive(id) ? "active" : ""}" data-settings-tab="${id}"${subHit ? ` data-settings-sub="${esc(subHit)}"` : ""}${subMap ? ` data-settings-sub-map="${esc(JSON.stringify(subMap))}"` : ""} data-settings-label="${esc((lbl + " " + grp.label).toLowerCase())}" data-settings-keywords="${esc(kws.toLowerCase())}" data-settings-is-adv="${isAdvTab ? "1" : "0"}">
                   <span class="settings-nav-ico">${ico}</span>
                   <span class="settings-nav-btn-col">
                     <span style="display:flex;align-items:center;gap:6px"><span>${esc(lbl)}</span>${isAdvTab && !showAllSettings ? `<span class="settings-nav-adv-tag">Adv</span>` : ""}</span>
@@ -3133,7 +3174,7 @@ window.PulseViews = (function () {
             </button>
           ` : ""}
         </aside>
-        <div class="settings-pane">
+        <div class="settings-pane${tab === "developer" || tab === "storage" ? " settings-pane-wide" : ""}">
           <div class="settings-pane-hdr">
             <div class="settings-crumb">
               <span class="muted">${esc(activeGroupLabel)}</span>
@@ -3142,7 +3183,7 @@ window.PulseViews = (function () {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${!keepClassicTab ? `<button type="button" class="badge ${classicSettings ? "badge-amber" : "badge-green"}" data-settings-tab="developer" style="border:none;cursor:pointer" title="Open Developer Mode to toggle Simple Guided vs Classic Power-User Settings">${classicSettings ? "Classic Power-User" : "Simple Guided"} ⚙</button>` : ""}
-              <span class="badge badge-neutral">v${esc(diag.app_version || "13.10.1")} • Schema v${esc(diag.schema_version || 31)}</span>
+              <span class="badge badge-neutral">v${esc(diag.app_version || "13.10.2")} • Schema v${esc(diag.schema_version || 31)}</span>
             </div>
           </div>
 
@@ -6901,6 +6942,7 @@ window.PulseViews = (function () {
           : tab === "general"
           ? (() => {
             const GEN_SUBS = [["basics", "👤 Basics & Budgets"], ["modules", "✨ Extras"]];
+            const genAdvOpen = showAllSettings || /goal|budget|income|spend|emergency|vehicle|upkeep|due soon|analyst|density|workout|running|suggest|autocomplete|history|community|privacy|threshold/.test(_curSearchNorm);
             return `
         ${ssBar("general", GEN_SUBS)}
         ${ssOpen("general", GEN_SUBS, "modules")}
@@ -6908,7 +6950,7 @@ window.PulseViews = (function () {
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
               <div class="card-title">✨ Extras: Year in Review &amp; Form Behavior</div>
-              <div class="card-subtitle">Apps and their tabs (Cycle &amp; Diet trackers, Wellness metrics, Disc Golf…) are switched on or off in <strong>Apps &amp; Modules</strong>. Finance automations (<strong>Smart Detectors</strong>, <strong>Recurring Detector</strong>, <strong>Auto-Recognize Loan Payments</strong>, <strong>Quick-Pay</strong> &amp; <strong>Credit Helper</strong>) live in <strong>Settings → Finance, Subs &amp; Credit</strong>.</div>
+              <div class="card-subtitle">Optional extras that live here inside General. Apps and their tabs (Cycle &amp; Diet trackers, Wellness metrics, Disc Golf…) are switched on or off in <strong>Apps &amp; Modules</strong>. Finance automations live in <strong>Money: Subs &amp; Credit</strong>.</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-primary btn-sm" data-settings-tab="apps">🧩 Apps &amp; Modules →</button><button type="button" class="btn btn-ghost btn-sm" data-goto-settings-tab="finance">💳 Finance Automations →</button></div>
           </div>
@@ -6939,149 +6981,186 @@ window.PulseViews = (function () {
         ${ssClose}
 
         ${ssOpen("general", GEN_SUBS, "basics")}
-        <div class="grid g-2">
-          <div class="card">
-            <div class="card-header"><div class="card-title">Personal Profile, Startup &amp; Alert Thresholds</div></div>
-            <form id="settings-form" class="form-grid">
-              <div class="form-field">
-                <label>Display Name</label>
-                <input name="user_name" value="${esc(settings.user_name || "You")}" />
-              </div>
-              <div class="form-field">
-                <label>Currency Code</label>
-                <input name="currency" value="${esc(settings.currency || "USD")}" />
-              </div>
-              <div class="form-field">
-                <label>Default App Mode</label>
-                <select name="mode">
-                  <option value="simple" ${settings.mode === "simple" ? "selected" : ""}>Simple (Big tiles, kid-friendly &amp; calm)</option>
-                  <option value="basic" ${(!settings.mode || settings.mode === "basic") ? "selected" : ""}>Basic (Default — clean &amp; easy)</option>
-                  <option value="advanced" ${settings.mode === "advanced" ? "selected" : ""}>Advanced (Full ledger &amp; controls)</option>
-                  <option value="analyst" ${settings.mode === "analyst" ? "selected" : ""}>Data Analyst (Every metric &amp; stat)</option>
-                </select>
-              </div>
-              <div class="form-field">
-                <label>Default Startup Page</label>
-                <select name="default_start_view">
-                  <option value="my_day" ${settings.default_start_view === "my_day" ? "selected" : ""}>My Day</option>
-                  <option value="complete_overview" ${settings.default_start_view === "complete_overview" ? "selected" : ""}>My Day: Overview tab</option>
-                  <option value="daily_checkin" ${settings.default_start_view === "daily_checkin" ? "selected" : ""}>Daily Check-In</option>
-                  <option value="overview" ${settings.default_start_view === "overview" ? "selected" : ""}>Finance Dashboard</option>
-                </select>
-              </div>
-              <div class="form-field">
-                <label>Data Analyst Layout Density</label>
-                <select name="analyst_density">
-                  <option value="compact" ${settings.analyst_density !== "comfortable" ? "selected" : ""}>Compact (High density)</option>
-                  <option value="comfortable" ${settings.analyst_density === "comfortable" ? "selected" : ""}>Comfortable</option>
-                </select>
-              </div>
-              <div class="form-field">
-                <label>Daily Check-In Schedule</label>
-                <select name="checkin_schedule">
-                  <option value="morning" ${settings.checkin_schedule === "morning" ? "selected" : ""}>Morning (asks sleep right away)</option>
-                  <option value="midday" ${settings.checkin_schedule === "midday" ? "selected" : ""}>Midday / Lunch</option>
-                  <option value="evening" ${(!settings.checkin_schedule || settings.checkin_schedule === "evening") ? "selected" : ""}>Evening (sleep = night before)</option>
-                  <option value="split" ${settings.checkin_schedule === "split" ? "selected" : ""}>Split (Morning + Evening)</option>
-                  <option value="custom" ${settings.checkin_schedule === "custom" ? "selected" : ""}>Custom Time</option>
-                </select>
-              </div>
-              <div class="form-field">
-                <label>Morning Check-In Time</label>
-                <input type="time" name="checkin_morning_time" value="${esc(settings.checkin_morning_time || "08:30")}" />
-              </div>
-              <div class="form-field">
-                <label>Midday / Lunch Check-In Time</label>
-                <input type="time" name="checkin_midday_time" value="${esc(settings.checkin_midday_time || "12:30")}" />
-              </div>
-              <div class="form-field">
-                <label>Evening / Main Check-In Reminder</label>
-                <input type="time" name="checkin_reminder_time" value="${esc(settings.checkin_reminder_time || "20:00")}" />
-              </div>
-              <div class="form-field">
-                <label>Daily Water Goal (oz)</label>
-                <input type="number" step="4" name="checkin_water_goal_oz" value="${esc(settings.checkin_water_goal_oz || "80")}" />
-              </div>
-              <div class="form-field">
-                <label>Daily Steps Goal</label>
-                <input type="number" step="500" name="checkin_steps_goal" value="${esc(settings.checkin_steps_goal || "8000")}" />
-              </div>
-              <div class="form-field">
-                <label>Daily Sleep Goal (hrs)</label>
-                <input type="number" step="0.5" name="checkin_sleep_goal_hrs" value="${esc(settings.checkin_sleep_goal_hrs || "7.5")}" />
-              </div>
-              <div class="form-field full">
-                <label class="checkbox-row"><input type="checkbox" name="checkin_auto_meds" ${settings.checkin_auto_meds !== "false" ? "checked" : ""} /> <strong>Auto-create Medication Check-Ins</strong> — show meds due today inside Daily Check-In and alert at each med's exact scheduled time (even if it's the only thing due then)</label>
-              </div>
-              <div class="form-field full">
-                <div class="form-label-strong">Check-In sections</div>
-                <div class="muted" style="font-size:12px;margin:2px 0 8px">Choose what your daily wrap-up asks about. New to this? Leave the defaults. Hiding a section only hides the question; anything you already saved is kept. These choices are shared with the mobile app.</div>
-                ${renderCheckinSectionToggles(settings)}
-              </div>
-              <div class="form-field full">
-                <label class="checkbox-row"><input type="checkbox" name="checkin_show_tx_adder" ${settings.checkin_show_tx_adder === "true" ? "checked" : ""} /> <strong>Show Quick Transaction Adder in Daily Check-In</strong> — off by default since bank sync imports transactions automatically; check to add the manual transaction form back to Daily Check-In</label>
-              </div>
-              <div class="form-field full" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-                <label class="checkbox-row" style="flex:1;min-width:240px"><input type="checkbox" name="smart_saved_suggestions_enabled" ${settings.smart_saved_suggestions_enabled !== "false" ? "checked" : ""} /> <strong>Remember &amp; Suggest Saved Inputs</strong> — show quick-pick chips &amp; autocomplete for saved brands, plastics, categories, courses, vendors, folders &amp; tags across Disc Golf and all modules</label>
-                <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <button type="button" class="btn btn-ghost btn-sm" id="btn-settings-clear-suggestions">Clear Extra Saved History</button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="btn-settings-open-community">🌐 Server Members &amp; Privacy</button>
+        <div class="sset-stack">
+          <form id="settings-form" class="sset-stack">
+            <div class="card sset-group-box">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Everyday Basics</div>
+                  <div class="card-subtitle">Your name, currency, theme, date format, and which page opens first.</div>
                 </div>
               </div>
-              <div class="form-field">
-                <label>Workouts (Health) &amp; Running (Sports) Menus</label>
-                <select name="fitness_nav_mode">
-                  <option value="separate" ${(!settings.fitness_nav_mode || settings.fitness_nav_mode === "combined" || settings.fitness_nav_mode === "separate") ? "selected" : ""}>Both — Workouts in Health &amp; Wellness, Running in Sports &amp; Activities (Default)</option>
-                  <option value="workouts_only" ${settings.fitness_nav_mode === "workouts_only" ? "selected" : ""}>Workouts Only (hides Running)</option>
-                  <option value="running_only" ${settings.fitness_nav_mode === "running_only" ? "selected" : ""}>Running Only (hides Workouts)</option>
-                </select>
+              <div class="form-grid">
+                <div class="form-field">
+                  <label>Display Name</label>
+                  <input name="user_name" value="${esc(settings.user_name || "You")}" />
+                  <small class="sset-help">Shown in greetings and local profiles.</small>
+                </div>
+                <div class="form-field">
+                  <label>Currency Code</label>
+                  <input name="currency" value="${esc(settings.currency || "USD")}" />
+                  <small class="sset-help">3-letter code like USD, EUR, or CAD.</small>
+                </div>
+                <div class="form-field">
+                  <label>Preferred Date Format</label>
+                  <select name="date_format">
+                    <option value="YYYY-MM-DD" ${settings.date_format === "YYYY-MM-DD" ? "selected" : ""}>YYYY-MM-DD</option>
+                    <option value="MM/DD/YYYY" ${settings.date_format === "MM/DD/YYYY" ? "selected" : ""}>MM/DD/YYYY</option>
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label>Theme</label>
+                  <select name="theme">
+                    <option value="dark" ${(!settings.theme || settings.theme === "dark") ? "selected" : ""}>Clean Dark (Default)</option>
+                    <option value="light" ${settings.theme === "light" ? "selected" : ""}>Clean Light</option>
+                    <option value="robinhood" ${settings.theme === "robinhood" ? "selected" : ""}>Robinhood OLED</option>
+                    <option value="midnight" ${settings.theme === "midnight" ? "selected" : ""}>Midnight Slate</option>
+                    <option value="apple_frosted" ${settings.theme === "apple_frosted" ? "selected" : ""}>Apple Frosted Light</option>
+                    <option value="apple_frosted_dark" ${settings.theme === "apple_frosted_dark" ? "selected" : ""}>Apple Frosted Dark</option>
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label>Default App Mode</label>
+                  <select name="mode">
+                    <option value="simple" ${settings.mode === "simple" ? "selected" : ""}>Simple (Big tiles, kid-friendly &amp; calm)</option>
+                    <option value="basic" ${(!settings.mode || settings.mode === "basic") ? "selected" : ""}>Basic (Default — clean &amp; easy)</option>
+                    <option value="advanced" ${settings.mode === "advanced" ? "selected" : ""}>Advanced (Full ledger &amp; controls)</option>
+                    <option value="analyst" ${settings.mode === "analyst" ? "selected" : ""}>Data Analyst (Every metric &amp; stat)</option>
+                  </select>
+                  <small class="sset-help">Controls how much detail and how many charts show by default.</small>
+                </div>
+                <div class="form-field">
+                  <label>Default Startup Page</label>
+                  <select name="default_start_view">
+                    <option value="my_day" ${settings.default_start_view === "my_day" ? "selected" : ""}>My Day</option>
+                    <option value="complete_overview" ${settings.default_start_view === "complete_overview" ? "selected" : ""}>My Day: Overview tab</option>
+                    <option value="daily_checkin" ${settings.default_start_view === "daily_checkin" ? "selected" : ""}>Daily Check-In</option>
+                    <option value="overview" ${settings.default_start_view === "overview" ? "selected" : ""}>Finance Dashboard</option>
+                  </select>
+                </div>
               </div>
-              <div class="form-field">
-                <label>Theme</label>
-                <select name="theme">
-                  <option value="dark" ${(!settings.theme || settings.theme === "dark") ? "selected" : ""}>Clean Dark (Default)</option>
-                  <option value="light" ${settings.theme === "light" ? "selected" : ""}>Clean Light</option>
-                  <option value="robinhood" ${settings.theme === "robinhood" ? "selected" : ""}>Robinhood OLED</option>
-                  <option value="midnight" ${settings.theme === "midnight" ? "selected" : ""}>Midnight Slate</option>
-                  <option value="apple_frosted" ${settings.theme === "apple_frosted" ? "selected" : ""}>Apple Frosted Light</option>
-                  <option value="apple_frosted_dark" ${settings.theme === "apple_frosted_dark" ? "selected" : ""}>Apple Frosted Dark</option>
-                </select>
+            </div>
+
+            <div class="card sset-group-box">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Daily Check-In &amp; Health Goals</div>
+                  <div class="card-subtitle">When your daily wrap-up runs, what it asks, and your everyday targets.</div>
+                </div>
               </div>
-              <div class="form-field">
-                <label>Weekly Income Goal ($)</label>
-                <input type="number" step="10" name="weekly_income_goal" value="${esc(settings.weekly_income_goal)}" />
+              <div class="form-grid">
+                <div class="form-field">
+                  <label>Daily Check-In Schedule</label>
+                  <select name="checkin_schedule">
+                    <option value="morning" ${settings.checkin_schedule === "morning" ? "selected" : ""}>Morning (asks sleep right away)</option>
+                    <option value="midday" ${settings.checkin_schedule === "midday" ? "selected" : ""}>Midday / Lunch</option>
+                    <option value="evening" ${(!settings.checkin_schedule || settings.checkin_schedule === "evening") ? "selected" : ""}>Evening (sleep = night before)</option>
+                    <option value="split" ${settings.checkin_schedule === "split" ? "selected" : ""}>Split (Morning + Evening)</option>
+                    <option value="custom" ${settings.checkin_schedule === "custom" ? "selected" : ""}>Custom Time</option>
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label>Morning Check-In Time</label>
+                  <input type="time" name="checkin_morning_time" value="${esc(settings.checkin_morning_time || "08:30")}" />
+                </div>
+                <div class="form-field">
+                  <label>Midday / Lunch Check-In Time</label>
+                  <input type="time" name="checkin_midday_time" value="${esc(settings.checkin_midday_time || "12:30")}" />
+                </div>
+                <div class="form-field">
+                  <label>Evening / Main Check-In Reminder</label>
+                  <input type="time" name="checkin_reminder_time" value="${esc(settings.checkin_reminder_time || "20:00")}" />
+                </div>
+                <div class="form-field">
+                  <label>Daily Water Goal (oz)</label>
+                  <input type="number" step="4" name="checkin_water_goal_oz" value="${esc(settings.checkin_water_goal_oz || "80")}" />
+                </div>
+                <div class="form-field">
+                  <label>Daily Steps Goal</label>
+                  <input type="number" step="500" name="checkin_steps_goal" value="${esc(settings.checkin_steps_goal || "8000")}" />
+                </div>
+                <div class="form-field">
+                  <label>Daily Sleep Goal (hrs)</label>
+                  <input type="number" step="0.5" name="checkin_sleep_goal_hrs" value="${esc(settings.checkin_sleep_goal_hrs || "7.5")}" />
+                </div>
+                <div class="form-field full">
+                  <label class="checkbox-row"><input type="checkbox" name="checkin_auto_meds" ${settings.checkin_auto_meds !== "false" ? "checked" : ""} /> <strong>Auto-create Medication Check-Ins</strong> — show meds due today inside Daily Check-In and alert at each med's exact scheduled time (even if it's the only thing due then)</label>
+                </div>
+                <div class="form-field full">
+                  <div class="form-label-strong">Check-In sections</div>
+                  <div class="muted" style="font-size:12px;margin:2px 0 8px">Choose what your daily wrap-up asks about. Hiding a section only hides the question; saved data is kept and synced with mobile.</div>
+                  ${renderCheckinSectionToggles(settings)}
+                </div>
+                <div class="form-field full">
+                  <label class="checkbox-row"><input type="checkbox" name="checkin_show_tx_adder" ${settings.checkin_show_tx_adder === "true" ? "checked" : ""} /> <strong>Show Quick Transaction Adder in Daily Check-In</strong> — off by default since bank sync imports transactions automatically</label>
+                </div>
               </div>
-              <div class="form-field">
-                <label>Weekly Spending Target ($)</label>
-                <input type="number" step="10" name="weekly_spending_budget" value="${esc(settings.weekly_spending_budget)}" />
+            </div>
+
+            <details class="card sset-adv-details" data-sset-adv-kws="goals budgets weekly income spending emergency fund vehicle due soon upkeep alert threshold analyst density workouts running menu suggestions autocomplete history community privacy" ${genAdvOpen ? "open" : ""}>
+              <summary class="sset-adv-summary">
+                <span><strong>Goals, Thresholds &amp; Advanced Preferences</strong><small>Spending targets, maintenance warnings, layout density &amp; saved history</small></span>
+                <span class="sset-adv-chev" aria-hidden="true">▾</span>
+              </summary>
+              <div class="sset-adv-body form-grid">
+                <div class="form-field">
+                  <label>Weekly Income Goal ($)</label>
+                  <input type="number" step="10" name="weekly_income_goal" value="${esc(settings.weekly_income_goal)}" />
+                </div>
+                <div class="form-field">
+                  <label>Weekly Spending Target ($)</label>
+                  <input type="number" step="10" name="weekly_spending_budget" value="${esc(settings.weekly_spending_budget)}" />
+                </div>
+                <div class="form-field">
+                  <label>Emergency Fund Goal ($)</label>
+                  <input type="number" step="100" name="emergency_fund_goal" value="${esc(settings.emergency_fund_goal)}" />
+                </div>
+                <div class="form-field">
+                  <label>Vehicle "Due Soon" Warning (mi)</label>
+                  <input type="number" step="50" name="vehicle_due_soon_miles" value="${esc(settings.vehicle_due_soon_miles || "600")}" />
+                </div>
+                <div class="form-field">
+                  <label>Upkeep "Due Soon" Warning (days)</label>
+                  <input type="number" step="1" name="upkeep_due_soon_days" value="${esc(settings.upkeep_due_soon_days || "14")}" />
+                </div>
+                <div class="form-field">
+                  <label>Data Analyst Layout Density</label>
+                  <select name="analyst_density">
+                    <option value="compact" ${settings.analyst_density !== "comfortable" ? "selected" : ""}>Compact (High density)</option>
+                    <option value="comfortable" ${settings.analyst_density === "comfortable" ? "selected" : ""}>Comfortable</option>
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label>Workouts (Health) &amp; Running (Sports) Menus</label>
+                  <select name="fitness_nav_mode">
+                    <option value="separate" ${(!settings.fitness_nav_mode || settings.fitness_nav_mode === "combined" || settings.fitness_nav_mode === "separate") ? "selected" : ""}>Both — Workouts in Health &amp; Wellness, Running in Sports &amp; Activities (Default)</option>
+                    <option value="workouts_only" ${settings.fitness_nav_mode === "workouts_only" ? "selected" : ""}>Workouts Only (hides Running)</option>
+                    <option value="running_only" ${settings.fitness_nav_mode === "running_only" ? "selected" : ""}>Running Only (hides Workouts)</option>
+                  </select>
+                </div>
+                <div class="form-field full" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+                  <label class="checkbox-row" style="flex:1;min-width:240px"><input type="checkbox" name="smart_saved_suggestions_enabled" ${settings.smart_saved_suggestions_enabled !== "false" ? "checked" : ""} /> <strong>Remember &amp; Suggest Saved Inputs</strong> — quick-pick chips &amp; autocomplete for saved brands, plastics, categories, courses, vendors, folders &amp; tags</label>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-settings-clear-suggestions">Clear Extra Saved History</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-settings-open-community">🌐 Server Members &amp; Privacy</button>
+                  </div>
+                </div>
               </div>
-              <div class="form-field">
-                <label>Emergency Fund Goal ($)</label>
-                <input type="number" step="100" name="emergency_fund_goal" value="${esc(settings.emergency_fund_goal)}" />
-              </div>
-              <div class="form-field">
-                <label>Vehicle "Due Soon" Warning (mi)</label>
-                <input type="number" step="50" name="vehicle_due_soon_miles" value="${esc(settings.vehicle_due_soon_miles || "600")}" />
-              </div>
-              <div class="form-field">
-                <label>Upkeep "Due Soon" Warning (days)</label>
-                <input type="number" step="1" name="upkeep_due_soon_days" value="${esc(settings.upkeep_due_soon_days || "14")}" />
-              </div>
-              <div class="form-field">
-                <label>Preferred Date Format</label>
-                <select name="date_format">
-                  <option value="YYYY-MM-DD" ${settings.date_format === "YYYY-MM-DD" ? "selected" : ""}>YYYY-MM-DD</option>
-                  <option value="MM/DD/YYYY" ${settings.date_format === "MM/DD/YYYY" ? "selected" : ""}>MM/DD/YYYY</option>
-                </select>
-              </div>
-              <div class="form-field full" style="align-items:flex-end">
-                <button type="submit" class="btn btn-primary">Save General Settings</button>
-              </div>
-            </form>
-          </div>
+            </details>
+
+            <div class="sset-save-bar">
+              <span class="muted" style="font-size:12px">Changes in this form apply once saved.</span>
+              <button type="submit" class="btn btn-primary">Save General Settings</button>
+            </div>
+          </form>
 
           <div class="card">
-            <div class="card-header"><div class="card-title">Weekly Category Budgets (Basic Mode)</div></div>
+            <div class="card-header">
+              <div>
+                <div class="card-title">Weekly Category Budgets</div>
+                <div class="card-subtitle">Simple per-category spending limits shown in Basic mode.</div>
+              </div>
+            </div>
             <form id="budget-add-form" style="display:flex;gap:8px;margin-bottom:12px">
               <select name="category" style="flex:1">${categories.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
               <input type="number" step="5" name="weekly_limit" placeholder="$/wk" style="width:95px" required />
@@ -8318,7 +8397,7 @@ window.PulseViews = (function () {
               </div>
               <button class="btn btn-primary btn-sm" id="btn-restart-server">↻ Restart Server</button>
             </div>
-            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.10.1")} (schema v${esc(diag.schema_version || 28)})</strong></div>
+            <div class="list-row"><span class="secondary">App / Schema Version</span><strong class="num">v${esc(diag.app_version || "11.10.2")} (schema v${esc(diag.schema_version || 28)})</strong></div>
             <div class="list-row"><span class="secondary">Listening Address</span><strong class="num">${esc(diag.host || "127.0.0.1")}:${esc(diag.port || 8742)}</strong></div>
             <div class="list-row"><span class="secondary">Python / Platform</span><strong class="num">${esc(diag.python_version || "")} • ${esc(diag.platform || "")}</strong></div>
             <div class="list-row"><span class="secondary">Database Size / Total Rows</span><strong class="num">${esc(diag.db_size_kb || 0)} KB • ${esc(diag.total_records || 0)} rows</strong></div>
@@ -8432,7 +8511,7 @@ window.PulseViews = (function () {
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-settings-json">{} Settings JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-dev-relock">🔒 Re-Lock Warning</button>
-              <span class="badge badge-blue">v${esc(diag.app_version || "11.10.1")} • Schema v${esc(diag.schema_version || 28)}</span>
+              <span class="badge badge-blue">v${esc(diag.app_version || "11.10.2")} • Schema v${esc(diag.schema_version || 28)}</span>
             </div>
           </div>
           <div class="grid g-2">
@@ -9085,7 +9164,7 @@ window.PulseViews = (function () {
           ? (typeof window !== "undefined" && window.LifeLedgerAboutCatalog
               ? window.LifeLedgerAboutCatalog.renderAboutHtml({
                   variant: "desktop",
-                  appVersion: diag.app_version || "11.10.1",
+                  appVersion: diag.app_version || "11.10.2",
                   serverVersion: "5.7.34",
                   schemaVersion: String(diag.schema_version || 28),
                   tableCount: String(diag.table_count || 73),
@@ -17732,7 +17811,7 @@ window.PulseViews = (function () {
 
   function renderHelp(state) {
     const meta = (state && state.meta) || {};
-    const appVer = meta.app_version || "11.10.1";
+    const appVer = meta.app_version || "11.10.2";
     const q = ((state && state.helpSearch) || "").trim();
     const cards = [
       {

@@ -207,6 +207,24 @@ class SettingsMapTest(unittest.TestCase):
         for h in ["1 · Online &amp; Social", "2 · Appearance", "3 · Layout &amp; Navigation", "4 · Sync &amp; Data", "5 · Apps &amp; Features", "6 · App &amp; System"]:
             self.assertIn(h, MOBILE)
 
+    def test_extras_tab_consolidated_under_general(self):
+        # Issue #150: Extras must not appear as its own sidebar tab; stale links alias to General → Extras.
+        self.assertNotIn("general_modules", self.group_ids)
+        self.assertNotIn("extras", self.group_ids)
+        alias_block = re.search(r"const SETTINGS_TAB_ALIAS = \{(.*?)\n  \};", VIEWS, re.S).group(1)
+        self.assertRegex(alias_block, r'general_modules:\s*\{\s*tab:\s*"general",\s*sub:\s*"modules"')
+        self.assertRegex(alias_block, r'extras:\s*\{\s*tab:\s*"general",\s*sub:\s*"modules"')
+        idx_block = re.search(r"const SETTINGS_SEARCH_INDEX = \{(.*?)\n    \};", VIEWS, re.S).group(1)
+        self.assertNotIn("general_modules:", idx_block)
+        gen_line = re.search(r'^\s+general:\s*\[([^\n]+)\]', idx_block, re.M).group(1)
+        for kw in ("extras", "wrapped", "smart forms", "protect manual"):
+            self.assertIn(f'"{kw}"', gen_line)
+        self.assertIn("SETTINGS_SUB_SEARCH", VIEWS)
+        self.assertIn("data-settings-sub-map", VIEWS)
+        self.assertIn("_groupIds.has(aid)", VIEWS)  # General stays active when viewing Extras (no orphan alias shadowing it)
+        self.assertIn('state.moreSub === "extras"', MOBILE)
+        self.assertIn('state.moreSub === "general_modules"', MOBILE)
+
 
 class SmallScreenSettingsTest(unittest.TestCase):
     """Settings on phones and narrow windows: every desktop-only page is listed and explained, nothing is hidden."""
